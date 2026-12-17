@@ -1,0 +1,11 @@
+{
+  "geode": "4.0.0",
+  "gd": {
+    "android": "2.2091"
+  },
+  "id": "damian.bone-progress-tracker",
+  "name": "Bone Progress Tracker",
+  "version": "1.0.0",
+  "developer": "Damian",
+  "description": "A pause-menu progress tracker with a bone button."
+}
