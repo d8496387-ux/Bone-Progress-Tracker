@@ -3,44 +3,43 @@
   "gd": {
     "android": "2.2091"
   },
-  "id": "damian.pathfinder",
-  "name": "Pathfinder",
-  "version": "0.1.1",
+  "id": "damian.render",
+  "name": "Render",
+  "version": "0.1.0",
   "developer": "Damian",
-  "description": "Experimental Geometry Dash 2.2 route research and macro catalog.",
+  "description": "A lightweight Android performance experiment for Geometry Dash. Measures approximate update FPS and offers an optional particle cap.",
+  "tags": ["performance", "utility"],
   "settings": {
-    "display-title": {
-      "type": "title",
-      "name": "Botón detector"
-    },
-    "show-detect-button": {
+    "show-fps": {
+      "name": "Mostrar FPS aproximados",
+      "description": "Muestra el ritmo aproximado de actualizaciones del juego en la esquina superior derecha. No es una medición del tiempo de GPU.",
       "type": "bool",
-      "name": "Mostrar botón DETECTAR",
-      "description": "Activa o desactiva el botón rojo en la información del nivel.",
       "default": true
     },
-    "button-position": {
-      "type": "string",
-      "name": "Posición del botón",
-      "description": "Elige dónde aparece el botón en la pantalla de información del nivel.",
-      "default": "Right center",
-      "one-of": [
-        "Right center",
-        "Top right",
-        "Bottom right"
-      ]
+    "limit-particles": {
+      "name": "Limitar partículas",
+      "description": "Limita el tamaño máximo de cada sistema de partículas para reducir carga en niveles con muchos efectos. Algunos efectos visuales pueden verse más simples.",
+      "type": "bool",
+      "default": true
     },
-    "button-scale": {
-      "type": "float",
-      "name": "Tamaño del botón",
-      "description": "Ajusta el tamaño del botón DETECTAR.",
-      "default": 0.8,
-      "min": 0.65,
-      "max": 1.25,
+    "particle-cap": {
+      "name": "Máximo de partículas por efecto",
+      "description": "Límite aplicado cuando se crea cada sistema de partículas. 128 es un punto inicial conservador; los resultados dependen del nivel y del teléfono.",
+      "type": "int",
+      "default": 128,
+      "min": 32,
+      "max": 1000,
       "control": {
         "slider": true,
-        "slider-step": 0.05
-      }
+        "slider-step": 32
+      },
+      "enable-if": "limit-particles"
+    },
+    "hide-particles": {
+      "name": "Ocultar todas las partículas (agresivo)",
+      "description": "Omite el dibujo de partículas. Puede quitar estelas y efectos visuales; actívalo solo para comparar rendimiento. No cambia físicas ni colisiones.",
+      "type": "bool",
+      "default": false
     }
   }
 }
