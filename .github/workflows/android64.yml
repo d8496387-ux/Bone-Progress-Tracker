@@ -1,4 +1,4 @@
-name: Build Android64 Geode mod
+name: Build Pathfinder Android64 Geode mod
 
 on:
   push:
@@ -15,6 +15,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Read mod version
+        id: meta
+        shell: bash
+        run: |
+          VERSION="$(jq -r '.version' mod.json)"
+          test -n "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building Pathfinder version $VERSION"
+
       - name: Build Geode mod for Android64
         id: build
         uses: geode-sdk/build-geode-mod@main
@@ -22,34 +31,41 @@ jobs:
           target: Android64
           build-config: Release
 
-      - name: Verify Geode package exists
+      - name: Verify and package versioned Geode file
         shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          echo "Build output: ${{ steps.build.outputs.build-output }}"
-          find . -type f -name '*.geode' -print
-          test -n "$(find . -type f -name '*.geode' -print -quit)"
-
-      - name: Create ZIP wrapper
-        shell: bash
-        run: |
+          set -euo pipefail
           mkdir -p release
-          PACKAGE="$(find . -type f -name '*.geode' -print -quit)"
-          cp "$PACKAGE" release/Bone-Progress-Tracker.geode
-          cat > release/README.txt <<'EOF'
-          Bone Progress Tracker - Android ARM64
-          Install the .geode file using Geode for Geometry Dash 2.2091.
+          echo "Build output: ${{ steps.build.outputs.build-output }}"
+          PACKAGE="$(find . -type f -name '*.geode' -not -path './release/*' -print -quit)"
+          test -n "$PACKAGE"
+          GEODE_NAME="Pathfinder-v${VERSION}.geode"
+          ZIP_NAME="Pathfinder-v${VERSION}-Android.zip"
+          cp "$PACKAGE" "release/$GEODE_NAME"
+          cat > release/README.txt <<EOF
+          Pathfinder v${VERSION} - Android ARM64
+          Geometry Dash 2.2091 / Geode 6.0.0
+          Install the .geode file using Geode.
+          Every published Pathfinder build uses a unique versioned filename.
           EOF
           cd release
-          zip -9 Bone-Progress-Tracker-Android.zip Bone-Progress-Tracker.geode README.txt
+          zip -9 "$ZIP_NAME" "$GEODE_NAME" README.txt
+          test -s "$GEODE_NAME"
+          test -s "$ZIP_NAME"
+          ls -lh "$GEODE_NAME" "$ZIP_NAME"
 
-      - name: Upload installable Geode package
+      - name: Upload versioned Geode package
         uses: actions/upload-artifact@v4
         with:
-          name: Bone-Progress-Tracker-Android-geode
-          path: release/Bone-Progress-Tracker.geode
+          name: Pathfinder-v${{ steps.meta.outputs.version }}-Android-geode
+          path: release/Pathfinder-v${{ steps.meta.outputs.version }}.geode
+          if-no-files-found: error
 
-      - name: Upload ZIP wrapper
+      - name: Upload versioned ZIP wrapper
         uses: actions/upload-artifact@v4
         with:
-          name: Bone-Progress-Tracker-Android-ZIP
-          path: release/Bone-Progress-Tracker-Android.zip
+          name: Pathfinder-v${{ steps.meta.outputs.version }}-Android-ZIP
+          path: release/Pathfinder-v${{ steps.meta.outputs.version }}-Android.zip
+          if-no-files-found: error
