@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600" role="img" aria-labelledby="title desc">
+  <title id="title">Render — Geometry Dash Android performance mod</title>
+  <desc id="desc">Neon purple gaming banner with a speed gauge, gear and the Render wordmark.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#070414"/>
+      <stop offset=".55" stop-color="#170039"/>
+      <stop offset="1" stop-color="#080018"/>
+    </linearGradient>
+    <linearGradient id="purple" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff9cff"/>
+      <stop offset=".38" stop-color="#cb4cff"/>
+      <stop offset="1" stop-color="#6500d8"/>
+    </linearGradient>
+    <linearGradient id="meter" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#a5ff45"/>
+      <stop offset=".52" stop-color="#ffe54a"/>
+      <stop offset="1" stop-color="#ff356e"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="9" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1200" height="600" rx="28" fill="url(#bg)"/>
+  <g fill="none" stroke="#7600ff" opacity=".24" stroke-width="3">
+    <path d="M0 480 260 220 420 380 620 100 850 310 1080 70 1200 180"/>
+    <path d="M0 530 330 210 510 390 750 150 930 330 1200 50"/>
+    <circle cx="1040" cy="470" r="170"/>
+    <circle cx="1040" cy="470" r="130"/>
+    <path d="M60 90h100v100H60zM880 55h62v62h-62zM530 480h48v48h-48z"/>
+  </g>
+  <g transform="translate(145 170)" filter="url(#glow)">
+    <circle r="108" fill="#0b0618" stroke="#8d1aff" stroke-width="17"/>
+    <circle r="83" fill="none" stroke="#35204d" stroke-width="23"/>
+    <path d="M-82 24 A86 86 0 0 1 82 24" fill="none" stroke="url(#meter)" stroke-width="20" stroke-linecap="round"/>
+    <path d="M0 10 60 -62" stroke="#fff" stroke-width="12" stroke-linecap="round"/>
+    <circle r="14" fill="#fff"/>
+  </g>
+  <g fill="url(#purple)" stroke="#fff" stroke-width="5" paint-order="stroke" filter="url(#glow)">
+    <text x="292" y="215" font-family="Arial Black, Arial, sans-serif" font-size="126" font-weight="900" letter-spacing="2">RENDER</text>
+  </g>
+  <text x="302" y="278" fill="#f4eaff" font-family="Arial, sans-serif" font-size="31" font-weight="700" letter-spacing="2">GEOMETRY DASH · ANDROID · GEODE</text>
+  <path d="M300 310h780" stroke="#8c22ff" stroke-width="4" opacity=".8"/>
+  <g font-family="Arial, sans-serif" fill="#fff">
+    <text x="300" y="390" font-size="42" font-weight="800">MÁS FPS. MEJOR RENDIMIENTO.</text>
+    <text x="302" y="444" font-size="26" fill="#d9c7ff">Contador de FPS aproximados · Control de partículas</text>
+  </g>
+  <g transform="translate(945 430)" filter="url(#glow)">
+    <path d="M0 70h45V35h40V10h40v-45h44v105h35" fill="none" stroke="#72ff4b" stroke-width="12" stroke-linejoin="round"/>
+    <path d="m174 -44 33 -32 2 53" fill="none" stroke="#72ff4b" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="58" y="555" fill="#b58bff" font-family="monospace" font-size="20" letter-spacing="3">RENDER / VERSION 0.1.0 / PROTOTYPE</text>
+</svg>
