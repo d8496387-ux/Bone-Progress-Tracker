@@ -15,14 +15,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Read mod version
+      - name: Validate mod metadata
         id: meta
         shell: bash
         run: |
-          VERSION="$(jq -r '.version' mod.json)"
-          test -n "$VERSION"
+          set -euo pipefail
+          jq -e '.geode == "v6.0.0" and .id == "damian.render" and .gd.android == "2.2091" and (.version | startswith("v"))' mod.json >/dev/null
+          VERSION="$(jq -er '.version' mod.json)"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Building Render version $VERSION"
+          echo "Building Render $VERSION for Geode v6.0.0"
 
       - name: Build Geode mod for Android64
         id: build
@@ -31,44 +32,54 @@ jobs:
           target: Android64
           build-config: Release
 
-      - name: Verify and package versioned Geode file
+      - name: Verify and package Geode file
         shell: bash
         env:
           VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_OUTPUT: ${{ steps.build.outputs.build-output }}
         run: |
           set -euo pipefail
           mkdir -p release
-          echo "Build output: ${{ steps.build.outputs.build-output }}"
-          PACKAGE="$(find . -type f -name '*.geode' -not -path './release/*' -print -quit)"
-          test -n "$PACKAGE"
-          GEODE_NAME="Render-v${VERSION}.geode"
-          ZIP_NAME="Render-v${VERSION}-Android.zip"
+          PACKAGE="$BUILD_OUTPUT/damian.render.geode"
+          if [[ ! -f "$PACKAGE" ]]; then
+            echo "Expected package not found: $PACKAGE"
+            echo "Files in official build output:"
+            find "$BUILD_OUTPUT" -maxdepth 2 -type f -print
+            exit 1
+          fi
+
+          # A Geode package is itself an archive. Validate its contents before upload.
+          unzip -t "$PACKAGE"
+          unzip -p "$PACKAGE" mod.json > /tmp/render-mod.json
+          jq -e --arg version "$VERSION" '
+            .id == "damian.render" and
+            .version == $version and
+            .geode == "v6.0.0" and
+            .gd.android == "2.2091"
+          ' /tmp/render-mod.json >/dev/null
+
+          unzip -Z1 "$PACKAGE" | grep -Fxq "damian.render.android64.so"
+          unzip -p "$PACKAGE" damian.render.android64.so > /tmp/damian.render.android64.so
+          readelf -h /tmp/damian.render.android64.so | grep -Eq 'Machine:.*AArch64'
+
+          GEODE_NAME="Render-${VERSION}.geode"
           cp "$PACKAGE" "release/$GEODE_NAME"
           cat > release/README.txt <<EOF
-          Render v${VERSION} - TESTER build - Android ARM64
-          Geometry Dash 2.2091 / Geode 6.0.0
+          Render ${VERSION} - TESTER build - Android ARM64
+          Geometry Dash 2.2091 / Geode v6.0.0
           This is a prerelease for testing, not a stable release.
-          The 0.7.0 test culls only selected primary decorations behind the left viewport edge.
-          The new culling option is disabled by default; enable it in Geode settings to test.
-          Install the .geode file using Geode. Keep a copy of the previous stable version.
+          The 2.2 primary-decoration behind-camera culling option is disabled by default.
+          Install the .geode file itself with Geode. Do not install a ZIP wrapper.
           Performance gains vary by device and level; no fixed FPS increase is promised.
           EOF
-          cd release
-          zip -9 "$ZIP_NAME" "$GEODE_NAME" README.txt
-          test -s "$GEODE_NAME"
-          test -s "$ZIP_NAME"
-          ls -lh "$GEODE_NAME" "$ZIP_NAME"
+          test -s "release/$GEODE_NAME"
+          ls -lh "release/$GEODE_NAME"
+          echo "Verified package: release/$GEODE_NAME"
 
-      - name: Upload versioned Geode package
+      - name: Upload Android64 Geode package
         uses: actions/upload-artifact@v4
         with:
-          name: Render-v${{ steps.meta.outputs.version }}-Android64
-          path: release/Render-v${{ steps.meta.outputs.version }}.geode
+          name: Render-${{ steps.meta.outputs.version }}-Android64
+          path: release/Render-${{ steps.meta.outputs.version }}.geode
           if-no-files-found: error
-
-      - name: Upload versioned ZIP wrapper
-        uses: actions/upload-artifact@v4
-        with:
-          name: Render-v${{ steps.meta.outputs.version }}-Android-ZIP
-          path: release/Render-v${{ steps.meta.outputs.version }}-Android.zip
-          if-no-files-found: error
+          retention-days: 90

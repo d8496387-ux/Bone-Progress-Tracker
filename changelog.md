@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.1-test.1 — TESTER: corrección de identificación e instalación
+- Corrige el campo de versión objetivo de Geode al formato exacto requerido: v6.0.0.
+- Normaliza la versión del mod al formato Geode con prefijo v.
+- Refuerza el flujo Android64: toma el paquete del directorio de salida oficial, valida el ZIP interno, comprueba el manifiesto y verifica que la biblioteca sea ELF AArch64.
+- El paquete de tester mantiene el culling trasero apagado por defecto; no amplía el alcance de objetos.
+
 ## 0.7.0-test.1 — TESTER: primera prueba de culling trasero 2.2
 - Añadido un interruptor opcional, apagado por defecto, para probar el descarte del dibujo de decoración primaria completamente fuera de cámara por la izquierda.
 - Se conserva primero la actualización nativa de visibilidad de Geometry Dash.
