@@ -1,6 +1,6 @@
-# Render v0.7.1-test.1 — Tester checklist
+# Render v0.7.1-test.2 — Tester checklist
 
-**Target:** Geometry Dash Android 2.2.1 (2.2091), Geode v6.0.0, ARM64.
+**Target:** Geometry Dash Android 2.2.1 (2.2091), Geode 6.0.0, ARM64.
 
 ## Included test
 Only primary decorative GameObjects fully behind the left edge of the visible game viewport are skipped during drawing. A 64-unit safety margin is kept. Geometry Dash's native visibility pass always runs first.

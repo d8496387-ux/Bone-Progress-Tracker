@@ -1,7 +1,7 @@
 # Changelog
 
-## v0.7.1-test.1 — TESTER: corrección de identificación e instalación
-- Corrige el campo de versión objetivo de Geode al formato exacto requerido: v6.0.0.
+## v0.7.1-test.2 — TESTER: corrección de identificación e instalación
+- Corrige el campo de versión objetivo de Geode al valor exacto requerido por el SDK 6.0.0: 6.0.0.
 - Normaliza la versión del mod al formato Geode con prefijo v.
 - Refuerza el flujo Android64: toma el paquete del directorio de salida oficial, valida el ZIP interno, comprueba el manifiesto y verifica que la biblioteca sea ELF AArch64.
 - El paquete de tester mantiene el culling trasero apagado por defecto; no amplía el alcance de objetos.

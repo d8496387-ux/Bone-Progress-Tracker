@@ -1,11 +1,11 @@
 {
-  "geode": "v6.0.0",
+  "geode": "6.0.0",
   "gd": {
     "android": "2.2091"
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.7.1-test.1",
+  "version": "v0.7.1-test.2",
   "developer": "Damian",
   "description": "Build de prueba para Geometry Dash Android 2.2.1: descarte visual limitado de decoración detrás de cámara.",
   "links": {

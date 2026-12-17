@@ -1,12 +1,12 @@
 # Render TESTER — Geometry Dash Android
 
-**Versión de prueba: v0.7.1-test.1**
+**Versión de prueba: v0.7.1-test.2**
 
-Mod experimental para Geometry Dash Android 2.2.1 (2.2091), Geode v6.0.0 y ARM64.
+Mod experimental para Geometry Dash Android 2.2.1 (2.2091), Geode 6.0.0 y ARM64.
 
 Esta compilación es exclusivamente para testers. Corrige el formato del manifiesto Geode y refuerza la verificación del paquete Android64. La función de culling continúa desactivada por defecto y no debe considerarse una versión estable.
 
-## v0.7.1-test.1 — Corrección de paquete y prueba de culling
+## v0.7.1-test.2 — Corrección de paquete y prueba de culling
 
 - Añade una prueba limitada a objetos decorativos primarios marcados por Geometry Dash.
 - Solo omite el recorrido de dibujo si el objeto completo queda detrás del borde izquierdo visible, con un margen de seguridad.
@@ -16,7 +16,7 @@ Esta compilación es exclusivamente para testers. Corrige el formato del manifie
 - La función se puede activar y desactivar desde Geode y viene apagada por defecto.
 - No incorpora todavía culling de partículas ni de otros tipos de objetos.
 
-## Cómo probar v0.7.1-test.1
+## Cómo probar v0.7.1-test.2
 
 1. Instala esta compilación TESTER y conserva la posibilidad de volver a 0.6.0.
 2. En Geode > Render TESTER, activa **Culling de decoración detrás de cámara (TESTER)**.
@@ -44,7 +44,7 @@ Render conserva los perfiles automáticos, el HUD, el límite de partículas exi
 ## Compatibilidad
 
 - Geometry Dash Android 2.2091
-- Geode v6.0.0
+- Geode 6.0.0
 - Android64 / ARM64
 
 No se garantiza alcanzar 90 FPS en todos los niveles o dispositivos. El resultado depende del hardware, la temperatura, los controladores y el tipo de carga del nivel.
