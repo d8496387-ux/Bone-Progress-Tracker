@@ -1,15 +1,14 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
-#include <Geode/cocos/particle_nodes/CCParticleSystemQuad.h>
 
-#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdint>
 
 using namespace geode::prelude;
 
-// Render v0.1.0. No hooks alter physics, input, save data, or completion state.
+// Render v0.1.0 prototype: a lightweight in-level update-rate counter.
+// This hook does not alter physics, input, particles, progress, or save data.
 class $modify(RenderPlayLayer, PlayLayer) {
     struct Fields {
         CCLabelBMFont* fpsLabel = nullptr;
@@ -18,8 +17,8 @@ class $modify(RenderPlayLayer, PlayLayer) {
         std::uint32_t sampleFrames = 0;
     };
 
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) {
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) {
             return false;
         }
 
@@ -54,7 +53,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         auto const elapsed =
             std::chrono::duration<double>(now - m_fields->sampleStart).count();
 
-        // Update twice per second. This is an approximate game-update rate,
+        // Refresh twice per second. This is an approximate game-update rate,
         // not a GPU presentation-time measurement.
         if (elapsed >= 0.5) {
             auto const fps =
@@ -65,26 +64,5 @@ class $modify(RenderPlayLayer, PlayLayer) {
             m_fields->sampleStart = now;
             m_fields->sampleFrames = 0;
         }
-    }
-};
-
-class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
-    bool initWithTotalParticles(unsigned int particleCount, bool unknown) {
-        if (Mod::get()->getSettingValue<bool>("limit-particles")) {
-            auto const configuredCap =
-                Mod::get()->getSettingValue<std::int64_t>("particle-cap");
-            auto const cap = static_cast<unsigned int>(
-                std::clamp<std::int64_t>(configuredCap, 32, 1000)
-            );
-            particleCount = std::min(particleCount, cap);
-        }
-        // Apply the cap before cocos2d allocates this system's particle buffers.
-        return CCParticleSystemQuad::initWithTotalParticles(particleCount, unknown);
-    }
-
-    void draw() {
-        // Optional aggressive visual-only mode; physics and collision are untouched.
-        if (Mod::get()->getSettingValue<bool>("hide-particles")) return;
-        CCParticleSystemQuad::draw();
     }
 };
