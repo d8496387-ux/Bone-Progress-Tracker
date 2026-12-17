@@ -1,25 +1,22 @@
 # Render
 
-Render is an experimental performance-focused Geode mod for Geometry Dash Android.
+Render es un mod experimental de rendimiento para Geometry Dash Android.
 
-## Current features
+## Funciones de v0.2.0
 
-- Approximate in-level update-rate HUD.
-- Optional maximum particle-pool size per effect.
-- Optional particle draw suppression for controlled comparisons.
+- HUD con una estimación de actualizaciones por segundo.
+- Omisión del dibujo de sistemas de partículas vacíos.
+- Límite configurable de partículas por sistema, con 128 como valor inicial.
+- Icono cuadrado para Geode mediante el archivo raíz `logo.png`.
 
-## What Render does not do
+## Ajustes
 
-Render does not overclock a phone, change Android thermal controls, unlock a higher refresh rate, or force Geometry Dash to exceed its own FPS cap. It does not modify physics, input, hitboxes, completion state, progress, records, or saved data.
+El contador se puede ocultar desde los ajustes de Render. El límite de partículas puede desactivarse o cambiarse entre 16 y 512. Reducir el límite puede hacer que ciertos efectos tengan menos partículas. Vuelve a entrar al nivel para aplicar el nuevo límite a los sistemas que se creen al cargarlo.
 
-The initial goal is to measure whether conservative rendering changes can improve frame rate by up to 10 FPS on effect-heavy levels. That result must be measured on real devices; it is not guaranteed.
+## Precisión y compatibilidad
 
-## Requirements
+El contador muestra una estimación de llamadas de actualización por segundo; no mide directamente el tiempo de GPU ni la presentación real de cada fotograma. No se garantiza una mejora fija.
 
-- Geometry Dash Android 2.2091
-- Geode 6.0.0
-- Android ARM64
+Requiere Geometry Dash Android 2.2091, Geode 6.0.0 y Android ARM64.
 
-## Development status
-
-v0.1.0 is an initial test build. The FPS HUD is an approximate game-update-rate measurement, not a GPU frame-time benchmark. The particle cap is applied when a particle system is created, so re-enter the level after changing it.
+Render no modifica física, controles, colisiones, hitboxes, progreso, récords ni partidas guardadas.

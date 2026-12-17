@@ -5,16 +5,42 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "developer": "Damian",
-  "description": "An experimental Android performance tool for Geometry Dash. Shows an approximate in-level update rate.",
-  "tags": ["performance", "utility"],
+  "description": "Muestra FPS aproximados y reduce la carga de partículas en Geometry Dash Android.",
+  "links": {
+    "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
+  },
+  "tags": [
+    "performance",
+    "utility"
+  ],
   "settings": {
     "show-fps": {
-      "name": "Mostrar FPS aproximados",
-      "description": "Muestra el ritmo aproximado de actualizaciones del juego en la esquina superior derecha. No es una medición del tiempo de GPU.",
+      "name": "Mostrar contador de FPS",
+      "description": "Muestra las actualizaciones aproximadas por segundo durante una partida.",
       "type": "bool",
       "default": true
+    },
+    "limit-particles": {
+      "name": "Limitar partículas",
+      "description": "Limita el tamaño de los grupos de partículas. Algunos efectos pueden verse menos densos.",
+      "type": "bool",
+      "default": true
+    },
+    "particle-cap": {
+      "name": "Máximo de partículas por sistema",
+      "description": "Límite aplicado al crear o redimensionar cada sistema. Vuelve a entrar al nivel para aplicarlo a sistemas ya creados.",
+      "type": "int",
+      "default": 128,
+      "min": 16,
+      "max": 512,
+      "enable-if": "limit-particles",
+      "control": {
+        "slider": true,
+        "slider-step": 16,
+        "input": true
+      }
     }
   }
 }

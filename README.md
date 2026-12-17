@@ -2,38 +2,33 @@
 
 ![Render cover](assets/render-cover.svg)
 
-**Render** is an experimental Geode mod for Geometry Dash 2.2 on Android ARM64.
+**Render** es un mod experimental de Geode para Geometry Dash 2.2091 en Android ARM64.
 
-## First milestone · v0.1.0
+## v0.2.0
 
-- Approximate in-level update-rate counter.
-- Optional particle-pool cap (default: 128 particles per system).
-- Optional particle hiding for A/B testing.
-- No hooks for input, player physics, collisions, completion, records, or save data.
+- Contador visible de actualizaciones por segundo, refrescado dos veces por segundo.
+- Omite el dibujo de sistemas de partículas que no tienen partículas activas.
+- Límite configurable para los grupos de partículas (128 por sistema por defecto).
+- Icono cuadrado `logo.png` para la interfaz de Geode.
 
-## Goal
+## Ajustes
 
-The first performance target is to investigate whether a **10 FPS improvement** is possible on demanding levels. This is a target, not a guaranteed result. Gains depend on the phone, level, refresh rate, FPS cap, and active effects.
+- **Mostrar contador de FPS:** activa o desactiva el HUD.
+- **Limitar partículas:** reduce el tamaño máximo de cada grupo de partículas.
+- **Máximo de partículas por sistema:** ajustable entre 16 y 512.
 
-## How to test
+El límite de partículas puede hacer que algunos efectos visuales se vean menos densos. Para aplicar un nuevo límite de forma consistente, vuelve a entrar al nivel después de cambiar el ajuste.
 
-1. Open a demanding level and note the FPS counter with Render's particle cap enabled.
-2. Repeat the same section with Limit particles disabled.
-3. Optionally test Hide all particles as a separate, aggressive comparison.
-4. Compare the same level and section. Do not compare different levels or different device settings.
+## Cómo interpretar el contador
 
-The HUD reports an approximate game-update rate. It is not a GPU timer and should not be treated as a laboratory benchmark.
+El HUD estima las llamadas de actualización del nivel por segundo. No es un medidor directo de la GPU ni del refresco físico de la pantalla. No garantiza un aumento fijo de FPS; los resultados dependen del nivel, del dispositivo y del límite de FPS del juego.
 
-## Compatibility
+## Compatibilidad
 
 - Geometry Dash Android: 2.2091
 - Geode: 6.0.0
-- Target: Android64 / ARM64
+- Objetivo: Android64 / ARM64
 
-## Safety and scope
+## Alcance
 
-Render does not change the game's FPS cap, display refresh rate, device thermal controls, CPU/GPU clock speeds, physics, input handling, collisions, level progress, completion records, stars, demons, or save data. It does not promise a fixed FPS gain.
-
-## Build
-
-GitHub Actions builds the Android64 .geode package when code is pushed to the render or main branch, or when the workflow is started manually.
+Render no modifica física, colisiones, controles, hitboxes, progreso, finalización de niveles, récords ni datos guardados. Tampoco cambia la frecuencia de pantalla, los controles térmicos ni las frecuencias de CPU/GPU.

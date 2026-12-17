@@ -44,11 +44,11 @@
   <path d="M300 310h780" stroke="#8c22ff" stroke-width="4" opacity=".8"/>
   <g font-family="Arial, sans-serif" fill="#fff">
     <text x="300" y="390" font-size="42" font-weight="800">MÁS FPS. MEJOR RENDIMIENTO.</text>
-    <text x="302" y="444" font-size="26" fill="#d9c7ff">Contador de FPS aproximados · Control de partículas</text>
+    <text x="302" y="444" font-size="26" fill="#d9c7ff">Contador aproximado · Optimización de partículas</text>
   </g>
   <g transform="translate(945 430)" filter="url(#glow)">
     <path d="M0 70h45V35h40V10h40v-45h44v105h35" fill="none" stroke="#72ff4b" stroke-width="12" stroke-linejoin="round"/>
     <path d="m174 -44 33 -32 2 53" fill="none" stroke="#72ff4b" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
-  <text x="58" y="555" fill="#b58bff" font-family="monospace" font-size="20" letter-spacing="3">RENDER / VERSION 0.1.0 / PROTOTYPE</text>
+  <text x="58" y="555" fill="#b58bff" font-family="monospace" font-size="20" letter-spacing="3">RENDER / VERSION 0.2.0</text>
 </svg>
