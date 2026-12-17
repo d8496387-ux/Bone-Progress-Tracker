@@ -4,10 +4,10 @@
     "android": "2.2091"
   },
   "id": "damian.render",
-  "name": "Render",
-  "version": "0.6.0",
+  "name": "Render TESTER",
+  "version": "0.7.0-test.1",
   "developer": "Damian",
-  "description": "Detección del dispositivo y perfiles adaptativos de rendimiento para Geometry Dash Android.",
+  "description": "Build de prueba para Geometry Dash Android 2.2.1: descarte visual limitado de decoración detrás de cámara.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -122,6 +122,12 @@
       "description": "Muestra marca, modelo, gama detectada y prioridad activa en el HUD durante una partida.",
       "type": "bool",
       "default": true
+    },
+    "behind-culling-22": {
+      "name": "Culling de decoración detrás de cámara (TESTER)",
+      "description": "Prueba solo objetos decorativos primarios completamente detrás del borde izquierdo visible. No cambia visibilidad del nodo, actualizaciones, triggers, físicas ni colisiones. Desactivado por defecto.",
+      "type": "bool",
+      "default": false
     }
   }
 }

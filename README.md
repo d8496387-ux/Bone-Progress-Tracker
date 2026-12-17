@@ -1,45 +1,50 @@
-# Render — Geometry Dash Android
+# Render TESTER — Geometry Dash Android
 
-Mod experimental para Geometry Dash Android 2.2091 y Geode 6.0.0 (ARM64).
+**Versión de prueba: 0.7.0-test.1**
 
-## v0.6.0 — identificación y perfiles automáticos
+Mod experimental para Geometry Dash Android 2.2.1 (2.2091), Geode 6.0.0 y ARM64.
 
-- Lee localmente la marca, el modelo, la marca comercial y el identificador de hardware expuestos por Android.
-- Estima la gama del dispositivo usando RAM física y cantidad de núcleos disponibles. La clasificación es orientativa; no es una prueba de rendimiento de la GPU.
-- Añade perfiles Automático, Gama baja, Gama media, Gama alta y Manual.
-- Añade dos prioridades: **Estabilidad sin caídas** y **Máxima potencia**.
-- Muestra el modelo y el perfil activo en el HUD y registra las capacidades detectadas en el log de Geode.
-- Mantiene el render interno reducido con su fail-safe y conserva los controles manuales.
+Esta compilación es exclusivamente para testers. La nueva función está desactivada por defecto y no debe considerarse una versión estable.
 
-## Perfiles
+## 0.7.0-test.1 — Primera prueba de descarte detrás de cámara
 
-**Automático** elige una gama estimada según memoria y núcleos: menos de 4 GiB de RAM o hasta 4 núcleos disponibles se clasifica como gama baja; entre 4 y 7 GiB o hasta 6 núcleos, como gama media; por encima de esos umbrales, como gama alta. Si no se pueden leer esos datos, usa gama media como punto de partida.
+- Añade una prueba limitada a objetos decorativos primarios marcados por Geometry Dash.
+- Solo omite el recorrido de dibujo si el objeto completo queda detrás del borde izquierdo visible, con un margen de seguridad.
+- Conserva el procesamiento nativo de visibilidad de Geometry Dash antes de calcular el área visible.
+- No usa setVisible(false), no pausa nodos ni altera actualizaciones, triggers, físicas, hitboxes, colisiones o controles.
+- Excluye triggers, objetos de gameplay, elementos de interfaz, decoración secundaria y objetos con partículas o hijos animados.
+- La función se puede activar y desactivar desde Geode y viene apagada por defecto.
+- No incorpora todavía culling de partículas ni de otros tipos de objetos.
 
-**Estabilidad sin caídas** comienza con un ajuste visual más conservador. Si los FPS quedan por debajo del 90% de los Hz detectados durante tres muestras consecutivas, aumenta gradualmente el intervalo de actualización de partículas. Cuando se recupera al menos el 97% durante seis muestras, vuelve a reducirlo gradualmente. El cambio tiene límites y no modifica físicas, colisiones, hitboxes ni input.
+## Cómo probar 0.7.0-test.1
 
-**Máxima potencia** aplica una escala interna menor, topes de partículas más bajos y una simulación menos frecuente para priorizar FPS. Puede pixelar más la imagen y hacer que algunos efectos sean menos fluidos. No garantiza una frecuencia concreta.
+1. Instala esta compilación TESTER y conserva la posibilidad de volver a 0.6.0.
+2. En Geode > Render TESTER, activa **Culling de decoración detrás de cámara (TESTER)**.
+3. Entra a Peaceful y juega una sección comparable con la opción apagada; anota los FPS y observa la decoración.
+4. Repite la misma sección con la opción activada y compara los resultados.
+5. Comprueba que ningún objeto delante del jugador desaparezca, que la decoración reaparezca al volver a entrar en pantalla y que el nivel siga funcionando igual.
+6. Si aparecen objetos ausentes, parpadeos, errores visuales o cierres, desactiva la opción y reporta el problema.
 
-**Manual** respeta los valores manuales de resolución interna, límite y frecuencia de partículas, además del interruptor de optimización adaptativa.
+### Datos útiles para el reporte
 
-## Render interno reducido
+- Modelo del teléfono y versión de Android.
+- Versión de Geometry Dash y Geode.
+- Nivel y sección probada.
+- FPS aproximados con la opción apagada y encendida.
+- Si viste objetos delante del jugador desaparecer, decoración que no reaparece, parpadeo o cierre.
 
-1. En Geode > Render, activa **Render interno reducido (experimental)**.
-2. En Automático, Render elige la escala según la gama y prioridad seleccionadas.
-3. El perfil Manual permite controlar **Resolución interna** directamente.
-4. Entra de nuevo al nivel para aplicar el cambio.
+## Versiones y alcance
 
-La función sigue apagada por defecto. El fail-safe valida punteros, textura, dimensiones, escala y asignación; conserva temporalmente la textura original como respaldo. Si falla una validación, restaura la textura original cuando es posible y desactiva la función durante esa sesión.
+La siguiente versión tester podrá ampliar la prueba a decoración secundaria solo después de revisar los reportes de esta versión. Las partículas y otros tipos de objetos tendrán pruebas separadas para reducir el riesgo y poder localizar regresiones.
 
-## Identificación y privacidad
+## Funciones heredadas de 0.6.0
 
-La marca, el modelo, RAM y núcleos se leen en el propio teléfono y se usan solo para seleccionar el perfil y mostrar información local. Render no envía esos datos a ningún servidor.
+Render conserva los perfiles automáticos, el HUD, el límite de partículas existente y el render interno reducido con su fail-safe. Esas funciones no se han ampliado en esta versión.
 
-Los nombres de modelo y los recursos de hardware no predicen perfectamente el rendimiento: diferentes variantes del mismo teléfono pueden usar chips, controladores, temperaturas y límites de energía distintos. Por eso el perfil es un punto inicial y el gobernador de estabilidad responde al comportamiento observado durante el juego.
-
-## Compatibilidad y límites
+## Compatibilidad
 
 - Geometry Dash Android 2.2091
 - Geode 6.0.0
 - Android64 / ARM64
 
-El contador de FPS mide fotogramas procesados por el motor; no es una medición directa de los cuadros presentados por el panel. Un mod no puede capturar con seguridad todos los cierres nativos o fallos del driver/OpenGL. Las mejoras dependen del dispositivo, el nivel, la temperatura, el estado energético y si el cuello de botella está en CPU o GPU.
+No se garantiza alcanzar 90 FPS en todos los niveles o dispositivos. El resultado depende del hardware, la temperatura, los controladores y el tipo de carga del nivel.

@@ -45,9 +45,12 @@ jobs:
           ZIP_NAME="Render-v${VERSION}-Android.zip"
           cp "$PACKAGE" "release/$GEODE_NAME"
           cat > release/README.txt <<EOF
-          Render v${VERSION} - Android ARM64
+          Render v${VERSION} - TESTER build - Android ARM64
           Geometry Dash 2.2091 / Geode 6.0.0
-          Install the .geode file using Geode.
+          This is a prerelease for testing, not a stable release.
+          The 0.7.0 test culls only selected primary decorations behind the left viewport edge.
+          The new culling option is disabled by default; enable it in Geode settings to test.
+          Install the .geode file using Geode. Keep a copy of the previous stable version.
           Performance gains vary by device and level; no fixed FPS increase is promised.
           EOF
           cd release
