@@ -2,21 +2,24 @@
 
 Render es un mod experimental de rendimiento para Geometry Dash Android.
 
-## Funciones de v0.2.0
+## Funciones de v0.5.0
 
-- HUD con una estimación de actualizaciones por segundo.
-- Omisión del dibujo de sistemas de partículas vacíos.
-- Límite configurable de partículas por sistema, con 128 como valor inicial.
-- Icono cuadrado para Geode mediante el archivo raíz `logo.png`.
+- Contador de FPS aproximados y detección de los Hz activos de la pantalla.
+- Resolución interna reducida para la textura de ShaderLayer, con respaldo y fail-safe.
+- Límite configurable de partículas y simulación agrupada.
+- Optimización adaptativa opcional: reduce temporalmente la frecuencia de simulación de partículas cuando los FPS sostenidos quedan por debajo de los Hz de pantalla; la restaura al recuperarse.
+- Registro en el log cuando cambia la detección de Hz o se activa/restaura la adaptación.
 
 ## Ajustes
 
-El contador se puede ocultar desde los ajustes de Render. El límite de partículas puede desactivarse o cambiarse entre 16 y 512. Reducir el límite puede hacer que ciertos efectos tengan menos partículas. Vuelve a entrar al nivel para aplicar el nuevo límite a los sistemas que se creen al cargarlo.
+**Render interno reducido** y **Optimización adaptativa de partículas** empiezan apagados. La optimización adaptativa no fuerza 120 FPS: usa la frecuencia activa detectada como objetivo. Si el teléfono es de 90 Hz, el objetivo será 90 Hz. Si soporta 120 Hz, Render puede mostrar y optimizar hacia ese objetivo, siempre que el hardware consiga mantenerlo.
+
+La simulación adaptativa puede hacer menos fluidos algunos efectos de partículas mientras está activa. El intervalo manual de partículas se conserva como mínimo; la adaptación no lo reduce por debajo de lo configurado.
 
 ## Precisión y compatibilidad
 
-El contador muestra una estimación de llamadas de actualización por segundo; no mide directamente el tiempo de GPU ni la presentación real de cada fotograma. No se garantiza una mejora fija.
+El contador estima llamadas de actualización por segundo del motor; no mide directamente el tiempo de GPU ni todos los cuadros presentados por el panel. Si la lectura JNI de la pantalla no está disponible en una versión del lanzador, se muestra `Hz:--` y la función adaptativa permanece inactiva.
 
 Requiere Geometry Dash Android 2.2091, Geode 6.0.0 y Android ARM64.
 
-Render no modifica física, controles, colisiones, hitboxes, progreso, récords ni partidas guardadas.
+Render no modifica física, controles, colisiones, hitboxes, input, temporización del nivel, progreso, récords ni partidas guardadas.

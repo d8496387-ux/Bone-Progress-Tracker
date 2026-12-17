@@ -4,6 +4,8 @@
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 #include <Geode/modify/ShaderLayer.hpp>
 #include <Geode/cocos/misc_nodes/CCRenderTexture.h>
+#include <Geode/cocos/platform/android/jni/JniHelper.h>
+#include <jni.h>
 
 #include <algorithm>
 #include <chrono>
@@ -19,6 +21,12 @@ CCLabelBMFont* g_fpsLabel = nullptr;
 bool g_fpsSampleReady = false;
 unsigned int g_lastDirectorFrame = 0;
 std::chrono::steady_clock::time_point g_lastFpsSample{};
+
+double g_displayRefreshHz = 0.0;
+std::chrono::steady_clock::time_point g_lastRefreshProbe{};
+unsigned int g_autoParticleInterval = 1;
+std::uint8_t g_lowFpsSamples = 0;
+std::uint8_t g_stableFpsSamples = 0;
 
 // Shader render-target fail-safe. This latch remains set for the current process
 // after any failed validation, so another ShaderLayer cannot re-enable the risky path.
@@ -73,12 +81,215 @@ unsigned int limitParticlePool(unsigned int requested) {
     return std::min(requested, cap);
 }
 
+float readAndroidDisplayRefreshRate() {
+    auto* vm = cocos2d::JniHelper::getJavaVM();
+    if (!vm) {
+        return 0.f;
+    }
+
+    JNIEnv* env = nullptr;
+    bool attached = false;
+    auto const envStatus = vm->GetEnv(
+        reinterpret_cast<void**>(&env), JNI_VERSION_1_6
+    );
+
+    if (envStatus == JNI_EDETACHED) {
+        if (vm->AttachCurrentThread(&env, nullptr) != JNI_OK || !env) {
+            return 0.f;
+        }
+        attached = true;
+    }
+    else if (envStatus != JNI_OK || !env) {
+        return 0.f;
+    }
+
+    auto clearException = [&]() {
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            return true;
+        }
+        return false;
+    };
+
+    jclass viewClass = nullptr;
+    jobject companion = nullptr;
+    jclass companionClass = nullptr;
+    jobject view = nullptr;
+    jobject display = nullptr;
+    jclass displayClass = nullptr;
+    float refreshRate = 0.f;
+
+    // Read the active Android Display from the launcher's Cocos surface view.
+    // If the launcher's Java class layout changes, fail closed and leave the
+    // rendering path untouched.
+    do {
+        viewClass = env->FindClass(
+            "org/cocos2dx/lib/Cocos2dxGLSurfaceView"
+        );
+        if (!viewClass || clearException()) {
+            break;
+        }
+
+        auto const companionField = env->GetStaticFieldID(
+            viewClass,
+            "Companion",
+            "Lorg/cocos2dx/lib/Cocos2dxGLSurfaceView$Companion;"
+        );
+        if (!companionField || clearException()) {
+            break;
+        }
+
+        companion = env->GetStaticObjectField(viewClass, companionField);
+        if (!companion || clearException()) {
+            break;
+        }
+
+        companionClass = env->GetObjectClass(companion);
+        if (!companionClass || clearException()) {
+            break;
+        }
+
+        auto const getSurfaceView = env->GetMethodID(
+            companionClass,
+            "getCocos2dxGLSurfaceView",
+            "()Lorg/cocos2dx/lib/Cocos2dxGLSurfaceView;"
+        );
+        if (!getSurfaceView || clearException()) {
+            break;
+        }
+
+        view = env->CallObjectMethod(companion, getSurfaceView);
+        if (!view || clearException()) {
+            break;
+        }
+
+        auto const getDisplay = env->GetMethodID(
+            viewClass, "getDisplay", "()Landroid/view/Display;"
+        );
+        if (!getDisplay || clearException()) {
+            break;
+        }
+
+        display = env->CallObjectMethod(view, getDisplay);
+        if (!display || clearException()) {
+            break;
+        }
+
+        displayClass = env->GetObjectClass(display);
+        if (!displayClass || clearException()) {
+            break;
+        }
+
+        auto const getRefreshRate = env->GetMethodID(
+            displayClass, "getRefreshRate", "()F"
+        );
+        if (!getRefreshRate || clearException()) {
+            break;
+        }
+
+        refreshRate = env->CallFloatMethod(display, getRefreshRate);
+        if (clearException()) {
+            refreshRate = 0.f;
+        }
+    } while (false);
+
+    clearException();
+    if (displayClass) env->DeleteLocalRef(displayClass);
+    if (display) env->DeleteLocalRef(display);
+    if (view) env->DeleteLocalRef(view);
+    if (companionClass) env->DeleteLocalRef(companionClass);
+    if (companion) env->DeleteLocalRef(companion);
+    if (viewClass) env->DeleteLocalRef(viewClass);
+
+    if (attached) {
+        vm->DetachCurrentThread();
+    }
+
+    if (!std::isfinite(refreshRate) || refreshRate < 30.f || refreshRate > 360.f) {
+        return 0.f;
+    }
+    return refreshRate;
+}
+
+void updateDisplayRefreshRate(std::chrono::steady_clock::time_point now) {
+    if (g_lastRefreshProbe.time_since_epoch().count() != 0
+        && now - g_lastRefreshProbe < std::chrono::seconds(3)) {
+        return;
+    }
+
+    g_lastRefreshProbe = now;
+    auto const detected = static_cast<double>(readAndroidDisplayRefreshRate());
+
+    if (!std::isfinite(detected) || detected < 30.0 || detected > 360.0) {
+        g_displayRefreshHz = 0.0;
+        return;
+    }
+
+    if (std::abs(detected - g_displayRefreshHz) >= 1.0) {
+        log::info("Render detected Android display refresh rate: {:.1f} Hz", detected);
+    }
+    g_displayRefreshHz = detected;
+}
+
+void updateAdaptiveParticleInterval(unsigned int fps) {
+    auto const mod = Mod::get();
+    bool const enabled = mod
+        && mod->getSettingValue<bool>("adaptive-particles")
+        && g_displayRefreshHz >= 30.0;
+
+    if (!enabled || !PlayLayer::get()) {
+        g_autoParticleInterval = 1;
+        g_lowFpsSamples = 0;
+        g_stableFpsSamples = 0;
+        return;
+    }
+
+    auto const target = g_displayRefreshHz;
+    auto const oldInterval = g_autoParticleInterval;
+
+    // Three consecutive half-second samples below 90% of the active display
+    // rate trigger a conservative 2-frame particle update interval.
+    if (static_cast<double>(fps) < target * 0.90) {
+        if (g_lowFpsSamples < 255) {
+            ++g_lowFpsSamples;
+        }
+        g_stableFpsSamples = 0;
+        if (g_lowFpsSamples >= 3) {
+            g_autoParticleInterval = 2;
+        }
+    }
+    // Restore normal particle timing only after several stable samples to avoid
+    // rapidly toggling quality on borderline devices.
+    else if (static_cast<double>(fps) >= target * 0.97) {
+        if (g_stableFpsSamples < 255) {
+            ++g_stableFpsSamples;
+        }
+        g_lowFpsSamples = 0;
+        if (g_stableFpsSamples >= 6) {
+            g_autoParticleInterval = 1;
+        }
+    }
+    else {
+        g_lowFpsSamples = 0;
+        g_stableFpsSamples = 0;
+    }
+
+    if (oldInterval != g_autoParticleInterval) {
+        log::info(
+            "Render adaptive particles: update interval {} -> {} ({} FPS / {:.0f} Hz)",
+            oldInterval, g_autoParticleInterval, fps, target
+        );
+    }
+}
+
 void updateFpsCounter(CCDirector* director) {
-    if (!g_fpsLabel || !director) {
+    if (!director) {
         return;
     }
 
     auto const now = std::chrono::steady_clock::now();
+    updateDisplayRefreshRate(now);
+
     auto const currentFrame = director->getTotalFrames();
 
     if (!g_fpsSampleReady) {
@@ -97,9 +308,20 @@ void updateFpsCounter(CCDirector* director) {
             static_cast<double>(frameDelta) / elapsed + 0.5
         );
 
-        char text[24] = {};
-        std::snprintf(text, sizeof(text), "FPS: %u", fps);
-        g_fpsLabel->setString(text);
+        updateAdaptiveParticleInterval(fps);
+
+        if (g_fpsLabel) {
+            char text[48] = {};
+            if (g_displayRefreshHz >= 30.0) {
+                std::snprintf(
+                    text, sizeof(text), "FPS: %u | %.0fHz", fps, g_displayRefreshHz
+                );
+            }
+            else {
+                std::snprintf(text, sizeof(text), "FPS: %u | Hz:--", fps);
+            }
+            g_fpsLabel->setString(text);
+        }
 
         g_lastDirectorFrame = currentFrame;
         g_lastFpsSample = now;
@@ -415,8 +637,13 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
         auto const configured = mod
             ? mod->getSettingValue<int64_t>("particle-update-interval")
             : 1;
+        auto const manualInterval = std::clamp<int64_t>(configured, 1, 4);
+        auto const adaptiveInterval = mod
+            && mod->getSettingValue<bool>("adaptive-particles")
+            ? static_cast<int64_t>(g_autoParticleInterval)
+            : 1;
         auto const interval = static_cast<std::uint8_t>(
-            std::clamp<int64_t>(configured, 1, 4)
+            std::max(manualInterval, adaptiveInterval)
         );
 
         if (interval <= 1) {
@@ -457,6 +684,11 @@ class $modify(RenderPlayLayer, PlayLayer) {
 
         g_fpsLabel = nullptr;
         g_fpsSampleReady = false;
+        g_displayRefreshHz = 0.0;
+        g_lastRefreshProbe = {};
+        g_autoParticleInterval = 1;
+        g_lowFpsSamples = 0;
+        g_stableFpsSamples = 0;
 
         if (Mod::get()->getSettingValue<bool>("show-fps")) {
             auto label = CCLabelBMFont::create("FPS: --", "chatFont.fnt");
@@ -486,6 +718,9 @@ class $modify(RenderPlayLayer, PlayLayer) {
             g_fpsLabel = nullptr;
             g_fpsSampleReady = false;
         }
+        g_autoParticleInterval = 1;
+        g_lowFpsSamples = 0;
+        g_stableFpsSamples = 0;
         PlayLayer::onExit();
     }
 };

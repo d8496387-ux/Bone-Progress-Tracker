@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "developer": "Damian",
-  "description": "Renderizado interno reducido y optimización de efectos para Geometry Dash Android.",
+  "description": "Optimización adaptativa de rendimiento y resolución interna para Geometry Dash Android.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -71,7 +71,7 @@
       "name": "Resolución interna",
       "description": "Porcentaje del tamaño interno original. 0.50 usa aproximadamente el 25% de los píxeles del objetivo; valores bajos se ven más pixelados. Se aplica al entrar al siguiente nivel.",
       "type": "float",
-      "default": 0.50,
+      "default": 0.5,
       "min": 0.25,
       "max": 0.75,
       "enable-if": "shader-rt-cap",
@@ -87,6 +87,12 @@
       "type": "bool",
       "default": true,
       "enable-if": "shader-rt-cap"
+    },
+    "adaptive-particles": {
+      "name": "Optimización adaptativa de partículas (experimental)",
+      "description": "Detecta los Hz activos de la pantalla. Si los FPS quedan por debajo del 90% durante 1.5 s, reduce a la mitad la frecuencia de simulación de partículas; la restaura después de 3 s estables. Puede hacer menos fluidos algunos efectos. No desbloquea FPS ni supera los Hz del teléfono.",
+      "type": "bool",
+      "default": false
     }
   }
 }
