@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "developer": "Damian",
-  "description": "Optimiza los efectos de partículas y muestra los FPS aproximados de Geometry Dash Android.",
+  "description": "Renderizado interno reducido y optimización de efectos para Geometry Dash Android.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -60,6 +60,33 @@
       "description": "Omite la simulación y el dibujo de partículas. Desaparecen esos efectos visuales; no cambia físicas ni colisiones.",
       "type": "bool",
       "default": false
+    },
+    "shader-rt-cap": {
+      "name": "Render interno reducido (experimental)",
+      "description": "Reduce la textura intermedia de ShaderLayer y la amplía a pantalla completa. La imagen se verá pixelada. Se aplica al entrar a un nivel y solo en gameplay. Si falla una validación, Render restaura la textura original cuando es posible y desactiva automáticamente esta opción.",
+      "type": "bool",
+      "default": false
+    },
+    "shader-rt-scale": {
+      "name": "Resolución interna",
+      "description": "Porcentaje del tamaño interno original. 0.50 usa aproximadamente el 25% de los píxeles del objetivo; valores bajos se ven más pixelados. Se aplica al entrar al siguiente nivel.",
+      "type": "float",
+      "default": 0.50,
+      "min": 0.25,
+      "max": 0.75,
+      "enable-if": "shader-rt-cap",
+      "control": {
+        "slider": true,
+        "slider-step": 0.05,
+        "input": true
+      }
+    },
+    "shader-rt-debug": {
+      "name": "Depurador de render interno",
+      "description": "Registra en el log de Geode las dimensiones originales, las nuevas, y los fallos que desactivan automáticamente el render interno reducido.",
+      "type": "bool",
+      "default": true,
+      "enable-if": "shader-rt-cap"
     }
   }
 }

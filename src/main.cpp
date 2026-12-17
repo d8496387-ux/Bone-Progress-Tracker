@@ -2,9 +2,12 @@
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/CCDirector.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
+#include <Geode/modify/ShaderLayer.hpp>
+#include <Geode/cocos/misc_nodes/CCRenderTexture.h>
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdint>
 
@@ -17,9 +20,43 @@ bool g_fpsSampleReady = false;
 unsigned int g_lastDirectorFrame = 0;
 std::chrono::steady_clock::time_point g_lastFpsSample{};
 
+// Shader render-target fail-safe. This latch remains set for the current process
+// after any failed validation, so another ShaderLayer cannot re-enable the risky path.
+bool g_shaderRtFaulted = false;
+
 bool particlesDisabled() {
     auto const mod = Mod::get();
     return mod && mod->getSettingValue<bool>("disable-particles");
+}
+
+bool shaderRtEnabled() {
+    auto const mod = Mod::get();
+    return mod
+        && mod->getSettingValue<bool>("shader-rt-cap")
+        && !g_shaderRtFaulted;
+}
+
+bool shaderRtDebugEnabled() {
+    auto const mod = Mod::get();
+    return mod && mod->getSettingValue<bool>("shader-rt-debug");
+}
+
+void disableShaderRtAfterFault(char const* reason) {
+    if (g_shaderRtFaulted) {
+        return;
+    }
+
+    g_shaderRtFaulted = true;
+    if (auto mod = Mod::get()) {
+        // This also changes the visible Geode toggle; the process-wide latch above
+        // independently prevents the feature from running again this session.
+        mod->setSettingValue<bool>("shader-rt-cap", false);
+    }
+
+    log::error(
+        "Render shader RT FAIL-SAFE: disabled downscaled render target: {}",
+        reason ? reason : "unknown validation failure"
+    );
 }
 
 // Clamp particle pools before Cocos allocates their backing arrays.
@@ -69,12 +106,281 @@ void updateFpsCounter(CCDirector* director) {
     }
 }
 
+bool finiteSize(CCSize const& size) {
+    return std::isfinite(size.width)
+        && std::isfinite(size.height)
+        && size.width > 0.f
+        && size.height > 0.f;
+}
+
 } // namespace
 
 class $modify(RenderDirector, CCDirector) {
     void drawScene() {
         CCDirector::drawScene();
         updateFpsCounter(this);
+    }
+};
+
+// ShaderLayer Android port:
+// setupShader(bool) has no Android hook address in the 2.2091 bindings, so this
+// hooks the virtual visit() instead. The game's stock setup has already created
+// m_renderTexture by the time it is visited. We replace that target once, keeping
+// aspect ratio and updating the same size fields used by ShaderLayer::visit/update.
+class $modify(RenderShaderLayer, ShaderLayer) {
+    struct Fields {
+        CCRenderTexture* cappedRT = nullptr;
+        CCRenderTexture* backupRT = nullptr;
+
+        CCSize oldTextureContent{0.f, 0.f};
+        CCSize oldTargetTexture{0.f, 0.f};
+        CCSize oldScreenSize{0.f, 0.f};
+        CCSize oldTargetExtra{0.f, 0.f};
+        float oldScaleFactor = 1.f;
+        bool oldAntiAlias = true;
+
+        std::uint8_t pendingVisits = 0;
+        std::uint8_t stableVisits = 0;
+    };
+
+    void restoreOriginalRenderTarget() {
+        auto* backup = m_fields->backupRT;
+        auto* current = m_renderTexture;
+
+        if (!backup || !current || current != m_fields->cappedRT || !m_sprite) {
+            return;
+        }
+
+        auto* backupSprite = backup->getSprite();
+        auto* backupTexture = backupSprite ? backupSprite->getTexture() : nullptr;
+        if (!backupTexture) {
+            return;
+        }
+
+        // The retained backup reference becomes the ShaderLayer-owned reference.
+        m_sprite->setTexture(backupTexture);
+        current->release();
+        m_renderTexture = backup;
+
+        m_textureContentSize = m_fields->oldTextureContent;
+        m_targetTextureSize = m_fields->oldTargetTexture;
+        m_screenSize = m_fields->oldScreenSize;
+        m_targetTextureSizeExtra = m_fields->oldTargetExtra;
+        m_scaleFactor = m_fields->oldScaleFactor;
+        this->toggleAntiAlias(m_fields->oldAntiAlias);
+
+        m_fields->backupRT = nullptr;
+        m_fields->cappedRT = nullptr;
+        m_fields->stableVisits = 0;
+    }
+
+    bool validateCappedRenderTarget() {
+        if (!m_renderTexture || !m_sprite || m_renderTexture != m_fields->cappedRT) {
+            return false;
+        }
+
+        auto* rtSprite = m_renderTexture->getSprite();
+        auto* texture = rtSprite ? rtSprite->getTexture() : nullptr;
+        if (!texture || m_sprite->getTexture() != texture) {
+            return false;
+        }
+
+        auto const actualPixels = texture->getContentSizeInPixels();
+        if (!finiteSize(actualPixels)) {
+            return false;
+        }
+
+        if (!finiteSize(m_targetTextureSize)
+            || std::abs(actualPixels.width - m_targetTextureSize.width) > 1.f
+            || std::abs(actualPixels.height - m_targetTextureSize.height) > 1.f
+            || !std::isfinite(m_scaleFactor)
+            || m_scaleFactor <= 0.f) {
+            return false;
+        }
+
+        return true;
+    }
+
+    bool applyCappedRenderTarget() {
+        auto* director = CCDirector::get();
+        if (!director || !m_renderTexture || !m_sprite) {
+            return false;
+        }
+
+        auto* oldRT = m_renderTexture;
+        auto* oldRtSprite = oldRT->getSprite();
+        auto* oldTexture = oldRtSprite ? oldRtSprite->getTexture() : nullptr;
+        if (!oldTexture) {
+            return false;
+        }
+
+        auto const stockPixels = oldTexture->getContentSizeInPixels();
+        auto const winSize = director->getWinSize();
+        auto const scale = static_cast<float>(
+            std::clamp<double>(
+                Mod::get()->getSettingValue<double>("shader-rt-scale"),
+                0.25, 0.75
+            )
+        );
+
+        if (!finiteSize(stockPixels) || !finiteSize(winSize)
+            || !std::isfinite(scale) || scale <= 0.f || scale >= 1.f) {
+            return false;
+        }
+
+        int const width = static_cast<int>(std::floor(stockPixels.width * scale));
+        int const height = static_cast<int>(std::floor(stockPixels.height * scale));
+        if (width < 64 || height < 64
+            || width >= static_cast<int>(stockPixels.width)
+            || height >= static_cast<int>(stockPixels.height)) {
+            return false;
+        }
+
+        auto const oldContentScale = director->m_fContentScaleFactor;
+        if (!std::isfinite(oldContentScale) || oldContentScale <= 0.f) {
+            return false;
+        }
+
+        // CCRenderTexture dimensions are pixel dimensions when the Cocos content
+        // scale factor is 1. Restore the game's value immediately after allocation.
+        director->m_fContentScaleFactor = 1.f;
+        auto* replacement = CCRenderTexture::create(
+            width, height, kCCTexture2DPixelFormat_RGBA8888
+        );
+        director->m_fContentScaleFactor = oldContentScale;
+
+        if (!replacement) {
+            return false;
+        }
+
+        auto* replacementSprite = replacement->getSprite();
+        auto* replacementTexture =
+            replacementSprite ? replacementSprite->getTexture() : nullptr;
+        if (!replacementTexture) {
+            return false;
+        }
+
+        auto const replacementPixels =
+            replacementTexture->getContentSizeInPixels();
+        auto const replacementContent = replacementTexture->getContentSize();
+
+        // Verify the driver actually created a texture close to the requested size.
+        // Do not mutate the live ShaderLayer unless this check passes.
+        if (!finiteSize(replacementPixels)
+            || !finiteSize(replacementContent)
+            || std::abs(replacementPixels.width - static_cast<float>(width)) > 1.f
+            || std::abs(replacementPixels.height - static_cast<float>(height)) > 1.f
+            || replacementPixels.width >= stockPixels.width
+            || replacementPixels.height >= stockPixels.height) {
+            return false;
+        }
+
+        auto* backupSpriteTexture = oldTexture;
+        (void)backupSpriteTexture;
+
+        // Keep the original target alive briefly as a rollback copy. If the first
+        // few visits reveal inconsistent state, restore it before the game's visit.
+        oldRT->retain();
+        replacement->retain();
+
+        m_fields->backupRT = oldRT;
+        m_fields->oldTextureContent = m_textureContentSize;
+        m_fields->oldTargetTexture = m_targetTextureSize;
+        m_fields->oldScreenSize = m_screenSize;
+        m_fields->oldTargetExtra = m_targetTextureSizeExtra;
+        m_fields->oldScaleFactor = m_scaleFactor;
+        m_fields->oldAntiAlias = m_antiAlias;
+
+        m_sprite->setTexture(replacementTexture);
+        oldRT->release(); // release the old ShaderLayer-owned reference
+        m_renderTexture = replacement;
+
+        m_textureContentSize = replacementContent;
+        m_targetTextureSize = replacementPixels;
+        m_screenSize = replacementPixels;
+        m_targetTextureSizeExtra = CCSize{0.f, 0.f};
+        m_scaleFactor = replacementPixels.height / winSize.height;
+        m_sprite->setTextureRect(CCRect{
+            -1.f, -1.f, replacementPixels.width + 2.f, replacementPixels.height + 2.f
+        });
+
+        // Nearest filtering makes the reduced internal target visibly pixelated.
+        this->toggleAntiAlias(false);
+
+        m_fields->cappedRT = replacement;
+        m_fields->stableVisits = 0;
+
+        if (!validateCappedRenderTarget()) {
+            restoreOriginalRenderTarget();
+            return false;
+        }
+
+        if (shaderRtDebugEnabled()) {
+            log::info(
+                "Render shader RT: {}x{} -> {}x{} (scale {:.2f}, nearest filter)",
+                stockPixels.width, stockPixels.height,
+                replacementPixels.width, replacementPixels.height, scale
+            );
+        }
+        return true;
+    }
+
+    void visit() {
+        auto* mod = Mod::get();
+        bool const enabled = mod
+            && mod->getSettingValue<bool>("shader-rt-cap")
+            && !g_shaderRtFaulted;
+
+        // This is a gameplay-only quality/performance setting. The editor preview
+        // and menus keep the game's original render target.
+        bool const inGameplay = PlayLayer::get() && !LevelEditorLayer::get();
+
+        if (enabled && inGameplay) {
+            auto* currentRT = m_renderTexture;
+
+            if (m_fields->cappedRT && currentRT == m_fields->cappedRT) {
+                if (!validateCappedRenderTarget()) {
+                    restoreOriginalRenderTarget();
+                    disableShaderRtAfterFault("post-swap render-target validation failed");
+                }
+                else if (m_fields->backupRT) {
+                    ++m_fields->stableVisits;
+                    if (m_fields->stableVisits >= 3) {
+                        m_fields->backupRT->release();
+                        m_fields->backupRT = nullptr;
+                    }
+                }
+            }
+            else {
+                // The game can rebuild ShaderLayer after a reset/resize. If it did,
+                // the new stock pointer is different; drop any old backup and cap
+                // the newly-created target instead.
+                if (m_fields->backupRT) {
+                    m_fields->backupRT->release();
+                    m_fields->backupRT = nullptr;
+                }
+                m_fields->cappedRT = nullptr;
+                m_fields->stableVisits = 0;
+
+                if (!currentRT || !m_sprite || !m_sprite->getTexture()) {
+                    if (++m_fields->pendingVisits > 10) {
+                        disableShaderRtAfterFault(
+                            "ShaderLayer render target did not become ready after 10 visits"
+                        );
+                    }
+                }
+                else {
+                    m_fields->pendingVisits = 0;
+                    if (!applyCappedRenderTarget()) {
+                        disableShaderRtAfterFault(
+                            "invalid stock dimensions, allocation failure, or replacement verification failed"
+                        );
+                    }
+                }
+            }
+        }
+
+        ShaderLayer::visit();
     }
 };
 

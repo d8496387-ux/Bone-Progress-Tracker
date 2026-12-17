@@ -2,37 +2,39 @@
 
 ![Render cover](assets/render-cover.svg)
 
-**Render** es un mod experimental de Geode para Geometry Dash 2.2091 en Android ARM64.
+Mod experimental para Geometry Dash Android 2.2091 y Geode 6.0.0 (ARM64).
 
-## v0.3.0 — optimizador de partículas
+## v0.4.0 — port Android de render interno reducido
 
-- Conserva el contador basado en fotogramas globales de `CCDirector`.
-- Limita la cantidad de partículas por sistema (64 por defecto, ajustable de 8 a 512).
-- Permite agrupar la simulación de partículas cada 1–4 fotogramas, acumulando el delta de tiempo.
-- Añade un modo extremo que omite tanto la simulación como el dibujo de partículas.
-- Omite el dibujo de sistemas de partículas vacíos.
+- Conserva el contador FPS y el optimizador de partículas de v0.3.0.
+- Interviene en el `ShaderLayer::visit()` virtual, después de que el juego haya creado su textura original. No usa la dirección de Windows de `setupShader()`.
+- Sustituye la textura intermedia por una más pequeña, conservando su proporción.
+- Cambia el filtro de textura a nearest para una imagen pixelada.
+- Ajusta las dimensiones y el factor de escala que ShaderLayer usa al dibujar y comprobar la textura.
+- Añade validación de dimensiones, textura, sprite, escala y asignación.
+- Mantiene la textura original durante las primeras visitas como respaldo. Si una validación falla en esa ventana, restaura la original y apaga el ajuste en Geode.
+- Si falla la creación o la verificación inicial, el interruptor se desactiva y la ruta original del juego queda activa.
 
-## Ajustes
+## Activar la resolución reducida
 
-- **Limitar partículas:** recomendado activado.
-- **Máximo de partículas por sistema:** comienza con 64; usa 32 o 16 si todavía hay caídas. Algunos efectos se verán menos densos.
-- **Frecuencia de simulación:** 1 conserva la animación normal; 2 reduce el trabajo de simulación a costa de efectos menos fluidos. 3–4 son ajustes agresivos.
-- **Modo FPS extremo:** desactiva por completo los efectos de partículas para reducir su coste de simulación y dibujo.
+1. En Geode > Render, activa **Render interno reducido (experimental)**.
+2. Deja **Resolución interna** en 0.50 para la primera prueba.
+3. Entra de nuevo al nivel.
+4. Comprueba que el log de Geode muestre `Render shader RT: ... -> ...`.
+5. Compara el mismo tramo con el ajuste apagado.
 
-Los ajustes de partículas pueden cambiar la apariencia visual. No modifican físicas, colisiones, hitboxes, controles, progreso ni récords. Algunas señales visuales hechas con partículas pueden dejar de verse al activar el modo extremo.
+0.50 representa la mitad de ancho y alto, aproximadamente una cuarta parte de los píxeles del render target. La imagen se verá más pixelada. No se garantiza una mejora si el límite está en CPU, lógica del nivel, temperatura o frecuencia de pantalla.
 
-## Prueba recomendada
+## Depurador y límites
 
-Compara el mismo nivel, en el mismo tramo y con el teléfono a temperatura similar:
-1. Ajustes normales.
-2. Límite 64 y frecuencia 1.
-3. Límite 32 y frecuencia 2.
-4. Modo FPS extremo.
+El fail-safe comprueba punteros disponibles, textura, dimensiones, escala, y que la textura del sprite coincida con la del nuevo render target. Conserva temporalmente una referencia al target original para deshacer un fallo temprano. Si no puede crear o validar el reemplazo, desactiva el ajuste para el resto de la sesión y cambia el interruptor de Geode a apagado.
 
-Anota FPS mínimos y habituales en cada prueba. El resultado depende del nivel y del dispositivo; no se garantiza una subida fija.
+Un mod no puede capturar de forma segura todos los cierres nativos del proceso o fallos del driver/OpenGL. Por eso esta versión empieza con la función apagada: actívala manualmente y prueba primero 0.50. El fail-safe reduce riesgos de estado inválido, pero no puede garantizar protección ante un fallo nativo inesperado.
 
-## Compatibilidad
+## Compatibilidad y alcance
 
-- Geometry Dash Android: 2.2091
-- Geode: 6.0.0
-- Objetivo: Android64 / ARM64
+- Geometry Dash Android 2.2091
+- Geode 6.0.0
+- Android64 / ARM64
+
+No modifica físicas, colisiones, hitboxes, controles, temporización, input, progreso ni récords. El render interno reducido afecta la apariencia de los efectos de shader y puede cambiar cómo se ven pixelate, split-screen y motion blur.
