@@ -7,7 +7,7 @@
   "name": "Render",
   "version": "0.1.0",
   "developer": "Damian",
-  "description": "A lightweight Android performance experiment for Geometry Dash. Measures approximate update FPS and offers an optional particle cap.",
+  "description": "An experimental Android performance tool for Geometry Dash. Shows an approximate in-level update rate.",
   "tags": ["performance", "utility"],
   "settings": {
     "show-fps": {
@@ -15,31 +15,6 @@
       "description": "Muestra el ritmo aproximado de actualizaciones del juego en la esquina superior derecha. No es una medición del tiempo de GPU.",
       "type": "bool",
       "default": true
-    },
-    "limit-particles": {
-      "name": "Limitar partículas",
-      "description": "Limita el tamaño máximo de cada sistema de partículas para reducir carga en niveles con muchos efectos. Algunos efectos visuales pueden verse más simples.",
-      "type": "bool",
-      "default": true
-    },
-    "particle-cap": {
-      "name": "Máximo de partículas por efecto",
-      "description": "Límite aplicado cuando se crea cada sistema de partículas. 128 es un punto inicial conservador; los resultados dependen del nivel y del teléfono.",
-      "type": "int",
-      "default": 128,
-      "min": 32,
-      "max": 1000,
-      "control": {
-        "slider": true,
-        "slider-step": 32
-      },
-      "enable-if": "limit-particles"
-    },
-    "hide-particles": {
-      "name": "Ocultar todas las partículas (agresivo)",
-      "description": "Omite el dibujo de partículas. Puede quitar estelas y efectos visuales; actívalo solo para comparar rendimiento. No cambia físicas ni colisiones.",
-      "type": "bool",
-      "default": false
     }
   }
 }
