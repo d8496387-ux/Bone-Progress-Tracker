@@ -1,33 +1,48 @@
 #include <Geode/Geode.hpp>
-#include <Geode/modify/PauseLayer.hpp>
+#include <Geode/modify/LevelInfoLayer.hpp>
 
 using namespace geode::prelude;
 
-class $modify(PathfinderPauseLayer, PauseLayer) {
-    void customSetup() {
-        PauseLayer::customSetup();
+class $modify(PathfinderLevelInfoLayer, LevelInfoLayer) {
+    void onEnter() {
+        LevelInfoLayer::onEnter();
 
-        auto sprite = CCSprite::createWithSpriteFrameName("GJ_updateBtn_001.png");
+        // Keep the detector on the level information screen, not the pause menu.
+        if (getChildByID("pathfinder-detect-menu")) return;
+
+        auto sprite = CCSprite::createWithSpriteFrameName("GJ_button_01.png");
         if (!sprite) sprite = CCSprite::create("GJ_button_01.png");
         if (!sprite) return;
 
         auto button = CCMenuItemSpriteExtra::create(
-            sprite, this, menu_selector(PathfinderPauseLayer::onPathfinder)
+            sprite, this, menu_selector(PathfinderLevelInfoLayer::onPathfinderDetect)
         );
+        if (!button) return;
+
+        auto label = CCLabelBMFont::create("DETECTAR", "bigFont.fnt");
+        if (label) {
+            label->setScale(0.42f);
+            label->setPosition(sprite->getContentSize() / 2.f);
+            button->addChild(label);
+        }
+
         auto menu = CCMenu::create();
+        if (!menu) return;
         menu->addChild(button);
-        auto size = CCDirector::sharedDirector()->getWinSize();
-        menu->setPosition({size.width / 2.f, size.height / 2.f - 105.f});
-        menu->setID("pathfinder-menu");
+        menu->setID("pathfinder-detect-menu");
+        menu->setPosition({0.f, 0.f});
+
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
+        button->setPosition({winSize.width - 58.f, 42.f});
         addChild(menu, 100);
     }
 
-    void onPathfinder(CCObject*) {
+    void onPathfinderDetect(CCObject*) {
         FLAlertLayer::create(
             "Pathfinder",
-            "The 2.2 route solver is under development.\n"
-            "No route has been simulated or validated yet.\n\n"
-            "This build does not play macros or record level completions.",
+            "El detector de rutas está en desarrollo.\n"
+            "Esta versión todavía no simula ni valida rutas.\n\n"
+            "Pathfinder no registra victorias ni modifica tus estadísticas.",
             "OK"
         )->show();
     }
