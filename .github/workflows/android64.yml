@@ -1,0 +1,55 @@
+name: Build Android64 Geode mod
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Geode mod for Android64
+        id: build
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          target: Android64
+          build-config: Release
+
+      - name: Verify Geode package exists
+        shell: bash
+        run: |
+          echo "Build output: ${{ steps.build.outputs.build-output }}"
+          find . -type f -name '*.geode' -print
+          test -n "$(find . -type f -name '*.geode' -print -quit)"
+
+      - name: Create ZIP wrapper
+        shell: bash
+        run: |
+          mkdir -p release
+          PACKAGE="$(find . -type f -name '*.geode' -print -quit)"
+          cp "$PACKAGE" release/Bone-Progress-Tracker.geode
+          cat > release/README.txt <<'EOF'
+          Bone Progress Tracker - Android ARM64
+          Install the .geode file using Geode for Geometry Dash 2.2091.
+          EOF
+          cd release
+          zip -9 Bone-Progress-Tracker-Android.zip Bone-Progress-Tracker.geode README.txt
+
+      - name: Upload installable Geode package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bone-Progress-Tracker-Android-geode
+          path: release/Bone-Progress-Tracker.geode
+
+      - name: Upload ZIP wrapper
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bone-Progress-Tracker-Android-ZIP
+          path: release/Bone-Progress-Tracker-Android.zip
