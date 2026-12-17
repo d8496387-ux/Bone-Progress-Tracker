@@ -3,9 +3,9 @@
   "gd": {
     "android": "2.2091"
   },
-  "id": "damian.bone-progress-tracker",
-  "name": "Bone Progress Tracker",
-  "version": "1.0.0",
+  "id": "damian.pathfinder",
+  "name": "Pathfinder",
+  "version": "0.1.0",
   "developer": "Damian",
-  "description": "A pause-menu progress tracker with a bone button."
+  "description": "Experimental Geometry Dash 2.2 route research and macro catalog."
 }
