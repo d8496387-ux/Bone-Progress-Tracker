@@ -17,18 +17,21 @@ bool g_fpsSampleReady = false;
 unsigned int g_lastDirectorFrame = 0;
 std::chrono::steady_clock::time_point g_lastFpsSample{};
 
+bool particlesDisabled() {
+    auto const mod = Mod::get();
+    return mod && mod->getSettingValue<bool>("disable-particles");
+}
+
 // Clamp particle pools before Cocos allocates their backing arrays.
-// This only changes particle density; it never changes gameplay state.
 unsigned int limitParticlePool(unsigned int requested) {
     auto const mod = Mod::get();
     if (!mod || !mod->getSettingValue<bool>("limit-particles")) {
         return requested;
     }
 
-    auto const configured =
-        mod->getSettingValue<int64_t>("particle-cap");
+    auto const configured = mod->getSettingValue<int64_t>("particle-cap");
     auto const cap = static_cast<unsigned int>(
-        std::clamp<int64_t>(configured, 16, 512)
+        std::clamp<int64_t>(configured, 8, 512)
     );
     return std::min(requested, cap);
 }
@@ -51,9 +54,7 @@ void updateFpsCounter(CCDirector* director) {
     auto const elapsed =
         std::chrono::duration<double>(now - g_lastFpsSample).count();
 
-    // Refresh twice per second using Cocos' global frame counter.
     if (elapsed >= 0.5) {
-        // Unsigned subtraction also handles the counter wrapping around.
         auto const frameDelta = currentFrame - g_lastDirectorFrame;
         auto const fps = static_cast<unsigned int>(
             static_cast<double>(frameDelta) / elapsed + 0.5
@@ -70,8 +71,6 @@ void updateFpsCounter(CCDirector* director) {
 
 } // namespace
 
-// Count frames at the Cocos director level instead of relying on
-// PlayLayer::update(), which may not represent every rendered game frame.
 class $modify(RenderDirector, CCDirector) {
     void drawScene() {
         CCDirector::drawScene();
@@ -79,9 +78,16 @@ class $modify(RenderDirector, CCDirector) {
     }
 };
 
-// Particle fast path: empty particle systems have nothing to render.
-// The pool cap is applied at creation and whenever the engine resizes a pool.
+// Particle controls are visual-only:
+// - cap limits allocated/active particle count per system;
+// - update interval batches elapsed time to reduce simulation work;
+// - disable-particles skips both simulation and drawing.
 class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
+    struct Fields {
+        float accumulatedDelta = 0.f;
+        std::uint8_t accumulatedFrames = 0;
+    };
+
     bool initWithTotalParticles(unsigned int total, bool flag) {
         return CCParticleSystemQuad::initWithTotalParticles(
             limitParticlePool(total), flag
@@ -89,13 +95,44 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
     }
 
     void setTotalParticles(unsigned int total) {
-        CCParticleSystemQuad::setTotalParticles(
-            limitParticlePool(total)
+        CCParticleSystemQuad::setTotalParticles(limitParticlePool(total));
+    }
+
+    void update(float dt) {
+        if (particlesDisabled()) {
+            m_fields->accumulatedDelta = 0.f;
+            m_fields->accumulatedFrames = 0;
+            return;
+        }
+
+        auto const mod = Mod::get();
+        auto const configured = mod
+            ? mod->getSettingValue<int64_t>("particle-update-interval")
+            : 1;
+        auto const interval = static_cast<std::uint8_t>(
+            std::clamp<int64_t>(configured, 1, 4)
         );
+
+        if (interval <= 1) {
+            m_fields->accumulatedDelta = 0.f;
+            m_fields->accumulatedFrames = 0;
+            CCParticleSystemQuad::update(dt);
+            return;
+        }
+
+        m_fields->accumulatedDelta += dt;
+        ++m_fields->accumulatedFrames;
+
+        if (m_fields->accumulatedFrames >= interval) {
+            auto const combinedDelta = m_fields->accumulatedDelta;
+            m_fields->accumulatedDelta = 0.f;
+            m_fields->accumulatedFrames = 0;
+            CCParticleSystemQuad::update(combinedDelta);
+        }
     }
 
     void draw() {
-        if (m_uParticleCount == 0) {
+        if (particlesDisabled() || m_uParticleCount == 0) {
             return;
         }
         CCParticleSystemQuad::draw();
@@ -112,7 +149,6 @@ class $modify(RenderPlayLayer, PlayLayer) {
             return false;
         }
 
-        // Clear any old non-owning HUD pointer before creating this level's HUD.
         g_fpsLabel = nullptr;
         g_fpsSampleReady = false;
 

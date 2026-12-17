@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "developer": "Damian",
-  "description": "Muestra la tasa aproximada de fotogramas del motor y reduce la carga de partículas en Geometry Dash Android.",
+  "description": "Optimiza los efectos de partículas y muestra los FPS aproximados de Geometry Dash Android.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -24,23 +24,42 @@
     },
     "limit-particles": {
       "name": "Limitar partículas",
-      "description": "Limita el tamaño de los grupos de partículas. Algunos efectos pueden verse menos densos.",
+      "description": "Reduce la cantidad máxima de partículas por sistema.",
       "type": "bool",
       "default": true
     },
     "particle-cap": {
       "name": "Máximo de partículas por sistema",
-      "description": "Límite aplicado al crear o redimensionar cada sistema. Vuelve a entrar al nivel para aplicarlo a sistemas ya creados.",
+      "description": "Menos partículas puede reducir el trabajo de CPU y GPU, pero simplifica algunos efectos.",
       "type": "int",
-      "default": 128,
-      "min": 16,
+      "default": 64,
+      "min": 8,
       "max": 512,
       "enable-if": "limit-particles",
       "control": {
         "slider": true,
-        "slider-step": 16,
+        "slider-step": 8,
         "input": true
       }
+    },
+    "particle-update-interval": {
+      "name": "Frecuencia de simulación de partículas",
+      "description": "1 = normal; 2-4 = actualiza partículas cada N fotogramas y agrupa el tiempo transcurrido. Valores altos pueden hacer que los efectos se vean menos fluidos.",
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 4,
+      "control": {
+        "slider": true,
+        "slider-step": 1,
+        "input": true
+      }
+    },
+    "disable-particles": {
+      "name": "Modo FPS extremo: desactivar partículas",
+      "description": "Omite la simulación y el dibujo de partículas. Desaparecen esos efectos visuales; no cambia físicas ni colisiones.",
+      "type": "bool",
+      "default": false
     }
   }
 }
