@@ -1,48 +1,45 @@
 # Render — Geometry Dash Android
 
-![Render cover](assets/render-cover.svg)
-
 Mod experimental para Geometry Dash Android 2.2091 y Geode 6.0.0 (ARM64).
 
-## v0.5.0 — detección de Hz y optimización adaptativa
+## v0.6.0 — identificación y perfiles automáticos
 
-- Conserva el render interno reducido de v0.4.0 y su fail-safe.
-- Detecta la frecuencia activa de la pantalla Android mediante la vista Cocos del lanzador Geode.
-- El HUD muestra los FPS medidos y los Hz detectados, por ejemplo: `FPS: 120 | 120Hz`.
-- Añade una optimización adaptativa opcional para partículas. Si el juego queda por debajo del 90% de los Hz detectados durante 1.5 segundos, agrupa la simulación de partículas cada 2 fotogramas. Si recupera al menos el 97% de la frecuencia durante 3 segundos, restaura la simulación normal.
-- La adaptación es conservadora, reversible y no cambia físicas, colisiones, hitboxes, controles, input ni temporización del nivel.
+- Lee localmente la marca, el modelo, la marca comercial y el identificador de hardware expuestos por Android.
+- Estima la gama del dispositivo usando RAM física y cantidad de núcleos disponibles. La clasificación es orientativa; no es una prueba de rendimiento de la GPU.
+- Añade perfiles Automático, Gama baja, Gama media, Gama alta y Manual.
+- Añade dos prioridades: **Estabilidad sin caídas** y **Máxima potencia**.
+- Muestra el modelo y el perfil activo en el HUD y registra las capacidades detectadas en el log de Geode.
+- Mantiene el render interno reducido con su fail-safe y conserva los controles manuales.
 
-## Qué significa llegar a 120 FPS
+## Perfiles
 
-Render no fuerza una frecuencia que el teléfono no tenga. El lanzador Android de Geode solicita la frecuencia máxima admitida por la pantalla; Render lee la frecuencia activa y adapta una parte de la carga de CPU cuando hace falta. Una pantalla de 90 Hz seguirá teniendo un objetivo de 90 Hz, mientras que un teléfono compatible con 120 Hz puede aspirar a 120 FPS si también tiene capacidad suficiente para sostenerlos.
+**Automático** elige una gama estimada según memoria y núcleos: menos de 4 GiB de RAM o hasta 4 núcleos disponibles se clasifica como gama baja; entre 4 y 7 GiB o hasta 6 núcleos, como gama media; por encima de esos umbrales, como gama alta. Si no se pueden leer esos datos, usa gama media como punto de partida.
 
-El contador de Render es una estimación de fotogramas procesados por el motor, no una medición directa de los cuadros que el panel presenta físicamente. La detección de Hz depende de la clase Java del lanzador Geode. Si no está disponible, el HUD muestra `Hz:--` y la optimización adaptativa permanece inactiva.
+**Estabilidad sin caídas** comienza con un ajuste visual más conservador. Si los FPS quedan por debajo del 90% de los Hz detectados durante tres muestras consecutivas, aumenta gradualmente el intervalo de actualización de partículas. Cuando se recupera al menos el 97% durante seis muestras, vuelve a reducirlo gradualmente. El cambio tiene límites y no modifica físicas, colisiones, hitboxes ni input.
 
-## Activar resolución reducida
+**Máxima potencia** aplica una escala interna menor, topes de partículas más bajos y una simulación menos frecuente para priorizar FPS. Puede pixelar más la imagen y hacer que algunos efectos sean menos fluidos. No garantiza una frecuencia concreta.
+
+**Manual** respeta los valores manuales de resolución interna, límite y frecuencia de partículas, además del interruptor de optimización adaptativa.
+
+## Render interno reducido
 
 1. En Geode > Render, activa **Render interno reducido (experimental)**.
-2. Comienza con **Resolución interna** en 0.50; 0.75 conserva más calidad y reduce menos píxeles.
-3. Entra de nuevo al nivel para aplicar el cambio.
-4. Comprueba el log de Geode para ver las dimensiones originales y reducidas.
+2. En Automático, Render elige la escala según la gama y prioridad seleccionadas.
+3. El perfil Manual permite controlar **Resolución interna** directamente.
+4. Entra de nuevo al nivel para aplicar el cambio.
 
-0.50 representa la mitad del ancho y alto, aproximadamente una cuarta parte de los píxeles del render target. La imagen puede verse pixelada. El resultado depende del dispositivo, el nivel, la temperatura, la carga de CPU/GPU y la frecuencia elegida por Android.
+La función sigue apagada por defecto. El fail-safe valida punteros, textura, dimensiones, escala y asignación; conserva temporalmente la textura original como respaldo. Si falla una validación, restaura la textura original cuando es posible y desactiva la función durante esa sesión.
 
-## Activar optimización adaptativa de partículas
+## Identificación y privacidad
 
-En Geode > Render, activa **Optimización adaptativa de partículas (experimental)**. Por defecto está apagada para no cambiar la apariencia del juego sin permiso. Cuando entra en acción, las partículas se actualizan cada dos fotogramas acumulando el delta de tiempo. Algunos efectos pueden verse menos fluidos. La función vuelve a la frecuencia manual cuando detecta estabilidad.
+La marca, el modelo, RAM y núcleos se leen en el propio teléfono y se usan solo para seleccionar el perfil y mostrar información local. Render no envía esos datos a ningún servidor.
 
-La optimización adaptativa reduce trabajo de simulación de partículas en CPU; no garantiza mejorar niveles limitados por GPU o por lógica del nivel. El ajuste manual **Frecuencia de simulación de partículas** siempre tiene prioridad cuando usa un intervalo mayor.
+Los nombres de modelo y los recursos de hardware no predicen perfectamente el rendimiento: diferentes variantes del mismo teléfono pueden usar chips, controladores, temperaturas y límites de energía distintos. Por eso el perfil es un punto inicial y el gobernador de estabilidad responde al comportamiento observado durante el juego.
 
-## Depurador y límites
-
-El fail-safe de render interno valida punteros, textura, dimensiones, escala y asignación. Conserva temporalmente la textura original como respaldo durante las primeras visitas. Si falla la creación o una validación, desactiva el render interno reducido para la sesión y restaura la textura original cuando todavía es posible.
-
-Un mod no puede capturar con seguridad todos los cierres nativos del proceso o fallos del driver/OpenGL. La función de render interno sigue siendo experimental y empieza apagada. No se garantiza una subida fija de FPS.
-
-## Compatibilidad y alcance
+## Compatibilidad y límites
 
 - Geometry Dash Android 2.2091
 - Geode 6.0.0
 - Android64 / ARM64
 
-No modifica físicas, colisiones, hitboxes, input, controles, progreso, récords ni partidas guardadas.
+El contador de FPS mide fotogramas procesados por el motor; no es una medición directa de los cuadros presentados por el panel. Un mod no puede capturar con seguridad todos los cierres nativos o fallos del driver/OpenGL. Las mejoras dependen del dispositivo, el nivel, la temperatura, el estado energético y si el cuello de botella está en CPU o GPU.

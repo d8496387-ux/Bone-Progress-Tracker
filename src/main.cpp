@@ -12,6 +12,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
+#include <string>
+#include <unistd.h>
 
 using namespace geode::prelude;
 
@@ -31,6 +33,270 @@ std::uint8_t g_stableFpsSamples = 0;
 // Shader render-target fail-safe. This latch remains set for the current process
 // after any failed validation, so another ShaderLayer cannot re-enable the risky path.
 bool g_shaderRtFaulted = false;
+
+struct AndroidDeviceInfo {
+    std::string manufacturer;
+    std::string model;
+    std::string brand;
+    std::string hardware;
+    std::uint64_t ramBytes = 0;
+    long cpuCores = 0;
+};
+
+AndroidDeviceInfo g_deviceInfo;
+bool g_deviceInfoReady = false;
+CCLabelBMFont* g_deviceLabel = nullptr;
+
+std::string readAndroidBuildString(JNIEnv* env, jclass buildClass, char const* fieldName) {
+    auto const field = env->GetStaticFieldID(
+        buildClass, fieldName, "Ljava/lang/String;"
+    );
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return {};
+    }
+    if (!field) {
+        return {};
+    }
+
+    auto const value = reinterpret_cast<jstring>(
+        env->GetStaticObjectField(buildClass, field)
+    );
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return {};
+    }
+    if (!value) {
+        return {};
+    }
+
+    auto const chars = env->GetStringUTFChars(value, nullptr);
+    std::string result = chars ? chars : "";
+    if (chars) {
+        env->ReleaseStringUTFChars(value, chars);
+    }
+    env->DeleteLocalRef(value);
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return {};
+    }
+    return result;
+}
+
+void detectAndroidDevice() {
+    if (g_deviceInfoReady) {
+        return;
+    }
+
+    g_deviceInfo.cpuCores = sysconf(_SC_NPROCESSORS_ONLN);
+    auto const pages = sysconf(_SC_PHYS_PAGES);
+    auto const pageSize = sysconf(_SC_PAGESIZE);
+    if (pages > 0 && pageSize > 0) {
+        g_deviceInfo.ramBytes =
+            static_cast<std::uint64_t>(pages)
+            * static_cast<std::uint64_t>(pageSize);
+    }
+
+    auto* vm = cocos2d::JniHelper::getJavaVM();
+    if (vm) {
+        JNIEnv* env = nullptr;
+        bool attached = false;
+        auto const envStatus = vm->GetEnv(
+            reinterpret_cast<void**>(&env), JNI_VERSION_1_6
+        );
+
+        if (envStatus == JNI_EDETACHED) {
+            if (vm->AttachCurrentThread(&env, nullptr) == JNI_OK && env) {
+                attached = true;
+            }
+        }
+        else if (envStatus != JNI_OK) {
+            env = nullptr;
+        }
+
+        if (env) {
+            auto buildClass = env->FindClass("android/os/Build");
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+                buildClass = nullptr;
+            }
+
+            if (buildClass) {
+                g_deviceInfo.manufacturer =
+                    readAndroidBuildString(env, buildClass, "MANUFACTURER");
+                g_deviceInfo.model =
+                    readAndroidBuildString(env, buildClass, "MODEL");
+                g_deviceInfo.brand =
+                    readAndroidBuildString(env, buildClass, "BRAND");
+                g_deviceInfo.hardware =
+                    readAndroidBuildString(env, buildClass, "HARDWARE");
+                env->DeleteLocalRef(buildClass);
+            }
+
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+            }
+        }
+
+        if (attached) {
+            vm->DetachCurrentThread();
+        }
+    }
+
+    g_deviceInfoReady = true;
+    log::info(
+        "Render device: {} {} | {} cores | {:.1f} GiB RAM",
+        g_deviceInfo.manufacturer.empty() ? "Unknown" : g_deviceInfo.manufacturer,
+        g_deviceInfo.model.empty() ? "Android device" : g_deviceInfo.model,
+        std::max(0L, g_deviceInfo.cpuCores),
+        static_cast<double>(g_deviceInfo.ramBytes) / (1024.0 * 1024.0 * 1024.0)
+    );
+}
+
+std::string detectedDeviceTier() {
+    if (!g_deviceInfoReady) {
+        detectAndroidDevice();
+    }
+
+    auto const ramGiB =
+        static_cast<double>(g_deviceInfo.ramBytes) / (1024.0 * 1024.0 * 1024.0);
+    auto const cores = g_deviceInfo.cpuCores;
+
+    if (g_deviceInfo.ramBytes == 0 && cores <= 0) {
+        return "Gama media";
+    }
+    if ((ramGiB > 0.0 && ramGiB < 4.0) || (cores > 0 && cores <= 4)) {
+        return "Gama baja";
+    }
+    if ((ramGiB > 0.0 && ramGiB < 7.0) || (cores > 0 && cores <= 6)) {
+        return "Gama media";
+    }
+    return "Gama alta";
+}
+
+std::string selectedDeviceTier() {
+    auto const mod = Mod::get();
+    if (!mod) {
+        return "Gama media";
+    }
+
+    auto const selected = mod->getSettingValue<std::string>("device-profile");
+    if (selected == "Gama baja"
+        || selected == "Gama media"
+        || selected == "Gama alta") {
+        return selected;
+    }
+    return detectedDeviceTier();
+}
+
+bool usesAutomaticPreset() {
+    auto const mod = Mod::get();
+    return mod
+        && mod->getSettingValue<std::string>("device-profile") != "Manual";
+}
+
+bool isStabilityMode() {
+    auto const mod = Mod::get();
+    return mod
+        && mod->getSettingValue<std::string>("performance-mode")
+            == "Estabilidad sin caídas";
+}
+
+struct PerformancePreset {
+    double renderScale = 0.60;
+    unsigned int particleCap = 64;
+    std::uint8_t particleInterval = 1;
+};
+
+PerformancePreset activePerformancePreset() {
+    auto const tier = selectedDeviceTier();
+    auto const maximumPerformance = Mod::get()
+        && Mod::get()->getSettingValue<std::string>("performance-mode")
+            == "Máxima potencia";
+
+    if (tier == "Gama baja") {
+        return maximumPerformance
+            ? PerformancePreset{0.30, 24, 3}
+            : PerformancePreset{0.45, 32, 1};
+    }
+    if (tier == "Gama alta") {
+        return maximumPerformance
+            ? PerformancePreset{0.58, 96, 2}
+            : PerformancePreset{0.70, 112, 1};
+    }
+    return maximumPerformance
+        ? PerformancePreset{0.42, 48, 2}
+        : PerformancePreset{0.60, 64, 1};
+}
+
+double effectiveRenderScale() {
+    auto const mod = Mod::get();
+    if (!mod) {
+        return 0.50;
+    }
+    if (usesAutomaticPreset()) {
+        return activePerformancePreset().renderScale;
+    }
+    return mod->getSettingValue<double>("shader-rt-scale");
+}
+
+unsigned int effectiveParticleCap() {
+    auto const mod = Mod::get();
+    if (!mod) {
+        return 64;
+    }
+    if (usesAutomaticPreset()) {
+        return activePerformancePreset().particleCap;
+    }
+    auto const configured = mod->getSettingValue<int64_t>("particle-cap");
+    return static_cast<unsigned int>(
+        std::clamp<int64_t>(configured, 8, 512)
+    );
+}
+
+std::uint8_t baseParticleUpdateInterval() {
+    auto const mod = Mod::get();
+    if (!mod) {
+        return 1;
+    }
+    if (usesAutomaticPreset()) {
+        return static_cast<std::uint8_t>(
+            activePerformancePreset().particleInterval
+        );
+    }
+    auto const configured =
+        mod->getSettingValue<int64_t>("particle-update-interval");
+    return static_cast<std::uint8_t>(
+        std::clamp<int64_t>(configured, 1, 4)
+    );
+}
+
+std::string deviceDisplayName() {
+    auto const model = g_deviceInfo.model;
+    auto const brand = g_deviceInfo.manufacturer.empty()
+        ? g_deviceInfo.brand
+        : g_deviceInfo.manufacturer;
+
+    if (model.empty() && brand.empty()) {
+        return "Android no identificado";
+    }
+    if (model.empty()) {
+        return brand;
+    }
+    if (brand.empty() || model.find(brand) == 0) {
+        return model;
+    }
+    return brand + " " + model;
+}
+
+std::string performanceModeDisplayName() {
+    auto const mod = Mod::get();
+    if (mod && mod->getSettingValue<std::string>("performance-mode")
+        == "Máxima potencia") {
+        return "Máxima potencia";
+    }
+    return "Estabilidad";
+}
 
 bool particlesDisabled() {
     auto const mod = Mod::get();
@@ -74,11 +340,7 @@ unsigned int limitParticlePool(unsigned int requested) {
         return requested;
     }
 
-    auto const configured = mod->getSettingValue<int64_t>("particle-cap");
-    auto const cap = static_cast<unsigned int>(
-        std::clamp<int64_t>(configured, 8, 512)
-    );
-    return std::min(requested, cap);
+    return std::min(requested, effectiveParticleCap());
 }
 
 float readAndroidDisplayRefreshRate() {
@@ -233,12 +495,21 @@ void updateDisplayRefreshRate(std::chrono::steady_clock::time_point now) {
 
 void updateAdaptiveParticleInterval(unsigned int fps) {
     auto const mod = Mod::get();
-    bool const enabled = mod
-        && mod->getSettingValue<bool>("adaptive-particles")
-        && g_displayRefreshHz >= 30.0;
+    bool const presetStability = mod
+        && usesAutomaticPreset()
+        && isStabilityMode();
+    bool const manualAdaptive = mod
+        && !usesAutomaticPreset()
+        && mod->getSettingValue<bool>("adaptive-particles");
+    bool const enabled = presetStability || manualAdaptive;
 
-    if (!enabled || !PlayLayer::get()) {
-        g_autoParticleInterval = 1;
+    auto const baseline = static_cast<unsigned int>(
+        baseParticleUpdateInterval()
+    );
+    auto const maximumInterval = std::min(4u, baseline + 2u);
+
+    if (!enabled || g_displayRefreshHz < 30.0 || !PlayLayer::get()) {
+        g_autoParticleInterval = baseline;
         g_lowFpsSamples = 0;
         g_stableFpsSamples = 0;
         return;
@@ -247,26 +518,30 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
     auto const target = g_displayRefreshHz;
     auto const oldInterval = g_autoParticleInterval;
 
-    // Three consecutive half-second samples below 90% of the active display
-    // rate trigger a conservative 2-frame particle update interval.
+    // Stability mode reacts to sustained drops, not a single bad frame.
+    // It can add at most two update-interval steps above the selected preset.
     if (static_cast<double>(fps) < target * 0.90) {
         if (g_lowFpsSamples < 255) {
             ++g_lowFpsSamples;
         }
         g_stableFpsSamples = 0;
         if (g_lowFpsSamples >= 3) {
-            g_autoParticleInterval = 2;
+            g_autoParticleInterval = std::min(
+                maximumInterval, std::max(baseline, g_autoParticleInterval) + 1u
+            );
+            g_lowFpsSamples = 0;
         }
     }
-    // Restore normal particle timing only after several stable samples to avoid
-    // rapidly toggling quality on borderline devices.
     else if (static_cast<double>(fps) >= target * 0.97) {
         if (g_stableFpsSamples < 255) {
             ++g_stableFpsSamples;
         }
         g_lowFpsSamples = 0;
         if (g_stableFpsSamples >= 6) {
-            g_autoParticleInterval = 1;
+            if (g_autoParticleInterval > baseline) {
+                --g_autoParticleInterval;
+            }
+            g_stableFpsSamples = 0;
         }
     }
     else {
@@ -276,7 +551,7 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
 
     if (oldInterval != g_autoParticleInterval) {
         log::info(
-            "Render adaptive particles: update interval {} -> {} ({} FPS / {:.0f} Hz)",
+            "Render stability governor: particle interval {} -> {} ({} FPS / {:.0f} Hz)",
             oldInterval, g_autoParticleInterval, fps, target
         );
     }
@@ -311,7 +586,7 @@ void updateFpsCounter(CCDirector* director) {
         updateAdaptiveParticleInterval(fps);
 
         if (g_fpsLabel) {
-            char text[48] = {};
+            char text[64] = {};
             if (g_displayRefreshHz >= 30.0) {
                 std::snprintf(
                     text, sizeof(text), "FPS: %u | %.0fHz", fps, g_displayRefreshHz
@@ -321,6 +596,18 @@ void updateFpsCounter(CCDirector* director) {
                 std::snprintf(text, sizeof(text), "FPS: %u | Hz:--", fps);
             }
             g_fpsLabel->setString(text);
+        }
+
+        if (g_deviceLabel) {
+            auto const deviceName = deviceDisplayName();
+            auto const tierName = selectedDeviceTier();
+            auto const modeName = performanceModeDisplayName();
+            char deviceText[160] = {};
+            std::snprintf(
+                deviceText, sizeof(deviceText), "%s | %s | %s",
+                deviceName.c_str(), tierName.c_str(), modeName.c_str()
+            );
+            g_deviceLabel->setString(deviceText);
         }
 
         g_lastDirectorFrame = currentFrame;
@@ -439,10 +726,7 @@ class $modify(RenderShaderLayer, ShaderLayer) {
         auto const stockPixels = oldTexture->getContentSizeInPixels();
         auto const winSize = director->getWinSize();
         auto const scale = static_cast<float>(
-            std::clamp<double>(
-                Mod::get()->getSettingValue<double>("shader-rt-scale"),
-                0.25, 0.75
-            )
+            std::clamp<double>(effectiveRenderScale(), 0.25, 0.75)
         );
 
         if (!finiteSize(stockPixels) || !finiteSize(winSize)
@@ -634,16 +918,13 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
         }
 
         auto const mod = Mod::get();
-        auto const configured = mod
-            ? mod->getSettingValue<int64_t>("particle-update-interval")
-            : 1;
-        auto const manualInterval = std::clamp<int64_t>(configured, 1, 4);
-        auto const adaptiveInterval = mod
-            && mod->getSettingValue<bool>("adaptive-particles")
-            ? static_cast<int64_t>(g_autoParticleInterval)
-            : 1;
         auto const interval = static_cast<std::uint8_t>(
-            std::max(manualInterval, adaptiveInterval)
+            std::clamp<unsigned int>(
+                std::max<unsigned int>(
+                    baseParticleUpdateInterval(), g_autoParticleInterval
+                ),
+                1u, 4u
+            )
         );
 
         if (interval <= 1) {
@@ -675,6 +956,7 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
 class $modify(RenderPlayLayer, PlayLayer) {
     struct Fields {
         CCLabelBMFont* fpsLabel = nullptr;
+        CCLabelBMFont* deviceLabel = nullptr;
     };
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -682,11 +964,13 @@ class $modify(RenderPlayLayer, PlayLayer) {
             return false;
         }
 
+        detectAndroidDevice();
         g_fpsLabel = nullptr;
+        g_deviceLabel = nullptr;
         g_fpsSampleReady = false;
         g_displayRefreshHz = 0.0;
         g_lastRefreshProbe = {};
-        g_autoParticleInterval = 1;
+        g_autoParticleInterval = baseParticleUpdateInterval();
         g_lowFpsSamples = 0;
         g_stableFpsSamples = 0;
 
@@ -710,6 +994,26 @@ class $modify(RenderPlayLayer, PlayLayer) {
                 g_fpsSampleReady = true;
             }
         }
+
+        if (Mod::get()->getSettingValue<bool>("show-device-info")) {
+            auto label = CCLabelBMFont::create(
+                "Android device | profile | mode", "chatFont.fnt"
+            );
+            if (label) {
+                auto const size = CCDirector::sharedDirector()->getWinSize();
+                label->setAnchorPoint({1.f, 1.f});
+                label->setPosition({size.width - 12.f, size.height - 27.f});
+                label->setScale(0.38f);
+                label->setOpacity(220);
+                label->setColor({175, 195, 225});
+                label->setID("render-device-hud");
+                this->addChild(label, 100000);
+
+                m_fields->deviceLabel = label;
+                g_deviceLabel = label;
+            }
+        }
+
         return true;
     }
 
@@ -717,6 +1021,9 @@ class $modify(RenderPlayLayer, PlayLayer) {
         if (m_fields->fpsLabel && g_fpsLabel == m_fields->fpsLabel) {
             g_fpsLabel = nullptr;
             g_fpsSampleReady = false;
+        }
+        if (m_fields->deviceLabel && g_deviceLabel == m_fields->deviceLabel) {
+            g_deviceLabel = nullptr;
         }
         g_autoParticleInterval = 1;
         g_lowFpsSamples = 0;

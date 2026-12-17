@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "developer": "Damian",
-  "description": "Optimización adaptativa de rendimiento y resolución interna para Geometry Dash Android.",
+  "description": "Detección del dispositivo y perfiles adaptativos de rendimiento para Geometry Dash Android.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -93,6 +93,35 @@
       "description": "Detecta los Hz activos de la pantalla. Si los FPS quedan por debajo del 90% durante 1.5 s, reduce a la mitad la frecuencia de simulación de partículas; la restaura después de 3 s estables. Puede hacer menos fluidos algunos efectos. No desbloquea FPS ni supera los Hz del teléfono.",
       "type": "bool",
       "default": false
+    },
+    "device-profile": {
+      "name": "Perfil del dispositivo",
+      "description": "Automático detecta fabricante, modelo, RAM y núcleos para elegir una gama. También puedes forzar una gama o usar ajustes manuales.",
+      "type": "string",
+      "default": "Automático",
+      "one-of": [
+        "Automático",
+        "Gama baja",
+        "Gama media",
+        "Gama alta",
+        "Manual"
+      ]
+    },
+    "performance-mode": {
+      "name": "Prioridad de rendimiento",
+      "description": "Estabilidad sin caídas conserva calidad y reduce gradualmente la carga si los FPS caen de forma sostenida. Máxima potencia usa ajustes más agresivos para priorizar FPS, con mayor pérdida visual.",
+      "type": "string",
+      "default": "Estabilidad sin caídas",
+      "one-of": [
+        "Estabilidad sin caídas",
+        "Máxima potencia"
+      ]
+    },
+    "show-device-info": {
+      "name": "Mostrar dispositivo y perfil",
+      "description": "Muestra marca, modelo, gama detectada y prioridad activa en el HUD durante una partida.",
+      "type": "bool",
+      "default": true
     }
   }
 }
