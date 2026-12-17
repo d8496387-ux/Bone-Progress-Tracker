@@ -5,7 +5,42 @@
   },
   "id": "damian.pathfinder",
   "name": "Pathfinder",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "developer": "Damian",
-  "description": "Experimental Geometry Dash 2.2 route research and macro catalog."
+  "description": "Experimental Geometry Dash 2.2 route research and macro catalog.",
+  "settings": {
+    "display-title": {
+      "type": "title",
+      "name": "Botón detector"
+    },
+    "show-detect-button": {
+      "type": "bool",
+      "name": "Mostrar botón DETECTAR",
+      "description": "Activa o desactiva el botón rojo en la información del nivel.",
+      "default": true
+    },
+    "button-position": {
+      "type": "string",
+      "name": "Posición del botón",
+      "description": "Elige dónde aparece el botón en la pantalla de información del nivel.",
+      "default": "Right center",
+      "one-of": [
+        "Right center",
+        "Top right",
+        "Bottom right"
+      ]
+    },
+    "button-scale": {
+      "type": "float",
+      "name": "Tamaño del botón",
+      "description": "Ajusta el tamaño del botón DETECTAR.",
+      "default": 0.8,
+      "min": 0.65,
+      "max": 1.25,
+      "control": {
+        "slider": true,
+        "slider-step": 0.05
+      }
+    }
+  }
 }
