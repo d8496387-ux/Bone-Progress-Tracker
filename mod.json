@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "developer": "Damian",
-  "description": "Muestra FPS aproximados y reduce la carga de partículas en Geometry Dash Android.",
+  "description": "Muestra la tasa aproximada de fotogramas del motor y reduce la carga de partículas en Geometry Dash Android.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -18,7 +18,7 @@
   "settings": {
     "show-fps": {
       "name": "Mostrar contador de FPS",
-      "description": "Muestra las actualizaciones aproximadas por segundo durante una partida.",
+      "description": "Muestra los fotogramas procesados por el motor por segundo durante una partida.",
       "type": "bool",
       "default": true
     },

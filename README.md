@@ -4,9 +4,10 @@
 
 **Render** es un mod experimental de Geode para Geometry Dash 2.2091 en Android ARM64.
 
-## v0.2.0
+## v0.2.1
 
-- Contador visible de actualizaciones por segundo, refrescado dos veces por segundo.
+- Corrige el contador: ahora calcula fotogramas procesados por segundo usando el contador global de `CCDirector`.
+- El HUD se actualiza dos veces por segundo y deja de depender de `PlayLayer::update()`.
 - Omite el dibujo de sistemas de partículas que no tienen partículas activas.
 - Límite configurable para los grupos de partículas (128 por sistema por defecto).
 - Icono cuadrado `logo.png` para la interfaz de Geode.
@@ -21,7 +22,7 @@ El límite de partículas puede hacer que algunos efectos visuales se vean menos
 
 ## Cómo interpretar el contador
 
-El HUD estima las llamadas de actualización del nivel por segundo. No es un medidor directo de la GPU ni del refresco físico de la pantalla. No garantiza un aumento fijo de FPS; los resultados dependen del nivel, del dispositivo y del límite de FPS del juego.
+El HUD estima los fotogramas que procesa el motor Cocos por segundo, a partir de su contador global. No es una medición directa de la presentación física de la pantalla ni de la GPU. No garantiza un aumento fijo de FPS; los resultados dependen del nivel, del dispositivo y del límite de FPS del juego.
 
 ## Compatibilidad
 
