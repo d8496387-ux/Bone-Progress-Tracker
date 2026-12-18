@@ -1,6 +1,5 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
-#include <Geode/modify/GameObject.hpp>
 #include <Geode/modify/CCDirector.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 #include <Geode/modify/ShaderLayer.hpp>
@@ -47,10 +46,6 @@ struct AndroidDeviceInfo {
 AndroidDeviceInfo g_deviceInfo;
 bool g_deviceInfoReady = false;
 CCLabelBMFont* g_deviceLabel = nullptr;
-
-// v0.7.0 TESTER: render-only culling for primary decoration objects.
-bool g_behindCullBoundsReady = false;
-float g_behindCullLeft = 0.f;
 
 std::string readAndroidBuildString(JNIEnv* env, jclass buildClass, char const* fieldName) {
     auto const field = env->GetStaticFieldID(
@@ -609,7 +604,7 @@ void updateFpsCounter(CCDirector* director) {
             auto const modeName = performanceModeDisplayName();
             char deviceText[200] = {};
             std::snprintf(
-                deviceText, sizeof(deviceText), "TESTER 0.7.0 | %s | %s | %s",
+                deviceText, sizeof(deviceText), "TESTER 0.7.2 | %s | %s | %s",
                 deviceName.c_str(), tierName.c_str(), modeName.c_str()
             );
             g_deviceLabel->setString(deviceText);
@@ -627,100 +622,8 @@ bool finiteSize(CCSize const& size) {
         && size.height > 0.f;
 }
 
-bool behindCameraCullingEnabled() {
-    auto const mod = Mod::get();
-    return mod && mod->getSettingValue<bool>("behind-culling-22");
-}
-
-// Cache viewport bounds in object-layer coordinates after GD's own visibility pass.
-// The minimum X of all four corners is conservative even if the camera is rotated.
-void refreshBehindCullBounds(PlayLayer* layer) {
-    g_behindCullBoundsReady = false;
-
-    if (!behindCameraCullingEnabled() || !layer || !layer->m_objectLayer) {
-        return;
-    }
-
-    auto* director = CCDirector::sharedDirector();
-    if (!director) {
-        return;
-    }
-
-    auto const screen = director->getWinSize();
-    if (!finiteSize(screen)) {
-        return;
-    }
-
-    auto* objectLayer = layer->m_objectLayer;
-    auto const bottomLeft = objectLayer->convertToNodeSpace({0.f, 0.f});
-    auto const topLeft = objectLayer->convertToNodeSpace({0.f, screen.height});
-    auto const bottomRight = objectLayer->convertToNodeSpace({screen.width, 0.f});
-    auto const topRight = objectLayer->convertToNodeSpace({screen.width, screen.height});
-
-    auto const visibleLeft = std::min({
-        bottomLeft.x, topLeft.x, bottomRight.x, topRight.x
-    });
-
-    if (!std::isfinite(visibleLeft)) {
-        return;
-    }
-
-    // Do not cull decorations at the viewport edge; preserve a safety margin.
-    g_behindCullLeft = visibleLeft - 64.f;
-    g_behindCullBoundsReady = true;
-}
-
-bool shouldSkipBehindDecoration(GameObject* object) {
-    if (!object || !g_behindCullBoundsReady) {
-        return false;
-    }
-
-    auto* layer = PlayLayer::get();
-    if (!layer || !layer->m_objectLayer
-        || object->getParent() != layer->m_objectLayer) {
-        return false;
-    }
-
-    // First tester scope: primary decorations only. Secondary decorations,
-    // gameplay objects, triggers, UI, particle emitters and animated children
-    // remain on their original rendering path.
-    if (!object->m_isDecoration
-        || object->m_isTrigger
-        || object->m_isHide
-        || object->m_isInvisible
-        || object->m_isDisabled
-        || object->m_isDisabled2
-        || object->m_isUIObject
-        || object->m_skipVisibilityCulling
-        || object->m_hasParticles
-        || object->m_particle
-        || object->m_hasAnimatedChild) {
-        return false;
-    }
-
-    auto const bounds = object->boundingBox();
-    if (!std::isfinite(bounds.origin.x)
-        || !std::isfinite(bounds.size.width)
-        || bounds.size.width <= 0.f) {
-        return false;
-    }
-
-    auto const objectRight = bounds.origin.x + bounds.size.width;
-    return std::isfinite(objectRight) && objectRight < g_behindCullLeft;
-}
 
 } // namespace
-
-// Skip only the draw traversal. Do not mutate node visibility, scheduling,
-// object updates or gameplay state.
-class $modify(RenderGameObject, GameObject) {
-    void visit() {
-        if (shouldSkipBehindDecoration(this)) {
-            return;
-        }
-        GameObject::visit();
-    }
-};
 
 class $modify(RenderDirector, CCDirector) {
     void drawScene() {
@@ -1057,12 +960,6 @@ class $modify(RenderPlayLayer, PlayLayer) {
         CCLabelBMFont* deviceLabel = nullptr;
     };
 
-    void updateVisibility(float dt) {
-        // Always preserve Geometry Dash's native visibility and section logic.
-        PlayLayer::updateVisibility(dt);
-        refreshBehindCullBounds(this);
-    }
-
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         if (!PlayLayer::init(level, dontCreateObjects)) {
             return false;
@@ -1077,12 +974,6 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_autoParticleInterval = baseParticleUpdateInterval();
         g_lowFpsSamples = 0;
         g_stableFpsSamples = 0;
-        g_behindCullBoundsReady = false;
-        g_behindCullLeft = 0.f;
-
-        if (behindCameraCullingEnabled()) {
-            log::info("Render TESTER: 2.2 primary-decoration behind-camera draw culling enabled");
-        }
 
         if (Mod::get()->getSettingValue<bool>("show-fps")) {
             auto label = CCLabelBMFont::create("FPS: --", "chatFont.fnt");
@@ -1138,7 +1029,6 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_autoParticleInterval = 1;
         g_lowFpsSamples = 0;
         g_stableFpsSamples = 0;
-        g_behindCullBoundsReady = false;
         PlayLayer::onExit();
     }
 };

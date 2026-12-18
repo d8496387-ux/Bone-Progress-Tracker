@@ -1,45 +1,18 @@
 # Render TESTER — Geometry Dash Android
 
-**Versión de prueba: v0.7.1-test.2**
+**Versión de prueba: v0.7.2-test.1**
 
-Mod experimental para Geometry Dash Android 2.2.1 (2.2091), Geode 6.0.0 y ARM64.
+Mod experimental para Geometry Dash Android 2.2.1 (2.2091), Geode 6.0.0 y Android64/ARM64.
 
-Esta compilación es exclusivamente para testers. Corrige el formato del manifiesto Geode y refuerza la verificación del paquete Android64. La función de culling continúa desactivada por defecto y no debe considerarse una versión estable.
+## Corrección de rendimiento
 
-## v0.7.1-test.2 — Corrección de paquete y prueba de culling
+La prueba de culling de GameObject introducida en 0.7.0 se retiró en esta compilación después de un reporte de rendimiento de 1 FPS en Peaceful. El hook de dibujo personalizado afectaba a la ruta de visita de todos los GameObjects y se considera demasiado costoso hasta contar con un diseño medido y más selectivo.
 
-- Añade una prueba limitada a objetos decorativos primarios marcados por Geometry Dash.
-- Solo omite el recorrido de dibujo si el objeto completo queda detrás del borde izquierdo visible, con un margen de seguridad.
-- Conserva el procesamiento nativo de visibilidad de Geometry Dash antes de calcular el área visible.
-- No usa setVisible(false), no pausa nodos ni altera actualizaciones, triggers, físicas, hitboxes, colisiones o controles.
-- Excluye triggers, objetos de gameplay, elementos de interfaz, decoración secundaria y objetos con partículas o hijos animados.
-- La función se puede activar y desactivar desde Geode y viene apagada por defecto.
-- No incorpora todavía culling de partículas ni de otros tipos de objetos.
+Esta versión conserva las funciones existentes de 0.6.0: HUD, detección de dispositivo, perfiles, controles de partículas y render interno reducido con fail-safe. No modifica física, colisiones, hitboxes, controles ni progreso.
 
-## Cómo probar v0.7.1-test.2
+## Paquete e instalación
 
-1. Instala esta compilación TESTER y conserva la posibilidad de volver a 0.6.0.
-2. En Geode > Render TESTER, activa **Culling de decoración detrás de cámara (TESTER)**.
-3. Entra a Peaceful y juega una sección comparable con la opción apagada; anota los FPS y observa la decoración.
-4. Repite la misma sección con la opción activada y compara los resultados.
-5. Comprueba que ningún objeto delante del jugador desaparezca, que la decoración reaparezca al volver a entrar en pantalla y que el nivel siga funcionando igual.
-6. Si aparecen objetos ausentes, parpadeos, errores visuales o cierres, desactiva la opción y reporta el problema.
-
-### Datos útiles para el reporte
-
-- Modelo del teléfono y versión de Android.
-- Versión de Geometry Dash y Geode.
-- Nivel y sección probada.
-- FPS aproximados con la opción apagada y encendida.
-- Si viste objetos delante del jugador desaparecer, decoración que no reaparece, parpadeo o cierre.
-
-## Versiones y alcance
-
-La siguiente versión tester podrá ampliar la prueba a decoración secundaria solo después de revisar los reportes de esta versión. Las partículas y otros tipos de objetos tendrán pruebas separadas para reducir el riesgo y poder localizar regresiones.
-
-## Funciones heredadas de 0.6.0
-
-Render conserva los perfiles automáticos, el HUD, el límite de partículas existente y el render interno reducido con su fail-safe. Esas funciones no se han ampliado en esta versión.
+El artefacto de GitHub Actions es un ZIP contenedor. Dentro contiene **damian.render.geode**, que es el archivo que se debe instalar. El workflow valida que el nombre del paquete sea exactamente igual al ID del mod, que `mod.json` esté en la raíz y que la biblioteca sea ELF AArch64.
 
 ## Compatibilidad
 
@@ -47,4 +20,4 @@ Render conserva los perfiles automáticos, el HUD, el límite de partículas exi
 - Geode 6.0.0
 - Android64 / ARM64
 
-No se garantiza alcanzar 90 FPS en todos los niveles o dispositivos. El resultado depende del hardware, la temperatura, los controladores y el tipo de carga del nivel.
+No se garantiza una cifra fija de FPS. Hay que comparar en el mismo dispositivo y sección, con ajustes equivalentes.

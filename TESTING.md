@@ -1,23 +1,18 @@
-# Render v0.7.1-test.2 — Tester checklist
+# Render v0.7.2-test.1 — Tester checklist
 
-**Target:** Geometry Dash Android 2.2.1 (2.2091), Geode 6.0.0, ARM64.
+**Objetivo:** Geometry Dash Android 2.2.1 (2.2091), Geode 6.0.0, ARM64.
 
-## Included test
-Only primary decorative GameObjects fully behind the left edge of the visible game viewport are skipped during drawing. A 64-unit safety margin is kept. Geometry Dash's native visibility pass always runs first.
+## Cambio principal
+Se retiró el hook global de `GameObject::visit()` de la prueba anterior debido al reporte de 1 FPS en Peaceful. Esta versión vuelve a la ruta de dibujo nativa de Geometry Dash y conserva las funciones previas del mod.
 
-## Not included
-No particle culling, trigger optimization, gameplay-object culling, secondary-decoration culling, physics changes, collision changes, hitbox changes, input changes, node visibility mutation, or scheduler pausing.
+## Prueba
+- Confirma que Geode identifica el mod como `damian.render`.
+- Abre Peaceful y anota los FPS con los mismos ajustes que usaste en 0.7.1-test.2.
+- Compara también un nivel conocido y una sección equivalente.
+- Revisa que HUD, perfiles y ajustes de partículas sigan apareciendo.
+- No actives ajustes experimentales de resolución interna durante la primera comparación.
 
-## Test procedure
-- Run the same segment of Peaceful with the option off, then on.
-- Keep the phone at the same refresh-rate setting for both runs.
-- Compare the FPS counter and watch for visual changes.
-- Verify objects ahead of the player remain visible.
-- Verify an object that re-enters the viewport is drawn again.
-- Check that triggers and gameplay remain unchanged.
-- Repeat a short run after restarting the level.
+## Reporte
+Incluye modelo del teléfono, versión de Android, versiones de GD/Geode, FPS en Peaceful y en otra sección, y si hubo parpadeos, cierres o congelamientos.
 
-## Report
-Include device model, Android version, GD/Geode versions, level/segment, FPS with the option off/on, and any visual or stability regressions.
-
-The culling option is off by default. Disable it immediately if anything unexpected appears. This is a tester build, not a promise of a 90 FPS result.
+Esta es una versión tester. El objetivo de esta compilación es eliminar la regresión del culling; no se afirma que asegure 90 FPS en cualquier nivel.

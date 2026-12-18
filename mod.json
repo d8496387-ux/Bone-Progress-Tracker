@@ -5,7 +5,7 @@
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.7.1-test.2",
+  "version": "v0.7.2-test.1",
   "developer": "Damian",
   "description": "Build de prueba para Geometry Dash Android 2.2.1: descarte visual limitado de decoración detrás de cámara.",
   "links": {
@@ -122,12 +122,6 @@
       "description": "Muestra marca, modelo, gama detectada y prioridad activa en el HUD durante una partida.",
       "type": "bool",
       "default": true
-    },
-    "behind-culling-22": {
-      "name": "Culling de decoración detrás de cámara (TESTER)",
-      "description": "Prueba solo objetos decorativos primarios completamente detrás del borde izquierdo visible. No cambia visibilidad del nodo, actualizaciones, triggers, físicas ni colisiones. Desactivado por defecto.",
-      "type": "bool",
-      "default": false
     }
   }
 }

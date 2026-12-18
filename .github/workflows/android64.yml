@@ -62,7 +62,8 @@ jobs:
           unzip -p "$PACKAGE" damian.render.android64.so > /tmp/damian.render.android64.so
           readelf -h /tmp/damian.render.android64.so | grep -Eq 'Machine:.*AArch64'
 
-          GEODE_NAME="Render-${VERSION}.geode"
+          # Keep the internal Geode package filename exactly equal to the mod ID.
+          GEODE_NAME="damian.render.geode"
           cp "$PACKAGE" "release/$GEODE_NAME"
           cat > release/README.txt <<EOF
           Render ${VERSION} - TESTER build - Android ARM64
@@ -73,13 +74,14 @@ jobs:
           Performance gains vary by device and level; no fixed FPS increase is promised.
           EOF
           test -s "release/$GEODE_NAME"
+          test "$(basename "$GEODE_NAME")" = "damian.render.geode"
           ls -lh "release/$GEODE_NAME"
-          echo "Verified package: release/$GEODE_NAME"
+          echo "Verified canonical Geode package: release/$GEODE_NAME"
 
       - name: Upload Android64 Geode package
         uses: actions/upload-artifact@v4
         with:
           name: Render-${{ steps.meta.outputs.version }}-Android64
-          path: release/Render-${{ steps.meta.outputs.version }}.geode
+          path: release/damian.render.geode
           if-no-files-found: error
           retention-days: 90
