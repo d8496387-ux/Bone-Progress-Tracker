@@ -55,7 +55,7 @@ Important version-format note:
 - `v0.10.1-test.1`: pause-menu graph button placement attempt; package was built for Geode 6.0.0 in a previous run.
 - `v0.10.1-test.2`: compatibility/metadata correction for Geode 6.1.0 and pause-button testing. Successfully built; its Android64 package was verified in Actions run `50212493568`.
 - `v0.10.1-test.3`: the archive and Android64 ELF compiled and passed prior Actions checks, but its `-test.3` tag is rejected by Geode's VersionInfo parser. Do not treat it as an installable release. Original artifact: 100,925 bytes; SHA-256 `6fde61eafb31bcb7e1a7d361d606d965dca2d2327c196da972773ac082e7816f`.
-- `v0.10.1-beta.3`: corrected source candidate. Uses an accepted version tag, repairs repository `logo.png`, normalizes 14 setting labels to ASCII, and adds strict workflow validation. Source commit `dfdfed7b0abc42a4255d11a23c072b438a80dbe9` is on `render`; Actions run for this commit is not yet visible and must be triggered/verified. Device testing remains pending.
+- `v0.10.1-beta.3`: valid Geode version tag and ASCII setting labels; however, first CI artifact from `dfdfed7b0abc42a4255d11a23c072b438a80dbe9` (Actions run `50218606732`) was rejected after independent PNG verification found three altered logo bytes and invalid PLTE/IDAT CRCs. Do NOT install/distribute that artifact. A byte-exact logo replacement and stricter CI checks are being committed; new build and device test pending.
 
 The pause-menu button in test.1/test.2 is intended to be added after native pause controls exist, scan their menu-item hitboxes, and choose an available space in the main pause layer. The user has not yet confirmed that the button is visible or works on-device.
 
@@ -95,10 +95,10 @@ Required checks:
 - Download the artifact belonging to the successful run and confirm its commit/run association.
 - Extract the workflow artifact wrapper and locate the actual `damian.render.geode`.
 - Test the inner `.geode` as an archive (all members readable).
-- Validate `logo.png` dimensions, decode it, and verify CRC on every PNG chunk (including PLTE).
-- Validate all setting IDs, types, defaults, ranges, and one-of values against the C++ code.
+- Validate `logo.png` dimensions, decode IDAT, and verify CRC on every PNG chunk (including PLTE); compare its bytes with the packaged copy. Never transcribe binary Base64 manually.
+- Validate all setting IDs, types, defaults, ranges, and one-of values against the C++ code; check names are ASCII. CI must enforce this.
 - Read the inner `mod.json` and confirm ID `damian.render`, exact intended Render version, Geode `6.1.0`, and Geometry Dash Android `2.2091`.
-- Extract the native library and confirm ELF64 / AArch64 (`arm64-v8a`).
+- Extract the native library and confirm ELF64 / AArch64 (`arm64-v8a`) and exact SONAME.
 - Calculate SHA-256 and record package size/hash.
 - Deliver the actual `.geode` file, not the outer Actions ZIP.
 - If any check cannot be completed, say exactly what remains unverified and do not provide a download link.
@@ -134,3 +134,6 @@ Hard stops for every future release:
 - 2026-12-18: Audited user-supplied `damian.render.geode` (97,123 bytes; SHA-256 `4867ba6eab8248f0754ea35fe0e67435ffb092d7b4cd0ed5c3aaeb7ff88e57ac`). ZIP valid; manifest `v0.10.1-beta.3`, ID `damian.render`, `geode: v6.1.0`, GD `2.2091`, 20 settings. PNG 128×128; all chunk CRCs pass. Library is ELF64 AArch64 with SONAME `damian.render.android64.so`. Artifact is user-supplied, not tied to a source commit/Actions run and not device-tested. Its `geode: v6.1.0` is accepted by runtime VersionInfo parsing but fails this repository's pinned CMake target comparison; source keeps `6.1.0` without prefix. Root repository `logo.png` had invalid PLTE CRC and is replaced with the verified image from the package. Fourteen setting names normalized to ASCII; all 20 IDs match code and defaults/ranges/lists checked. Source version changed to `v0.10.1-beta.3`, workflow now rejects invalid tags. New Actions build and device test pending.
 
 - 2026-12-18: Incorporated the supplied package audit into source: `mod.json` now uses `v0.10.1-beta.3` and keeps `geode: 6.1.0` without prefix; corrected root PNG from the audited package; changed 14 names to ASCII; added strict version-tag CI validation; updated README, BUILD, TESTING, about, changelog, and `RENDER_AUDIT_2026-12-18.md`. Commit `dfdfed7b0abc42a4255d11a23c072b438a80dbe9`; build status pending because no Actions run was returned for the direct Git ref update. Device test pending.
+
+
+- 2026-12-18: Reaudited artifact from Actions run `50218606732` and found the source logo transfer had changed three bytes; PLTE and IDAT CRCs failed despite the successful build/package steps. Rejected that artifact. Restored the logo using byte-exact Base64 generated from the original user-uploaded package and expanded CI to validate source PNG chunk CRCs/IDAT, setting IDs and metadata, packaged-logo byte equality, and ELF SONAME. Corrective commit/build and physical device test pending.

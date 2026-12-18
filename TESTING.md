@@ -1,6 +1,6 @@
 # Render v0.10.1-beta.3 — prueba de versión y botón de pausa
 
-> **Antes de instalar:** usa solo el archivo de la última ejecución completa de Actions. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.1-beta.3`, `geode: 6.1.0` sin prefijo `v` y GD `2.2091`.
+> **Antes de instalar:** usa solo el archivo de la última ejecución completa y exitosa de Actions, con artefacto descargado y verificado. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.1-beta.3`, `geode: 6.1.0` sin prefijo `v` y GD `2.2091`.
 
 1. Conserva una sola copia de `damian.render`; Geode puede rechazar paquetes duplicados con el mismo ID.
 2. Instala el `damian.render.geode` de la última ejecución exitosa de Actions y reinicia Geometry Dash.

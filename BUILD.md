@@ -13,6 +13,7 @@
 3. **Versión CMake:** `CMakeLists.txt` guarda solo la base numérica `0.10.1`; debe coincidir con la base de `mod.json.version`.
 4. **Logo:** valida firma, dimensiones, decodificación y CRC de cada chunk PNG. Un logo que parece correcto puede tener un CRC PLTE corrupto.
 5. **Ajustes:** las 20 claves de `mod.json.settings` deben coincidir exactamente con el código; valida tipos, valores predeterminados, rangos y `one-of`. Mantén ASCII en nombres para evitar glifos ausentes en la fuente del juego.
+6. **Integridad de binarios y recursos:** no copies Base64 manualmente. Valida todos los CRC del PNG, descomprime IDAT y compara el logo del paquete con el archivo fuente byte por byte. Confirma ELF AArch64 y SONAME.
 
 ## Flujo de compilación y entrega
 
@@ -23,6 +24,6 @@ Render se compila en la rama `render`; `main` se mantiene por separado.
 3. Ejecuta el build Android64 completo.
 4. Comprueba validación, compilación, verificación interna y subida del artefacto.
 5. Descarga el artefacto de la ejecución ligada al commit exacto.
-6. Valida ZIP, `mod.json`, PNG CRC/decodificación, ELF64/AArch64, SONAME, tamaño y SHA-256.
+6. Valida ZIP, `mod.json`, PNG CRC/decodificación, igualdad byte a byte del logo empaquetado, ajustes, ELF64/AArch64, SONAME, tamaño y SHA-256.
 7. Solo entonces entrega el `.geode`.
 8. La prueba física en el teléfono es un estado separado; nunca la marques aprobada sin confirmación del usuario.

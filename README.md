@@ -6,7 +6,7 @@
 
 > **AVISOS OBLIGATORIOS:** Geode no admite `-test` como etiqueta de versión; usa `-alpha.N`, `-beta.N` o `-prerelease.N`. Para esta compilación, `mod.json.geode` debe ser `6.1.0` sin `v`: el parser del loader y la comprobación CMake no aplican exactamente la misma regla.
 >
-> Antes de distribuir un paquete, valida el PNG completo (CRC de todos los chunks), los 20 ajustes contra el código, el manifiesto interno y el ELF ARM64. Un ZIP correcto no sustituye la prueba en el teléfono.
+> Antes de distribuir un paquete, valida el PNG completo (CRC de todos los chunks y descompresión IDAT), los 20 ajustes contra el código, el manifiesto interno, ELF ARM64 y SONAME. CI comprueba ahora estos puntos. Un ZIP correcto no sustituye la prueba en el teléfono. **No copies recursos binarios mediante una cadena Base64 escrita manualmente:** usa bytes verificados y compara el hash/bytes después de subirlos.
 
 La versión del HUD se obtiene de los metadatos del mod cargado por Geode; no está escrita manualmente.
 

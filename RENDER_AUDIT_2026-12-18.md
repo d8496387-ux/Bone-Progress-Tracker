@@ -42,3 +42,17 @@ Paquete adjunto por el usuario: `damian.render.geode`.
 ## Estado de las correcciones fuente
 
 El manifiesto, logo, workflow y documentación quedan actualizados en la rama `render`. La ejecución de Actions para el commit de esta revisión debe completarse y su artefacto interno debe verificarse antes de distribuir. La prueba en el teléfono sigue pendiente.
+
+
+## Reauditoría posterior del artefacto CI — 2026-12-18
+
+El artefacto de la ejecución Actions `50218606732` (commit fuente `dfdfed7b0abc42a4255d11a23c072b438a80dbe9`) compiló y pasó los pasos del workflow existentes, pero una inspección independiente del `.geode` encontró que el logo empaquetado NO era válido:
+
+- PNG de la versión CI: 4,360 bytes; SHA-256 `338f56a2ffa30af13f3a978c20f64591f185edc9acf778ab120bb6c2d31dd7eb`.
+- El PNG original extraído del adjunto del usuario: 4,360 bytes; SHA-256 `1097bf603aa742a17d9bd6da325daa6f5d9510e97e646d082d5c71ee2ccde145`.
+- Se detectaron diferencias en tres bytes (offsets 131, 1950 y 1951); en el artefacto CI fallaron los CRC de PLTE e IDAT, aunque IHDR e IEND pasaron.
+- Por este motivo, el artefacto CI de `50218606732` queda **rechazado y no debe instalarse ni distribuirse**. Que Actions marque un job como success no basta si sus validaciones no cubren la integridad real del recurso.
+
+Corrección: el logo fuente se reemplaza otra vez usando los bytes exactos extraídos del archivo original del usuario, no una cadena Base64 transcrita. El workflow incorpora validaciones obligatorias para PNG (todos los CRC, dimensiones 128×128 e IDAT descomprimible), comparación byte a byte entre el logo fuente y el empaquetado, coincidencia de las claves del manifiesto con el código, nombres ASCII, tipos/defaults/rangos/one-of de los ajustes y SONAME ELF.
+
+**Estado:** commit correctivo y nueva ejecución Actions pendientes de verificación. La prueba física en el Xiaomi sigue pendiente. No entregar ningún `.geode` de esta corrección hasta que el workflow completo y el artefacto descargado pasen toda la auditoría.
