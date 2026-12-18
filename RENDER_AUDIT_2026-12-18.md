@@ -205,7 +205,7 @@ El origen del texto pequeño en v0.10.7 es el uso de escalas 0.24–0.28 en chat
 La captura nueva muestra que el autoajuste de v0.10.8 evita salir del ancho, pero no garantiza legibilidad: varias métricas muy largas se reducen a una escala efectiva pequeña y la fila principal queda demasiado cerca de la curva de tiempo por frame.
 
 La corrección fuente:
-- separa FPS/frame/objetos/pico, B/CORE/SAVE/Q/TEX y COST V/M/R/partículas en tres filas;
+- separa FPS/frame/objetos/pico, B/CORE/SAVE/Q/TEX/GLOW y COST V/M/R/partículas en tres filas;
 - conserva los contadores de los diez bloqueos, los campos del resumen Z, las 16 entradas de la traza y los detalles GLES;
 - reduce etiquetas redundantes, sin borrar los valores medidos;
 - amplía el panel al 92% del ancho y 94% del alto;

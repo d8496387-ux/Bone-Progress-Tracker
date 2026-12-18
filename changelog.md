@@ -2,7 +2,7 @@
 
 ## v0.10.9-beta.1 — perfilador móvil reorganizado
 
-- Divide las lecturas principales en tres filas: FPS/frame/objetos/pico, lotes/CORE/SAVE/Q/TEX y costes V/M/R/partículas.
+- Divide las lecturas principales en tres filas: FPS/frame/objetos/pico, lotes/CORE/SAVE/Q/TEX/GLOW y costes V/M/R/partículas.
 - Acorta las cadenas de bloqueos, resumen Z, secuencia A/B e inventario GLES sin retirar sus contadores.
 - Amplía el panel a 92% del ancho y 94% del alto disponible.
 - Separa verticalmente las dos gráficas y desplaza el renglón de tiempo por frame para que no comparta zona con los diagnósticos.

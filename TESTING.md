@@ -6,7 +6,7 @@
 2. Instala el `.geode` de la última ejecución Actions y reinicia Geometry Dash si Geode lo solicita.
 3. Confirma `v0.10.9-beta.1` en la fila **Version** y en el HUD.
 4. Abre el perfilador en el mismo nivel de prueba.
-5. Comprueba que FPS/frame/objetos/pico, B/CORE/SAVE/Q/TEX y COST V/M/R estén en filas distintas; revisa BLOQ, resumen Z, secuencia A/B y GLES sin que las gráficas se crucen con el texto.
+5. Comprueba que FPS/frame/objetos/pico, B/CORE/SAVE/Q/TEX/GLOW y COST V/M/R estén en filas distintas; revisa BLOQ, resumen Z, secuencia A/B y GLES sin que las gráficas se crucen con el texto.
 6. Las filas usan cadenas más breves y escalas preferidas mayores; el autoajuste sigue impidiendo que una etiqueta larga salga del panel.
 7. Comprueba que el nivel se ve igual que antes. RenderCore sigue en modo sombra y no emite draws alternativos.
 8. Prueba un nivel normal, uno con muchos efectos y uno Platformer; comprueba pausa, checkpoints, completar, salir y volver a entrar.

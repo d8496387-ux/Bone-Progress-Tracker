@@ -357,7 +357,7 @@ Resultado: v0.10.7-beta.1 (source commit `09f958999cba18a16164426c2b83924f9c4ca8
 - La traza, contadores y GPU sí están presentes en la captura; no se deben eliminar al mejorar el diseño.
 
 **Cambios de v0.10.9-beta.1:**
-- Divide la lectura principal en tres filas: FPS/frame/objetos/pico; B/CORE/SAVE/Q/TEX; y costes V/M/R con actividad de partículas.
+- Divide la lectura principal en tres filas: FPS/frame/objetos/pico; B/CORE/SAVE/Q/TEX/GLOW; y costes V/M/R con actividad de partículas.
 - Acorta el texto de BLOQ, resumen Z, secuencia A/B y capacidades GLES conservando todos sus valores.
 - Aumenta el panel a 92% del ancho y 94% del alto disponible.
 - Ajusta las líneas base de las gráficas a height - 100 y height - 164, con altura máxima 30; los títulos quedan 22 unidades por encima del máximo de cada curva.

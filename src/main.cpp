@@ -1099,10 +1099,10 @@ void updatePerformanceGraph() {
     );
     std::snprintf(
         secondary, sizeof(secondary),
-        "B:%u CORE:%u SAVE:%u | Q:%u | TEX:%u",
+        "B:%u CORE:%u SAVE:%u | Q:%u | TEX:%u | GLOW:%u",
         latest.nativeBatchCount, latest.renderCoreCandidateDraws,
         latest.renderCoreMergeSavings, latest.nativeQuadCount,
-        latest.nativeTextureCount
+        latest.nativeTextureCount, latest.objectGlowsHidden
     );
     std::snprintf(
         metrics, sizeof(metrics),
