@@ -53,7 +53,7 @@ Important version-format note:
 - `v0.10.0-alpha.1`: introduced RenderCore batch-planning analysis.
 - `v0.10.1-test.1`: pause-menu graph button placement attempt; package was built for Geode 6.0.0 in a previous run.
 - `v0.10.1-test.2`: compatibility/metadata correction for Geode 6.1.0 and pause-button testing. Successfully built; its Android64 package was verified in Actions run `50212493568`.
-- `v0.10.1-test.3`: synchronizes the manifest, HUD, documentation, and build checks. Its build is pending until the Actions run for its commit completes and its inner `.geode` is verified.
+- `v0.10.1-test.3`: synchronizes the manifest, HUD, documentation, and build checks. Source commit `02cef050f7c4fba5f73b0c457f7b236320488f28` built successfully in Actions run `50214310440`; all steps, including package verification and upload, passed. The inner `.geode` was verified (100,925 bytes; SHA-256 `6fde61eafb31bcb7e1a7d361d606d965dca2d2327c196da972773ac082e7816f`). Device testing remains pending.
 
 The pause-menu button in test.1/test.2 is intended to be added after native pause controls exist, scan their menu-item hitboxes, and choose an available space in the main pause layer. The user has not yet confirmed that the button is visible or works on-device.
 
@@ -108,4 +108,4 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 ## 9. Change log
 
 - 2026-12-17: Added this continuity file. Corrected `mod.json` and both workflow Geode-version assertions from `v6.1.0` to `6.1.0`, based on the failure in run `50210263945` and the Geode v6.1.0 CMake check. The resulting `v0.10.1-test.2` Android64 package passed run `50212493568` and was verified.
-- 2026-12-17: Prepared `v0.10.1-test.3`: bumped `mod.json`; changed the HUD to read Geode's loaded version through `Mod::get()->getVersion().toVString()`; synchronized README, about, changelog, testing, and build instructions; restricted the Render build workflow to branch `render`; and added a check that the numeric CMake base version matches the manifest version. Android64 build and package verification are pending for this commit.
+- 2026-12-17: Prepared `v0.10.1-test.3`: bumped `mod.json`; changed the HUD to read Geode's loaded version through `Mod::get()->getVersion().toVString()`; synchronized README, about, changelog, testing, and build instructions; restricted the Render build workflow to branch `render`; and added a check that the numeric CMake base version matches the manifest version. Actions run `50214310440` completed successfully for this source commit. The inner package hash and size are recorded in the version history above; device testing remains pending.
