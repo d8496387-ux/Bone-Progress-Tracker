@@ -12,7 +12,7 @@ Esta versión conserva las funciones existentes de 0.6.0: HUD, detección de dis
 
 ## Paquete e instalación
 
-El artefacto de GitHub Actions es un ZIP contenedor. Dentro contiene **damian.render.geode**, que es el archivo que se debe instalar. El workflow valida que el nombre del paquete sea exactamente igual al ID del mod, que `mod.json` esté en la raíz y que la biblioteca sea ELF AArch64.
+El artefacto de GitHub Actions es un ZIP contenedor. Dentro contiene **damian.render.geode**, que es el archivo que se debe instalar. El archivo interno mantiene ese nombre canónico; no se instala el ZIP exterior. El workflow valida que el nombre del paquete sea exactamente igual al ID del mod, que `mod.json` esté en la raíz y que la biblioteca sea ELF AArch64.
 
 ## Compatibilidad
 
