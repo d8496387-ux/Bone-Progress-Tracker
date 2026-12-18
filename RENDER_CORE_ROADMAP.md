@@ -70,3 +70,10 @@ Nunca interceptar o saltar `CCSpriteBatchNode::draw` ni emitir un draw alternati
 - Los códigos de bloqueo se muestran agrupados en dos secciones de valores; el resumen Z se acorta sin descartar métricas.
 - Se conserva la separación de secuencia A/B y GLES.
 - No cambia la planificación, la captura ni el orden de dibujo.
+
+### Corrección del autoajuste de etiquetas (v0.10.8-beta.1)
+
+- setPerformanceGraphLabel actualiza texto, mide el ancho sin escalar, aplica la escala preferida y la limita al ancho interior del panel con 28 unidades de margen.
+- El ajuste se aplica tanto al crear las etiquetas como después de cada actualización dinámica.
+- Escalas preferidas de 0.42–0.48 para filas de datos; la escala efectiva puede ser menor en una cadena especialmente larga.
+- No cambia muestras, traza, planner, barrera Z ni llamadas de dibujo.

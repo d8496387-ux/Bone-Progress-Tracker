@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.10.8-beta.1 — corrección de tamaño y desbordamiento de etiquetas
+
+- Añade setPerformanceGraphLabel: después de actualizar texto, mide el ancho de la etiqueta y calcula la escala que cabe en el panel con un margen interior.
+- Las métricas, bloqueos y secuencia pasan de escalas 0.24–0.28 a escalas preferidas 0.46–0.48; GLES 0.42 y títulos 0.42.
+- El ajuste se recalcula cada vez que cambia el contenido, evitando desbordes cuando varían los valores del HUD.
+- El botón de cierre aumenta de 0.34 a 0.42.
+- No cambia el planner, la captura, el orden Z, los datos ni el renderer nativo.
+- Build y prueba física en Xiaomi pendientes.
+
 ## v0.10.7-beta.1 — tipografía y lectura del perfilador
 
 - Aumenta las escalas de las filas de datos (aprox. 0.24–0.28) y títulos de gráficos (0.33).

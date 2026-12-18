@@ -39,7 +39,7 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "android": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.7-beta.1"
+  "version": "v0.10.8-beta.1"
 }
 ```
 
@@ -122,7 +122,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 ## 10. RenderCore development state
 
-- Installed and device-tested baseline: `v0.10.6-beta.1`; user screenshot confirms separate rows but the diagnostic text remains very small. Current candidate `v0.10.7-beta.1` increases row scales, enlarges panel height to 90%, and shortens labels; the Z barrier stays active.
+- Last device-observed build: `v0.10.7-beta.1`; user screenshot confirms separated rows but the diagnostic text remains too small. Current candidate `v0.10.8-beta.1` uses larger preferred font scales and auto-fits each live label to the panel's inner width; the Z barrier stays active.
 - v0.10.4: state-aware contiguous planner, camera eye/center/up signature, blocker diagnostics, read-only GLES inventory and host tests. The on-device test confirms `CA:0`; `Z:16` is now the visible barrier.
 - Tests cover state equality, transform/program/parent/camera/grid barriers, signed Z, blend, six-texture boundary, preserved A-B-A order, invalid inputs, 64-bit totals, clear/reset, extension tokens, and equivalent/different/unknown camera states.
 - The v0.10.4 screenshot reports `B:16 CORE:16 SAVE:0`, `CA:0` and `Z:16`; other blocker counters are zero. Render reports 81.2 FPS / 90 Hz and 12.0 ms for the captured frame, with a session peak of 1618.6 ms. GLES identifies OpenGL ES 3.2 / Adreno 642L. This confirms the new camera signature on-device, not a renderer backend or performance gain.
@@ -133,7 +133,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 Read `RENDER_AUDIT_2026-12-18.md` before packaging or reinstalling Render. Do not reuse Actions artifact `50218606732`: it compiled, but independent CRC validation rejected its PNG.
 
 Hard stops for every future release:
-- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.5-beta.1`.
+- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.8-beta.1`.
 - Keep `mod.json.geode` exactly `6.1.0` without `v` for this pinned build. Runtime parser allowance does not override the CMake comparison.
 - Validate every PNG chunk CRC and decode the logo; visual appearance alone does not detect a corrupt PLTE.
 - Confirm all 20 setting IDs exactly match code, validate types/defaults/ranges/one-of, and keep the display names ASCII for the current game font.
@@ -307,4 +307,19 @@ Cambios:
 - Filas reubicadas y separadas: y=104,88,72,56,40,24,8.
 - No cambia el cálculo, la secuencia capturada, el planner, la barrera Z ni el renderer nativo.
 
-Estado: cambios de código/documentación preparados; 14 pruebas host y CI Android64, auditoría del paquete Geode y prueba física v0.10.7-beta.1 pendientes.
+Resultado: v0.10.7-beta.1 (source commit `09f958999cba18a16164426c2b83924f9c4ca8de`) pasó Actions run `50340415713` y subió el artifact `17246363718`. La captura del usuario confirma que esa versión está activa y que las filas se muestran, pero la tipografía sigue demasiado pequeña; esta nueva corrección aborda ese bug en v0.10.8-beta.1.
+
+
+## 18. Continuidad — autoajuste de legibilidad del perfilador (v0.10.8-beta.1)
+
+**Bug observado:** la captura del Xiaomi con v0.10.7-beta.1 muestra las filas separadas, pero el texto continúa demasiado pequeño. Las escalas 0.24–0.28 siguen siendo insuficientes. Además, setString cambia el contenido de las etiquetas, pero el código no recalcula la escala después de que cambie el ancho de la cadena.
+
+**Corrección:**
+- Añade setPerformanceGraphLabel. Aplica el texto, obtiene el ancho sin escalar y limita la escala preferida al ancho interior del panel menos 28 unidades.
+- Se recalcula la escala después de cada actualización de FPS, métricas, bloqueos, resumen Z, secuencia A/B y GLES.
+- Escalas preferidas: primario 0.48; secundario/bloqueos/resumen/secuencia 0.46; GLES 0.42; rótulos de gráficos 0.42; cierre 0.42.
+- Al crear cada etiqueta del perfilador se ejecuta el mismo ajuste, después de añadirla al panel para disponer del ancho del padre.
+- El ajuste solo cambia la representación en pantalla: planner, secuencia, datos, barrera Z y renderer nativo sin cambios.
+- Los textos largos pueden usar una escala efectiva menor para caber sin recortarse.
+
+**Estado:** código y documentación preparados; Actions, 14 pruebas host, Android64, auditoría del .geode y prueba física en Xiaomi pendientes.

@@ -1036,6 +1036,35 @@ void closePerformanceGraph() {
     g_performanceGraphOwner = nullptr;
 }
 
+void setPerformanceGraphLabel(
+    CCLabelBMFont* label,
+    char const* value,
+    float preferredScale
+) {
+    if (!label || !value) {
+        return;
+    }
+
+    // BMFont content width is unscaled. Refit after each text update so
+    // dynamic FPS / GLES / batch strings remain readable without clipping.
+    label->setString(value);
+    auto* parent = label->getParent();
+    auto const parentWidth = parent ? parent->getContentSize().width : 0.f;
+    auto const contentWidth = label->getContentSize().width;
+    auto const availableWidth = std::max(1.f, parentWidth - 28.f);
+
+    float fittedScale = preferredScale;
+    if (std::isfinite(contentWidth) && contentWidth > 0.f
+        && std::isfinite(availableWidth)) {
+        fittedScale = std::min(preferredScale, availableWidth / contentWidth);
+    }
+
+    if (!std::isfinite(fittedScale) || fittedScale <= 0.f) {
+        fittedScale = preferredScale;
+    }
+    label->setScale(fittedScale);
+}
+
 void updatePerformanceGraph() {
     if (!g_performanceGraphVisible || !g_performanceGraphPanel
         || !g_fpsGraphNode || !g_frameTimeGraphNode) return;
@@ -1075,10 +1104,10 @@ void updatePerformanceGraph() {
     );
 
     if (g_performanceGraphPrimary) {
-        g_performanceGraphPrimary->setString(primary);
+        setPerformanceGraphLabel(g_performanceGraphPrimary, primary, 0.48f);
     }
     if (g_performanceGraphSecondary) {
-        g_performanceGraphSecondary->setString(secondary);
+        setPerformanceGraphLabel(g_performanceGraphSecondary, secondary, 0.46f);
     }
     if (g_performanceGraphBlockers) {
         auto const& b = latest.renderCoreBlockers;
@@ -1097,7 +1126,7 @@ void updatePerformanceGraph() {
             b[static_cast<std::size_t>(rendercore::MergeBlocker::Blend)],
             b[static_cast<std::size_t>(rendercore::MergeBlocker::TextureLimit)]
         );
-        g_performanceGraphBlockers->setString(blockers);
+        setPerformanceGraphLabel(g_performanceGraphBlockers, blockers, 0.46f);
     }
 
     if (g_performanceGraphOrderSummary) {
@@ -1113,7 +1142,7 @@ void updatePerformanceGraph() {
             d.sequenceTruncated ? 'Y' : 'N',
             d.uniqueCountsTruncated ? 'Y' : 'N'
         );
-        g_performanceGraphOrderSummary->setString(summary);
+        setPerformanceGraphLabel(g_performanceGraphOrderSummary, summary, 0.46f);
     }
 
     auto formatOrderSequence = [&](char* output, std::size_t outputSize,
@@ -1153,7 +1182,7 @@ void updatePerformanceGraph() {
     if (g_performanceGraphOrderFirst) {
         char orderFirst[256] = {};
         formatOrderSequence(orderFirst, sizeof(orderFirst), 0, "ORD A");
-        g_performanceGraphOrderFirst->setString(orderFirst);
+        setPerformanceGraphLabel(g_performanceGraphOrderFirst, orderFirst, 0.46f);
     }
     if (g_performanceGraphOrderSecond) {
         char orderSecond[256] = {};
@@ -1161,7 +1190,7 @@ void updatePerformanceGraph() {
             orderSecond, sizeof(orderSecond),
             rendercore::kOrderTraceSequenceCapacity / 2, "ORD B"
         );
-        g_performanceGraphOrderSecond->setString(orderSecond);
+        setPerformanceGraphLabel(g_performanceGraphOrderSecond, orderSecond, 0.46f);
     }
     if (g_performanceGraphGles) {
         char gles[256] = {};
@@ -1183,7 +1212,7 @@ void updatePerformanceGraph() {
         else {
             std::snprintf(gles, sizeof(gles), "GL: esperando contexto GLES activo");
         }
-        g_performanceGraphGles->setString(gles);
+        setPerformanceGraphLabel(g_performanceGraphGles, gles, 0.42f);
     }
 
     g_fpsGraphNode->clear();
@@ -1515,9 +1544,9 @@ void openPerformanceGraph(CCNode* owner, CCObject* closeTarget, SEL_MenuHandler 
         if (!label) return static_cast<CCLabelBMFont*>(nullptr);
         label->setAnchorPoint({0.f, 0.5f});
         label->setPosition(position);
-        label->setScale(scale);
         label->setColor({225, 235, 250});
         panel->addChild(label, 10);
+        setPerformanceGraphLabel(label, value, scale);
         return label;
     };
 
@@ -1525,31 +1554,31 @@ void openPerformanceGraph(CCNode* owner, CCObject* closeTarget, SEL_MenuHandler 
         "RENDER  |  PERFILADOR EN VIVO",
         {14.f, panelHeight - 20.f}, 0.34f, true
     );
-    addText("FPS (ultimos 24 s)", {14.f, panelHeight - 52.f}, 0.33f, false);
-    addText("TIEMPO POR FRAME (ms)", {14.f, panelHeight - 137.f}, 0.33f, false);
+    addText("FPS (ultimos 24 s)", {14.f, panelHeight - 52.f}, 0.42f, false);
+    addText("TIEMPO POR FRAME (ms)", {14.f, panelHeight - 137.f}, 0.42f, false);
 
     g_performanceGraphPrimary = addText(
-        "Esperando muestras...", {14.f, 104.f}, 0.28f, false
+        "Esperando muestras...", {14.f, 104.f}, 0.48f, false
     );
     g_performanceGraphSecondary = addText(
-        "Muestras cada 0.5 s", {14.f, 88.f}, 0.26f, false
+        "Muestras cada 0.5 s", {14.f, 88.f}, 0.46f, false
     );
     g_performanceGraphBlockers = addText(
         "BLOQ U/P/SH/CA/G 0/0/0/0/0 | T/VZ/Z/BL/TX6 0/0/0/0/0",
-        {14.f, 72.f}, 0.26f, false
+        {14.f, 72.f}, 0.46f, false
     );
     g_performanceGraphOrderSummary = addText(
         "Z 0/0 | UZ:0 ZT:0 PT:0 PU:0 | VZ+:0 VZ!:0 | ORD:Y TR:N UC:N",
-        {14.f, 56.f}, 0.25f, false
+        {14.f, 56.f}, 0.46f, false
     );
     g_performanceGraphOrderFirst = addText(
-        "ORD A --", {14.f, 40.f}, 0.25f, false
+        "ORD A --", {14.f, 40.f}, 0.46f, false
     );
     g_performanceGraphOrderSecond = addText(
-        "ORD B --", {14.f, 24.f}, 0.25f, false
+        "ORD B --", {14.f, 24.f}, 0.46f, false
     );
     g_performanceGraphGles = addText(
-        "GL: esperando contexto GLES activo", {14.f, 8.f}, 0.24f, false
+        "GL: esperando contexto GLES activo", {14.f, 8.f}, 0.42f, false
     );
 
     g_fpsGraphNode = CCDrawNode::create();
@@ -1565,7 +1594,7 @@ void openPerformanceGraph(CCNode* owner, CCObject* closeTarget, SEL_MenuHandler 
 
     auto* closeLabel = CCLabelBMFont::create("CERRAR X", "chatFont.fnt");
     if (closeLabel) {
-        closeLabel->setScale(0.34f);
+        closeLabel->setScale(0.42f);
         closeLabel->setColor({255, 205, 120});
         auto* closeItem = CCMenuItemLabel::create(
             closeLabel, closeTarget, closeHandler

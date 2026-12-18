@@ -2,12 +2,11 @@
 
 Mod experimental de rendimiento y diagnóstico para Geometry Dash Android 2.2.1 (2.2091) / Geode 6.1.0.
 
-## v0.10.7-beta.1
+## v0.10.8-beta.1
 
-- Aumenta la tipografía de las filas de métricas, bloqueos, resumen Z, secuencia y GLES.
-- Amplía el panel al 90% de alto disponible, respetando el margen.
-- Simplifica rótulos para dejar visibles los contadores sin concatenar cadenas demasiado largas.
-- Conserva las 16 entradas de la traza en dos filas; no modifica el origen ni el significado de los datos.
-- No cambia el planner, no elimina la barrera Z ni reemplaza el dibujo nativo.
+- Corrige el tamaño de las etiquetas del perfilador: escalas preferidas de 0.42–0.48 en lugar de 0.24–0.28.
+- Ajusta cada etiqueta al ancho interior del panel después de cambiar su texto, usando el ancho real de la cadena.
+- Mantiene las métricas, las 16 entradas de la traza y las filas independientes.
+- Conserva el planner, la barrera Z y el dibujo nativo sin cambios.
 
 **Aviso:** RenderCore continúa como analizador en sombra; no afirma fusiones reales de draw calls ni mejoras de FPS.

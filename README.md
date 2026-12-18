@@ -1,6 +1,6 @@
 # Render TESTER — Geometry Dash Android
 
-**Versión candidata actual: `v0.10.7-beta.1`**
+**Versión candidata actual: `v0.10.8-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash Android 2.2.1 (2.2091) · Android ARM64 (`arm64-v8a`).
 
@@ -18,7 +18,7 @@ La versión del HUD se obtiene de los metadatos del mod cargado por Geode; no es
 - Reduce la escala si no encuentra un área con tamaño completo.
 - Añade el menú directamente en `m_mainLayer`.
 
-RenderCore compara el estado de cámara mediante `eye/center/up` y ofrece una traza de solo lectura de `m_batchNodes`. En v0.10.7 el perfilador aumenta el tamaño de las métricas y secuencias, amplía el panel en vertical y simplifica los rótulos sin perder contadores. La secuencia sigue representando el orden de iteración de `m_batchNodes`, no el orden real de visita de Cocos. `B`, `CORE` y `SAVE` siguen siendo análisis sombra; `SAVE` no es FPS ni llamadas GLES reales ahorradas. El motor nativo sigue dibujando el nivel. Consulta [RENDER_CORE_ROADMAP.md](RENDER_CORE_ROADMAP.md).
+RenderCore compara el estado de cámara mediante `eye/center/up` y ofrece una traza de solo lectura de `m_batchNodes`. En v0.10.8 las etiquetas de diagnóstico usan una escala preferida mayor y se ajustan automáticamente al ancho interior del panel después de cada actualización, para evitar que las cadenas largas salgan de pantalla. La secuencia sigue representando el orden de iteración de `m_batchNodes`, no el orden real de visita de Cocos. `B`, `CORE` y `SAVE` siguen siendo análisis sombra; `SAVE` no es FPS ni llamadas GLES reales ahorradas. El motor nativo sigue dibujando el nivel. Consulta [RENDER_CORE_ROADMAP.md](RENDER_CORE_ROADMAP.md).
 
 ## Reglas de mantenimiento
 

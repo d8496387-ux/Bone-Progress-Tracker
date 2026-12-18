@@ -183,3 +183,8 @@ La captura del usuario de v0.10.5-beta.1 confirmó que la traza se actualiza, pe
 ## Revisión v0.10.7-beta.1 — segunda mejora de legibilidad móvil
 
 La captura de v0.10.6-beta.1 confirma que las filas separadas se muestran, aunque la tipografía de diagnóstico sigue demasiado pequeña. v0.10.7 aumenta las escalas de filas a 0.24–0.28 (títulos 0.33), amplía el panel al 90% del alto y compacta rótulos sin omitir contadores. No cambia planner/captura/barrera Z/renderer. Build, auditoría y prueba en dispositivo pendientes.
+
+
+## Revisión v0.10.8-beta.1 — corrección del autoajuste del perfilador
+
+El origen del texto pequeño en v0.10.7 es el uso de escalas 0.24–0.28 en chatFont.fnt. La captura posterior confirma que el intento de subirlas no bastó. v0.10.8 añade una función común que actualiza el texto, mide su ancho real, lo ajusta a la anchura interior del panel y repite el cálculo en cada actualización. Escalas preferidas 0.42–0.48. No cambia planner, trazas, barrera Z ni renderer. Build/auditoría/prueba física pendientes.
