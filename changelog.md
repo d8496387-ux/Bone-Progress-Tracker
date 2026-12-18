@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.10.4-beta.1 — firma real de cámara para RenderCore
+
+- Reemplaza la comparación por dirección de `CCCamera*` por una firma basada en los nueve componentes eye, center y up.
+- Cada `CCNode` tiene su propio objeto cámara; dos objetos pueden representar el mismo estado. La dirección del objeto no demuestra por sí sola que la cámara renderice distinto.
+- Si falta la cámara, algún valor no es finito o los vectores difieren, la barrera `CA` permanece activa.
+- Añade pruebas host de cámara equivalente, cámara diferente y cámara desconocida.
+- No cambia el orden de los lotes, no elimina barreras de padre/shader/grid/transform/Z/mezcla y no sustituye el dibujo nativo.
+- La nueva versión requiere una prueba en el Xiaomi para comprobar si `SAVE` deja de ser cero.
+
 ## v0.10.3-beta.1 — RenderCore: inventario GLES y diagnóstico de bloqueos
 
 - Añade contadores con el motivo principal por el que cada lote no pudo incorporarse al rango anterior: estado desconocido, padre, shader, cámara, grid, transformación, vertex Z, Z-order, mezcla o límite de seis texturas.

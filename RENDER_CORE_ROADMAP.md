@@ -4,11 +4,12 @@
 
 La ruta de dibujo nativa de Geometry Dash continúa siendo la única que dibuja el nivel. RenderCore es código propio, independiente del renderer nativo, pero todavía calcula planes sombra y consulta capacidades del contexto; no sustituye llamadas GLES ni vuelve a enviar geometría.
 
-## Fase 1 — planificación con estado (v0.10.2-beta.1)
+## Fase 1 — planificación con estado (v0.10.2-beta.1; firma de cámara refinada en v0.10.4-beta.1)
 
 - Conserva el orden original de `m_batchNodes`; solo considera lotes adyacentes.
-- Compara Z con signo, mezcla, padre, shader, cámara, grid, transformación afín y vertex Z.
-- Un estado desconocido, un grid activo o shader nulo impiden fusionar; el lote queda en su propio rango.
+- Compara Z con signo, mezcla, padre, shader, grid, transformación afín y vertex Z.
+- Compara la cámara por los nueve valores eye, center y up, no por la dirección del objeto `CCCamera`; cada `CCNode` tiene su propio objeto cámara.
+- Un estado de cámara desconocido/no finito, un grid activo o shader nulo impiden fusionar; el lote queda en su propio rango.
 - Limita cada rango a seis texturas y abre otro rango sin reordenar cuando se supera el límite.
 - Acumula quads con enteros de 64 bits.
 - Añade pruebas host sin Geode/Cocos y las ejecuta antes del build Android en CI.

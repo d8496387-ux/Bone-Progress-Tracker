@@ -107,3 +107,10 @@ La nueva revisión `v0.10.2-beta.1` amplía el planner sombra con firmas de esta
 - La nueva compilación no ha sido probada en el Xiaomi. El usuario solo confirmó la identificación de versión de v0.10.1-beta.3.
 
 RenderCore sigue en planificación sombra. Los valores `CORE` y `SAVE` son candidatos/ahorros teóricos, no llamadas GLES realmente fusionadas ni FPS ahorrados. El dibujo nativo permanece activo.
+
+
+## Prueba de dispositivo de v0.10.3-beta.1 — 2026-12-18
+
+El usuario aportó una captura desde Geometry Dash en el Xiaomi 11 Lite 5G NE donde el HUD muestra v0.10.3-beta.1, el perfilador Render está abierto y el inventario informa OpenGL ES 3.2 / Adreno 642L. La fila de planificación muestra 16 lotes y 16 rangos (SAVE:0); el bloqueador de cámara (CA) es el único motivo no cero visible. Esto valida el funcionamiento en dispositivo del HUD, perfilador e inventario GLES, pero no un renderer propio ni mejoras de FPS.
+
+Seguimiento de código: el planner usaba la dirección de CCCamera* como firma. Cocos documenta una cámara en cada CCNode; la cabecera incluida de Geode expone los vectores eye/center/up. La siguiente revisión cambia la comparación a esos valores, sin permitir cámaras distintas ni desconocidas. Build y prueba de v0.10.4-beta.1 pendientes.

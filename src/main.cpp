@@ -2,6 +2,7 @@
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/cocos/draw_nodes/CCDrawNode.h>
+#include <Geode/cocos/CCCamera.h>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/CCDirector.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
@@ -736,10 +737,33 @@ void captureNativeRenderStats(PlayLayer* layer) {
         auto* camera = batch->getCamera();
         auto* grid = batch->getGrid();
 
+        // Each CCNode owns a camera object. Compare camera parameters, not
+        // object addresses, so equivalent default cameras are not false barriers.
+        std::array<float, 9> cameraState{};
+        bool cameraStateKnown = false;
+        if (camera) {
+            float eyeX = 0.f, eyeY = 0.f, eyeZ = 0.f;
+            float centerX = 0.f, centerY = 0.f, centerZ = 0.f;
+            float upX = 0.f, upY = 0.f, upZ = 0.f;
+            camera->getEyeXYZ(&eyeX, &eyeY, &eyeZ);
+            camera->getCenterXYZ(&centerX, &centerY, &centerZ);
+            camera->getUpXYZ(&upX, &upY, &upZ);
+            cameraState = {
+                eyeX, eyeY, eyeZ,
+                centerX, centerY, centerZ,
+                upX, upY, upZ
+            };
+            cameraStateKnown = std::all_of(
+                cameraState.begin(), cameraState.end(),
+                [](float value) { return std::isfinite(value); }
+            );
+        }
+
         rendercore::RenderStateKey state{};
         state.parentIdentity = reinterpret_cast<std::uintptr_t>(parent);
         state.shaderProgramIdentity = reinterpret_cast<std::uintptr_t>(shader);
-        state.cameraIdentity = reinterpret_cast<std::uintptr_t>(camera);
+        state.cameraState = cameraState;
+        state.cameraStateKnown = cameraStateKnown;
         state.gridIdentity = reinterpret_cast<std::uintptr_t>(grid);
         state.transform = {
             transform.a, transform.b, transform.c,
@@ -749,6 +773,7 @@ void captureNativeRenderStats(PlayLayer* layer) {
         state.mergeable = parent != nullptr
             && shader != nullptr
             && grid == nullptr
+            && cameraStateKnown
             && std::isfinite(transform.a)
             && std::isfinite(transform.b)
             && std::isfinite(transform.c)

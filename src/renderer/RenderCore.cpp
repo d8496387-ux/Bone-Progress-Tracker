@@ -24,11 +24,12 @@ MergeBlocker classifyBlocker(
         || previous.shaderProgramIdentity != current.shaderProgramIdentity) {
         return MergeBlocker::Shader;
     }
+    if (!previous.cameraStateKnown || !current.cameraStateKnown
+        || previous.cameraState != current.cameraState) {
+        return MergeBlocker::Camera;
+    }
     if (!previous.mergeable || !current.mergeable) {
         return MergeBlocker::UnknownState;
-    }
-    if (previous.cameraIdentity != current.cameraIdentity) {
-        return MergeBlocker::Camera;
     }
     if (previous.transform != current.transform) {
         return MergeBlocker::Transform;

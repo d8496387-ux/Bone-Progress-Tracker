@@ -39,7 +39,7 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "android": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.2-beta.1"
+  "version": "v0.10.4-beta.1"
 }
 ```
 
@@ -122,10 +122,10 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 ## 10. RenderCore development state
 
-- Current target candidate before this revision: `v0.10.2-beta.1`; its Actions build is complete and verified. The new candidate `v0.10.3-beta.1` is pending.
-- Work before this revision: state-aware contiguous planner, exact transform and Cocos state signature, signed Z-order, 64-bit quad accumulation, theoretical merge-saving metric, host tests and CI gate. This revision adds blocker-reason diagnostics and a read-only GLES capability inventory.
-- Tests cover state equality, transform/program/parent/camera/grid barriers, signed Z, blend, six-texture boundary, preserved A-B-A order, invalid inputs, 64-bit totals and clear/reset.
-- The screenshot pair supplied on 2026-12-18 shows `v0.10.2-beta.1` in one capture and the older `v0.10.1-beta.3` in the other. It confirms that v0.10.2 was running in at least one capture, but does not confirm a renderer backend or performance gain.
+- Installed/tested baseline: `v0.10.3-beta.1`; user screenshot confirms the profiler and GLES inventory running on the Xiaomi. New candidate: `v0.10.4-beta.1`, camera signature refinement pending build/device verification.
+- Work through v0.10.3: state-aware contiguous planner, theoretical merge-saving metric, host tests, blocker-reason diagnostics and read-only GLES capability inventory. v0.10.4 compares actual camera eye/center/up vectors instead of `CCCamera*` identity.
+- Tests cover state equality, transform/program/parent/camera/grid barriers, signed Z, blend, six-texture boundary, preserved A-B-A order, invalid inputs, 64-bit totals, clear/reset, and extension tokens. v0.10.4 adds equivalent, different and unknown camera-state cases.
+- The v0.10.3 screenshot reports `B:16 CORE:16 SAVE:0`; camera is the only visible nonzero blocker. It identifies OpenGL ES 3.2 / Adreno 642L. This confirms the profiler/inventory, not a renderer backend or performance gain.
 - Read `RENDER_CORE_ROADMAP.md` before future renderer edits.
 
 ## 10A. Mandatory audit record — 2026-12-18
@@ -133,7 +133,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 Read `RENDER_AUDIT_2026-12-18.md` before packaging or reinstalling Render. Do not reuse Actions artifact `50218606732`: it compiled, but independent CRC validation rejected its PNG.
 
 Hard stops for every future release:
-- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.3-beta.1`.
+- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.4-beta.1`.
 - Keep `mod.json.geode` exactly `6.1.0` without `v` for this pinned build. Runtime parser allowance does not override the CMake comparison.
 - Validate every PNG chunk CRC and decode the logo; visual appearance alone does not detect a corrupt PLTE.
 - Confirm all 20 setting IDs exactly match code, validate types/defaults/ranges/one-of, and keep the display names ASCII for the current game font.
@@ -192,3 +192,25 @@ Hard stops for every future release:
 - Captura de geometría, backend alternativo y prueba física en el Xiaomi siguen pendientes. No afirmar todavía mejoras de FPS ni reemplazo del renderer nativo.
 
 La auditoría independiente se hizo sobre el artefacto de la ejecución exacta ligada a ese commit.
+
+## 13. Continuidad — firma de cámara refinada (v0.10.4-beta.1)
+
+**Prueba física de v0.10.3-beta.1 aportada por el usuario:**
+- La captura confirma que el HUD muestra TESTER v0.10.3-beta.1 y que el panel de Render está operativo.
+- La fila del planner muestra B:16 CORE:16 SAVE:0; no hubo fusiones candidatas ni reducción medida de llamadas.
+- En BLOQ, el único motivo no cero que se distingue es CA (cámara). Los demás motivos visibles son cero.
+- La línea GLES identifica OpenGL ES 3.2 y GPU Adreno 642L. Esto prueba que el inventario se consulta dentro del juego en el Xiaomi; no prueba un backend de dibujo propio.
+- El rendimiento visible ronda 54–56 FPS en esa captura. No inferir que Render aumentó FPS a partir de una sola medición.
+
+**Hallazgo de código:** la versión anterior comparaba la dirección de CCCamera*. El header de Cocos en Geode declara que cada CCNode tiene su propio CCCamera y expone los vectores eye/center/up. Por tanto, la dirección del objeto no equivale al estado de cámara y puede producir un bloqueo falso cuando dos objetos distintos tienen los mismos parámetros. Referencias leídas: Geode loader/include/Geode/cocos/base_nodes/CCNode.h y Geode loader/include/Geode/cocos/CCCamera.h.
+
+**Cambio de v0.10.4-beta.1:**
+- Añade cameraState[9] y cameraStateKnown al estado del planner.
+- Captura los nueve valores eye/center/up mediante getters de CCCamera y exige que sean finitos.
+- Compara esos valores exactamente. Una cámara nula, estado no finito o diferencia de vectores sigue siendo un bloqueo CA.
+- No elimina la barrera de cámara ni relaja otras comprobaciones. No cambia el orden de lotes ni el renderer nativo.
+- Pruebas host: dos estados con mismos vectores se agrupan; diferentes vectores bloquean; cámara desconocida bloquea; grid sigue bloqueando.
+- Roadmap: fase 1 de planificación refinada. Inventario GLES permanece como fase 2 parcial. Captura de geometría y backend alternativo siguen pendientes.
+
+**Estado:** cambios de código y documentación preparados; host CI, Android64 y auditoría del .geode pendientes. La nueva versión aún no está probada en el Xiaomi.
+

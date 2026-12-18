@@ -7,7 +7,6 @@
 
 namespace rendercore {
 
-// One primary reason why a new native batch could not join the previous range.
 enum class MergeBlocker : std::size_t {
     UnknownState = 0,
     Parent,
@@ -25,16 +24,16 @@ enum class MergeBlocker : std::size_t {
 constexpr std::size_t kMergeBlockerCount =
     static_cast<std::size_t>(MergeBlocker::Count);
 
-// GLES 2.0 shadow planner. Analysis only: it never submits draw calls.
 constexpr std::size_t kMaxTexturesPerRange = 6;
 
 struct RenderStateKey {
     std::uintptr_t parentIdentity = 0;
     std::uintptr_t shaderProgramIdentity = 0;
-    std::uintptr_t cameraIdentity = 0;
+    std::array<float, 9> cameraState{};
     std::uintptr_t gridIdentity = 0;
     std::array<float, 6> transform{};
     float vertexZ = 0.f;
+    bool cameraStateKnown = false;
     bool mergeable = false;
 
     bool operator==(RenderStateKey const&) const = default;

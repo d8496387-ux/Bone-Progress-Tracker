@@ -14,7 +14,12 @@ RenderStateKey safeState() {
     RenderStateKey state{};
     state.parentIdentity = 1;
     state.shaderProgramIdentity = 2;
-    state.cameraIdentity = 3;
+    state.cameraState = {
+        0.f, 0.f, 207.5f,
+        0.f, 0.f, 0.f,
+        0.f, 1.f, 0.f
+    };
+    state.cameraStateKnown = true;
     state.transform = {1.f, 0.f, 0.f, 1.f, 0.f, 0.f};
     state.mergeable = true;
     return state;
@@ -67,15 +72,30 @@ void testTransformProgramAndParentBarriers() {
     assert(parent.blockerCount(rendercore::MergeBlocker::Parent) == 1);
 }
 
-void testCameraAndGridBarriers() {
+void testCameraStateAndGridBarriers() {
     auto base = safeState();
     auto changed = base;
-    changed.cameraIdentity = 92;
-    BatchPlanner camera;
-    assert(camera.append(batch(0, 1, 1, 771, 1, base)));
-    assert(camera.append(batch(0, 2, 1, 771, 1, changed)));
-    assert(camera.ranges().size() == 2);
-    assert(camera.blockerCount(rendercore::MergeBlocker::Camera) == 1);
+    // Separate camera objects with identical parameters are equivalent.
+    BatchPlanner equivalentCameras;
+    assert(equivalentCameras.append(batch(0, 1, 1, 771, 1, base)));
+    assert(equivalentCameras.append(batch(0, 2, 1, 771, 1, changed)));
+    assert(equivalentCameras.ranges().size() == 1);
+    assert(equivalentCameras.blockerCount(rendercore::MergeBlocker::Camera) == 0);
+
+    changed.cameraState[0] = 0.25f;
+    BatchPlanner differentCameras;
+    assert(differentCameras.append(batch(0, 1, 1, 771, 1, base)));
+    assert(differentCameras.append(batch(0, 2, 1, 771, 1, changed)));
+    assert(differentCameras.ranges().size() == 2);
+    assert(differentCameras.blockerCount(rendercore::MergeBlocker::Camera) == 1);
+
+    changed = base;
+    changed.cameraStateKnown = false;
+    BatchPlanner unknownCamera;
+    assert(unknownCamera.append(batch(0, 1, 1, 771, 1, base)));
+    assert(unknownCamera.append(batch(0, 2, 1, 771, 1, changed)));
+    assert(unknownCamera.ranges().size() == 2);
+    assert(unknownCamera.blockerCount(rendercore::MergeBlocker::Camera) == 1);
 
     changed = base;
     changed.gridIdentity = 93;
@@ -198,7 +218,7 @@ void testClearResetsCounters() {
 int main() {
     testCompatibleAdjacentBatchesMerge();
     testTransformProgramAndParentBarriers();
-    testCameraAndGridBarriers();
+    testCameraStateAndGridBarriers();
     testSignedZAndBlendAreExact();
     testUnknownStateFailsClosed();
     testSixTextureBoundary();
