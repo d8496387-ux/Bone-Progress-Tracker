@@ -151,3 +151,14 @@ Conclusión: firma de cámara compilada y probada en dispositivo; diagnóstico d
 El siguiente trabajo se limita a una traza de solo lectura de la lista `PlayLayer::m_batchNodes`. Registra índices originales, `zOrder`, grupo ordinal del padre, transiciones, valores distintos y `vertexZ`; conserva hasta 16 entradas y marca truncamiento. Los contadores globales cubren todos los lotes aceptados.
 
 Límite clave: `m_batchNodes` iteration order no se presenta como Cocos visit order ni como draw-call order. No se modifica la jerarquía, no se cambia `setZOrder`, no se relaja la barrera Z y no se sustituye el renderer nativo. Se añaden tres casos host, incluido vertexZ no finito y saturación de únicos. Versión, build y prueba en dispositivo pendientes.
+
+## Auditoría independiente de v0.10.5-beta.1 — 2026-12-18
+
+- Source commit: `4239205da7c8f03555139c962d6bc58ae8277e83`.
+- Actions run: `50326021748`, conclusión `success`; validación de metadatos, PNG/ajustes, 14 pruebas host, compilación Android64, verificación y subida pasaron.
+- Artifact ID: `17240256691`, nombre `Render-v0.10.5-beta.1-Android64`, wrapper 105,901 bytes; SHA-256 `c5659c14faed37763c84ceaf9ec4cf5ea70efad6a4562d64c4e4d7d1ed9c9a0f`.
+- Inner `.geode`: 106,483 bytes; SHA-256 `4f39b0bc8102c378fdd13e9ef13af154ffd615c79c087df2e06f1498d846c163`.
+- `mod.json`: ID `damian.render`, versión `v0.10.5-beta.1`, Geode `6.1.0`, GD Android `2.2091`; 20 settings, display names ASCII.
+- ZIP interno sin miembros dañados. PNG 128×128; CRC todos válidos; IDAT descomprimible; SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
+- `damian.render.android64.so`: ELF64 AArch64 y SONAME exacto `damian.render.android64.so`.
+- Prueba física de v0.10.5-beta.1 sigue pendiente. No afirmar que esta traza optimiza ni reduce draw calls reales.

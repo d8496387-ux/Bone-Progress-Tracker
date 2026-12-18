@@ -7,7 +7,7 @@
 - El perfilador muestra las primeras 16 entradas como `índice:zOrder/grupoPadre` y marca las entradas omitidas si hay más.
 - Añade pruebas host para orden de índices filtrados, transiciones, padres, vertexZ y truncamiento de secuencia.
 - No elimina la barrera Z, no reordena lotes y no intercepta el renderer. La secuencia es el recorrido de `m_batchNodes`, no el orden real de visita de Cocos.
-- Compilación y prueba en Xiaomi pendientes hasta terminar Actions y auditar el paquete `.geode`.
+- GitHub Actions (14 pruebas host + Android64 + verificación y subida) y auditoría independiente del `.geode` pasaron. La prueba física de esta versión en el Xiaomi sigue pendiente.
 
 ## v0.10.4-beta.1 — firma real de cámara para RenderCore
 

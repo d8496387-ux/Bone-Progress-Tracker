@@ -261,4 +261,11 @@ La primera ejecución `50306545574` falló únicamente por el manifiesto seriali
 - Se añaden tres pruebas host: estadísticas de Z/padres/vertexZ con índices filtrados y NaN, truncamiento de secuencia y truncamiento de valores únicos sin perder los contadores globales.
 - La barrera Z, la jerarquía nativa y la ruta de dibujo se conservan intactas.
 
-**Estado de entrega:** código, versión y documentación preparados; 14 pruebas host, Actions Android64, inspección del artefacto interno y prueba física de v0.10.5-beta.1 pendientes. No describir esto como fusión real ni mejora de FPS.
+**Resultado del commit `4239205da7c8f03555139c962d6bc58ae8277e83`:** GitHub Actions run `50326021748` terminó con conclusión `success`. Pasaron validación de metadatos, PNG/ajustes, 14 pruebas host, compilación Android64, verificación interna del paquete y subida.
+
+- Artifact ID `17240256691`, nombre `Render-v0.10.5-beta.1-Android64`; wrapper 105,901 bytes; SHA-256 `c5659c14faed37763c84ceaf9ec4cf5ea70efad6a4562d64c4e4d7d1ed9c9a0f`.
+- Paquete interno `damian.render.geode`: 106,483 bytes; SHA-256 `4f39b0bc8102c378fdd13e9ef13af154ffd615c79c087df2e06f1498d846c163`.
+- Manifiesto interno: ID `damian.render`, versión `v0.10.5-beta.1`, Geode `6.1.0`, GD Android `2.2091`; 20 ajustes con nombres ASCII.
+- ZIP interno íntegro; logo 128×128; CRC válidos en IHDR/PLTE/tRNS/IDAT/IEND e IDAT descomprimible; SHA-256 del PNG `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
+- Biblioteca `damian.render.android64.so`: ELF64 AArch64, SONAME exacto `damian.render.android64.so`.
+- La auditoría independiente del artefacto de esta ejecución pasó. La prueba física de v0.10.5-beta.1 en el Xiaomi sigue pendiente; la traza no supone fusión de draw calls ni mejora de FPS.
