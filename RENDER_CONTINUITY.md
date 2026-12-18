@@ -182,4 +182,13 @@ Hard stops for every future release:
 - Mantener `mod.json.geode = "6.1.0"` sin prefijo, usar solo tags Geode admitidas, validar PNG/ajustes/ELF/SONAME y comprobar el artefacto interno tras el build completo.
 - La captura muestra `v0.10.2-beta.1` en ejecución, pero no sustituye una confirmación explícita de prueba funcional de la nueva versión `v0.10.3-beta.1`.
 
-**Estado al preparar el commit:** cambios de código/documentación preparados; compilación host/Android64 y auditoría del nuevo paquete pendientes. No entregar hasta que Actions y la inspección independiente del `.geode` pasen.
+**Resultado del commit `33b431726c2a3fd4ca741fd1c70123bfb00e3d1e`:** GitHub Actions run `50223908655` terminó con conclusión `success`. Todos los pasos pasaron: validación de metadatos, recursos y ajustes; 11 pruebas host; compilación Android64; verificación interna del paquete; subida del artefacto.
+
+- Artifact: `17194027938`, `Render-v0.10.3-beta.1-Android64`; wrapper 102,090 bytes; digest SHA-256 `7ef2aa36102e19fbba8a6dd415c0d597e43a86ace5813a296bde63e139b8bb2b`.
+- Paquete interno: `damian.render.geode`, 102,437 bytes; SHA-256 `d6c44ce906d0274ed971ee548e74717183e27007814b16f3071e0a39bd8fc495`.
+- Manifiesto interno: ID `damian.render`, versión `v0.10.3-beta.1`, Geode `6.1.0`, GD Android `2.2091`; 20 ajustes, todos los nombres ASCII.
+- ZIP interno íntegro; logo 128×128, PNG chunks y CRC válidos, IDAT descomprimible; logo SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
+- Biblioteca `damian.render.android64.so`: ELF64 AArch64; SONAME `damian.render.android64.so`.
+- Captura de geometría, backend alternativo y prueba física en el Xiaomi siguen pendientes. No afirmar todavía mejoras de FPS ni reemplazo del renderer nativo.
+
+La auditoría independiente se hizo sobre el artefacto de la ejecución exacta ligada a ese commit.
