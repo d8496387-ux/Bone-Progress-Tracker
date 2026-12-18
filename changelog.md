@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.10.1-test.1 — colocación adaptativa del botón
+- El botón de gráfica se crea en `PauseLayer::customSetup`, después de construir los controles nativos.
+- Recorre los nodos del menú y detecta los rectángulos de todos los `CCMenuItem` visibles.
+- Busca un espacio libre en las coordenadas reales de `m_mainLayer`, con margen táctil; reduce el tamaño del botón si hace falta.
+- El botón se añade a `m_mainLayer`, no a una posición fija sobre la capa raíz.
+- Registra en el log cuántos controles analizó y dónde ubicó el botón.
+
 ## v0.10.0-alpha.1 — RenderCore GLES 2.0 Shadow Planner
 - Añade el primer módulo propio `src/renderer/RenderCore.*`, independiente del código de Bismuth.
 - Agrupa lotes nativos adyacentes solo si coinciden la Z y el estado de mezcla.

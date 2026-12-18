@@ -1093,6 +1093,184 @@ void applyObjectGlowReduction(PlayLayer* layer) {
     );
 }
 
+
+bool pauseRectsOverlap(CCRect const& a, CCRect const& b) {
+    return a.origin.x < b.origin.x + b.size.width
+        && a.origin.x + a.size.width > b.origin.x
+        && a.origin.y < b.origin.y + b.size.height
+        && a.origin.y + a.size.height > b.origin.y;
+}
+
+void collectPauseMenuItemRects(
+    CCNode* node,
+    CCNode* coordinateSpace,
+    std::vector<CCRect>& occupied,
+    std::size_t depth = 0
+) {
+    if (!node || !coordinateSpace || !node->isVisible() || depth > 24) return;
+
+    // Only reserve space occupied by actual interactive menu items. Labels and
+    // decorative panels are not blockers unless they are part of a menu item.
+    if (dynamic_cast<CCMenuItem*>(node)) {
+        auto const size = node->getContentSize();
+        if (size.width > 1.f && size.height > 1.f) {
+            std::array<CCPoint, 4> corners{
+                node->convertToWorldSpace({0.f, 0.f}),
+                node->convertToWorldSpace({size.width, 0.f}),
+                node->convertToWorldSpace({0.f, size.height}),
+                node->convertToWorldSpace({size.width, size.height})
+            };
+            float minX = 1.0e9f, minY = 1.0e9f;
+            float maxX = -1.0e9f, maxY = -1.0e9f;
+            for (auto const& world : corners) {
+                auto const local = coordinateSpace->convertToNodeSpace(world);
+                minX = std::min(minX, local.x);
+                minY = std::min(minY, local.y);
+                maxX = std::max(maxX, local.x);
+                maxY = std::max(maxY, local.y);
+            }
+
+            constexpr float kTouchPadding = 7.f;
+            occupied.emplace_back(
+                minX - kTouchPadding,
+                minY - kTouchPadding,
+                (maxX - minX) + kTouchPadding * 2.f,
+                (maxY - minY) + kTouchPadding * 2.f
+            );
+        }
+    }
+
+    auto* children = node->getChildren();
+    if (!children) return;
+    auto const childCount = children->count();
+    for (unsigned int i = 0; i < childCount; ++i) {
+        auto* child = static_cast<CCNode*>(children->objectAtIndex(i));
+        collectPauseMenuItemRects(child, coordinateSpace, occupied, depth + 1);
+    }
+}
+
+bool findFreePauseButtonPosition(
+    CCNode* root,
+    float buttonWidth,
+    float buttonHeight,
+    CCPoint& result
+) {
+    if (!root) return false;
+
+    auto const size = root->getContentSize();
+    if (size.width < buttonWidth + 20.f || size.height < buttonHeight + 20.f) {
+        return false;
+    }
+
+    std::vector<CCRect> occupied;
+    occupied.reserve(32);
+    collectPauseMenuItemRects(root, root, occupied);
+
+    constexpr float kEdgeMargin = 12.f;
+    constexpr float kStep = 8.f;
+    auto const halfW = buttonWidth * 0.5f;
+    auto const halfH = buttonHeight * 0.5f;
+
+    bool found = false;
+    float bestScore = -1.0e9f;
+    CCPoint best{size.width * 0.5f, size.height * 0.12f};
+
+    for (float y = kEdgeMargin + halfH;
+         y <= size.height - kEdgeMargin - halfH; y += kStep) {
+        for (float x = kEdgeMargin + halfW;
+             x <= size.width - kEdgeMargin - halfW; x += kStep) {
+            CCRect candidate{
+                x - halfW, y - halfH, buttonWidth, buttonHeight
+            };
+            bool overlaps = false;
+            float nearest = 1.0e6f;
+
+            for (auto const& block : occupied) {
+                if (pauseRectsOverlap(candidate, block)) {
+                    overlaps = true;
+                    break;
+                }
+                auto const dx = std::max({
+                    block.origin.x - (candidate.origin.x + candidate.size.width),
+                    candidate.origin.x - (block.origin.x + block.size.width),
+                    0.f
+                });
+                auto const dy = std::max({
+                    block.origin.y - (candidate.origin.y + candidate.size.height),
+                    candidate.origin.y - (block.origin.y + block.size.height),
+                    0.f
+                });
+                nearest = std::min(nearest, std::sqrt(dx * dx + dy * dy));
+            }
+            if (overlaps) continue;
+
+            // Prefer a clear place near the lower edge, then maximize clearance.
+            auto const score = nearest - std::abs(y - kEdgeMargin - halfH) * 0.025f
+                - std::abs(x - size.width * 0.5f) * 0.002f;
+            if (!found || score > bestScore) {
+                found = true;
+                bestScore = score;
+                best = {x, y};
+            }
+        }
+    }
+
+    if (found) result = best;
+    return found;
+}
+
+void installPauseGraphButton(
+    PauseLayer* layer, CCObject* target, SEL_MenuHandler selector
+) {
+    if (!layer) return;
+    auto* root = static_cast<CCNode*>(layer->m_mainLayer);
+    if (!root) root = layer;
+    if (root->getChildByID("render-pause-graph-menu")) return;
+
+    auto* label = CCLabelBMFont::create("GRAFICA", "chatFont.fnt");
+    if (!label) return;
+    label->setScale(0.72f);
+    label->setColor({125, 255, 145});
+
+    auto* item = CCMenuItemLabel::create(label, target, selector);
+    if (!item) return;
+
+    auto const rawSize = label->getContentSize();
+    auto const buttonWidth = rawSize.width * label->getScaleX() + 18.f;
+    auto const buttonHeight = rawSize.height * label->getScaleY() + 14.f;
+
+    CCPoint buttonPosition{};
+    bool const hasClearSpace = findFreePauseButtonPosition(
+        root, buttonWidth, buttonHeight, buttonPosition
+    );
+
+    if (!hasClearSpace) {
+        label->setScale(0.54f);
+        auto const compactSize = label->getContentSize();
+        auto const compactWidth = compactSize.width * label->getScaleX() + 14.f;
+        auto const compactHeight = compactSize.height * label->getScaleY() + 10.f;
+        if (!findFreePauseButtonPosition(
+            root, compactWidth, compactHeight, buttonPosition
+        )) {
+            log::warn("Render pause graph: no collision-free free space found in pause menu");
+            return;
+        }
+    }
+
+    auto* menu = CCMenu::create(item, nullptr);
+    if (!menu) return;
+    menu->setPosition(buttonPosition);
+    menu->setID("render-pause-graph-menu");
+    item->setID("render-pause-graph-button");
+    root->addChild(menu, 100001);
+
+    log::info(
+        "Render pause graph button installed: {} interactive controls inspected, "
+        "position ({:.1f}, {:.1f}), root {}x{}",
+        occupied.size(), buttonPosition.x, buttonPosition.y,
+        root->getContentSize().width, root->getContentSize().height
+    );
+}
 void openPerformanceGraph(CCNode* owner, CCObject* closeTarget, SEL_MenuHandler closeHandler) {
     if (!owner || !closeTarget || !closeHandler) return;
     if (g_performanceGraphVisible && g_performanceGraphPanel) {
@@ -1220,30 +1398,19 @@ class $modify(RenderPauseLayer, PauseLayer) {
         }
     }
 
+    void customSetup() {
+        PauseLayer::customSetup();
+        installPauseGraphButton(
+            this, this, menu_selector(RenderPauseLayer::togglePerformanceGraph)
+        );
+    }
+
     void onEnter() {
         PauseLayer::onEnter();
         closePerformanceGraph();
         addPauseDiagnostics(this);
-
-        {
-            auto* label = CCLabelBMFont::create("GRAFICA DE RENDIMIENTO", "chatFont.fnt");
-            if (label) {
-                label->setScale(0.62f);
-                label->setColor({145, 255, 145});
-                auto* item = CCMenuItemLabel::create(
-                    label, this,
-                    menu_selector(RenderPauseLayer::togglePerformanceGraph)
-                );
-                if (item) {
-                    auto* menu = CCMenu::create(item, nullptr);
-                    if (menu) {
-                        auto const size = CCDirector::sharedDirector()->getWinSize();
-                        menu->setPosition({size.width * 0.5f, size.height * 0.105f});
-                        this->addChild(menu, 100001);
-                    }
-                }
-            }
-        }
+        // The graph button was installed after native pause controls were built
+        // in customSetup(), using their actual hitboxes to select free space.
     }
 
     void onExit() {

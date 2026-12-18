@@ -1,15 +1,12 @@
 # Render TESTER — Geometry Dash Android
 
-**Versión experimental: v0.10.0-alpha.1**
+**Versión de prueba: v0.10.1-test.1**
 
-## RenderCore GLES 2.0
-- Primer planificador de lotes propio en modo sombra.
-- Agrupa lotes consecutivos con igual Z y blend.
-- Mantiene hasta seis atlas por rango candidato.
-- Muestra lotes, quads, texturas y draw ranges estimados en la gráfica.
-- El renderer nativo de Geometry Dash sigue activo; esta alpha no reemplaza el dibujo.
+## Botón de gráfica adaptativo
+- Se instala después de crear los controles nativos de pausa.
+- Analiza todos los nodos interactivos visibles y sus cajas táctiles transformadas a coordenadas de `m_mainLayer`.
+- Busca un rectángulo libre, prioriza espacio inferior y añade margen para el toque.
+- Reduce la escala del botón si no encuentra un área con tamaño completo.
+- Añade el menú directamente en `m_mainLayer` para mantener la misma referencia espacial que los controles de Geometry Dash.
 
-## Compatibilidad
-Geometry Dash Android 2.2091 · Geode 6.0.0 · Android64 / ARM64.
-
-La fase sombra valida el orden y la reducción potencial de llamadas. El reemplazo visual solo se activará tras validar el backend GLES 2.0 y el fallback nativo.
+RenderCore permanece en modo sombra; el motor nativo dibuja el nivel.
