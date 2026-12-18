@@ -1210,7 +1210,8 @@ bool findFreePauseButtonPosition(
             if (!found || score > bestScore) {
                 found = true;
                 bestScore = score;
-                best = {x, y};
+                best.x = x;
+                best.y = y;
             }
         }
     }
