@@ -39,7 +39,7 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "android": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.1-beta.3"
+  "version": "v0.10.2-beta.1"
 }
 ```
 
@@ -56,9 +56,9 @@ Important version-format note:
 - `v0.10.1-test.2`: compatibility/metadata correction for Geode 6.1.0 and pause-button testing. Successfully built; its Android64 package was verified in Actions run `50212493568`.
 - `v0.10.1-test.3`: the archive and Android64 ELF compiled and passed prior Actions checks, but its `-test.3` tag is rejected by Geode's VersionInfo parser. Do not treat it as an installable release. Original artifact: 100,925 bytes; SHA-256 `6fde61eafb31bcb7e1a7d361d606d965dca2d2327c196da972773ac082e7816f`.
 - `v0.10.1-beta.3`: final source commit `9ad775251b74106e08a70d9f9892c6563ee6ca9d` built successfully in Actions run `50219674213` (validation, Android64 build, package verification and upload all passed; artifact `17191793438`). The user installed it and confirmed Geode now displays the correct version on the Xiaomi. This confirms version identification/installation only, not custom rendering or performance gains.
-- `v0.10.2-beta.1`: state-aware shadow planner, theoretical merge-savings metric and 10 host unit cases. Source/CI changes in progress; build and new device test pending.
+- `v0.10.2-beta.1`: state-aware shadow planner, theoretical merge-savings metric and 10 host unit cases. Source commit `27b53245aa77ab79a4b042c00fca198fbd7d04bf`; Actions run `50221084635` completed successfully, including host tests, Android64 build, internal package verification and artifact upload. Artifact ID `17193810591`; inner `.geode` 98,626 bytes; SHA-256 `5046e39fc3c7f5534d36e392820c702e33a5fcce24671a367ec611cf05f1a6cc`; ELF64 AArch64, SONAME correct, PNG/manifest/archive valid. New device test pending.
 
-The pause-menu button in test.1/test.2 is intended to be added after native pause controls exist, scan their menu-item hitboxes, and choose an available space in the main pause layer. The user has not yet confirmed that the button is visible or works on-device.
+The pause-menu button in test.1/test.2 is intended to be added after native pause controls exist, scan their menu-item hitboxes, and choose an available space in the main pause layer. The user confirmed v0.10.1-beta.3 shows the correct version, but has not yet confirmed the pause button or the v0.10.2-beta.1 graph changes on-device.
 
 ## 5. Last known failed build (before the current continuity commit)
 
@@ -154,3 +154,5 @@ Hard stops for every future release:
 - 2026-12-18: Actions run `50219372420` detected invalid PLTE CRC in the previous source logo and stopped before compilation; that is the expected safety gate. Re-exported the visually preserved original logo as an optimized 32-color PNG (2,528 bytes; SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`); checked 128×128 dimensions, IHDR/PLTE/tRNS/IDAT/IEND CRCs, and IDAT decompression before upload. This is not byte-identical to the user upload but is a verified re-encoding of its visual. New commit/build pending; never install artifacts from runs `50218606732`, `50219202462`, or `50219372420`.
 
 - 2026-12-18: User confirmed v0.10.1-beta.3 now displays correctly in Geode on the Xiaomi. This confirms installed-version identification only. Began v0.10.2-beta.1: added state-aware planner, theoretical merge metric, 10 host tests and CI test gate; bumped manifest/CMake base to 0.10.2 and updated docs/roadmap/audit. Android Actions and new device tests pending.
+
+- 2026-12-18: v0.10.2-beta.1 source commit `27b53245aa77ab79a4b042c00fca198fbd7d04bf` passed GitHub Actions run `50221084635` (host planner tests, Android64 build, Geode package verification and upload). Artifact `17193810591`; inner package 98,626 bytes; SHA-256 `5046e39fc3c7f5534d36e392820c702e33a5fcce24671a367ec611cf05f1a6cc`. Verified manifest `damian.render` / `v0.10.2-beta.1` / Geode `6.1.0` / GD `2.2091`, valid ZIP, valid 128×128 PNG CRC/decompression, 20 setting keys exactly match code, and ELF64 AArch64 with expected SONAME. User has not yet tested this new version physically.

@@ -91,3 +91,19 @@ El intento previo de PNG aún estaba corrupto: Actions run `50219372420` lo dete
 El usuario confirmó que `v0.10.1-beta.3` aparece correctamente en Geode en su Xiaomi. Esto demuestra identificación/instalación de esa versión; no demuestra mejoras de rendimiento, funcionamiento del botón de pausa ni un renderer GLES propio.
 
 La nueva revisión `v0.10.2-beta.1` amplía el planner sombra con firmas de estado Cocos (padre, shader, cámara, grid, transformación afín y vertex Z), Z-order con signo y contadores de quads de 64 bits. Añade 10 pruebas host y una etapa CI antes del build Android. La ruta nativa sigue dibujando el nivel; no se sustituye ningún draw. Compilación y prueba física de esta nueva revisión pendientes.
+
+
+## Resultado de v0.10.2-beta.1 — 2026-12-18
+
+- Fuente: commit `27b53245aa77ab79a4b042c00fca198fbd7d04bf`.
+- GitHub Actions: run `50221084635`, conclusion `success`; validación de metadatos, integridad de recursos/ajustes, 10 pruebas host, build Android64, verificación interna del paquete y subida completadas.
+- Artifact: `17193810591`, `Render-v0.10.2-beta.1-Android64`.
+- Inner package: `damian.render.geode`, 98,626 bytes; SHA-256 `5046e39fc3c7f5534d36e392820c702e33a5fcce24671a367ec611cf05f1a6cc`.
+- `mod.json`: ID `damian.render`, versión `v0.10.2-beta.1`, Geode `6.1.0`, GD Android `2.2091`.
+- ZIP interno íntegro; PNG `logo.png` 128×128, CRCs IHDR/PLTE/tRNS/IDAT/IEND correctos y datos IDAT descomprimibles.
+- Las 20 claves de ajustes del manifiesto coinciden con las 20 referencias de código; nombres ASCII y validación de valores pasó en CI.
+- Biblioteca `damian.render.android64.so`: ELF64 AArch64, SONAME `damian.render.android64.so`.
+- Pruebas host: 10 casos del planner superados.
+- La nueva compilación no ha sido probada en el Xiaomi. El usuario solo confirmó la identificación de versión de v0.10.1-beta.3.
+
+RenderCore sigue en planificación sombra. Los valores `CORE` y `SAVE` son candidatos/ahorros teóricos, no llamadas GLES realmente fusionadas ni FPS ahorrados. El dibujo nativo permanece activo.
