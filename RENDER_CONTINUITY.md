@@ -122,10 +122,10 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 ## 10. RenderCore development state
 
-- Installed/tested baseline: `v0.10.3-beta.1`; user screenshot confirms the profiler and GLES inventory running on the Xiaomi. New candidate: `v0.10.4-beta.1`, camera signature refinement pending build/device verification.
-- Work through v0.10.3: state-aware contiguous planner, theoretical merge-saving metric, host tests, blocker-reason diagnostics and read-only GLES capability inventory. v0.10.4 compares actual camera eye/center/up vectors instead of `CCCamera*` identity.
-- Tests cover state equality, transform/program/parent/camera/grid barriers, signed Z, blend, six-texture boundary, preserved A-B-A order, invalid inputs, 64-bit totals, clear/reset, and extension tokens. v0.10.4 adds equivalent, different and unknown camera-state cases.
-- The v0.10.3 screenshot reports `B:16 CORE:16 SAVE:0`; camera is the only visible nonzero blocker. It identifies OpenGL ES 3.2 / Adreno 642L. This confirms the profiler/inventory, not a renderer backend or performance gain.
+- Installed and device-tested baseline: `v0.10.4-beta.1`; user screenshot confirms the camera blocker is now zero. The remaining observed blocker is Z-order (`Z:16`), so no planned savings are yet reported.
+- v0.10.4: state-aware contiguous planner, camera eye/center/up signature, blocker diagnostics, read-only GLES inventory and host tests. The on-device test confirms `CA:0`; `Z:16` is now the visible barrier.
+- Tests cover state equality, transform/program/parent/camera/grid barriers, signed Z, blend, six-texture boundary, preserved A-B-A order, invalid inputs, 64-bit totals, clear/reset, extension tokens, and equivalent/different/unknown camera states.
+- The v0.10.4 screenshot reports `B:16 CORE:16 SAVE:0`, `CA:0` and `Z:16`; other blocker counters are zero. Render reports 81.2 FPS / 90 Hz and 12.0 ms for the captured frame, with a session peak of 1618.6 ms. GLES identifies OpenGL ES 3.2 / Adreno 642L. This confirms the new camera signature on-device, not a renderer backend or performance gain.
 - Read `RENDER_CORE_ROADMAP.md` before future renderer edits.
 
 ## 10A. Mandatory audit record — 2026-12-18
@@ -219,10 +219,30 @@ La auditoría independiente se hizo sobre el artefacto de la ejecución exacta l
 - Manifiesto interno: ID `damian.render`, versión `v0.10.4-beta.1`, Geode `6.1.0`, GD Android `2.2091`; 20 ajustes y nombres ASCII.
 - ZIP interno íntegro; PNG 128×128 con CRC en todos los chunks e IDAT descomprimible; PNG SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
 - Biblioteca `damian.render.android64.so`: ELF64 AArch64; SONAME `damian.render.android64.so`.
-- La inspección independiente del artefacto descargado de esta ejecución coincide con los metadatos y recursos esperados. La prueba física de v0.10.4-beta.1 en el Xiaomi sigue pendiente.
+- La inspección independiente del artefacto descargado de esta ejecución coincide con los metadatos y recursos esperados. La prueba física de v0.10.4-beta.1 se confirmó posteriormente; resultado detallado en la sección 14.
 
 La primera ejecución `50306545574` falló únicamente por el manifiesto serializado como cadena; no produjo artefacto y está registrada arriba. No reutilizar artefactos de ese intento.
 
 
 
 - 2026-12-18: La primera ejecución de v0.10.4-beta.1, run `50306545574`, falló en `Validate mod metadata` antes de las pruebas host y el build. Causa exacta: `mod.json` se serializó accidentalmente como una cadena JSON en vez de un objeto; `jq` devolvió `Cannot index string with string "geode"`. No hubo compilación ni artefacto. Corrección: reconstruir `mod.json` como objeto JSON desde el manifiesto válido anterior y validar que la raíz sea un objeto antes de consultar sus campos. El siguiente commit corrigió el manifiesto y añadió una validación explícita del tipo de raíz JSON; el build exitoso posterior está registrado en la sección 13.
+
+
+## 14. Continuidad — prueba de cámara superada; bloqueo por Z pendiente (v0.10.4-beta.1)
+
+**Captura del usuario desde el Xiaomi 11 Lite 5G NE — 2026-12-18:**
+- El HUD identifica la versión activa como TESTER v0.10.4-beta.1.
+- La fila del planner muestra B:16 CORE:16 SAVE:0.
+- Contadores de bloqueo visibles: U:0, P:0, SH:0, CA:0, G:0, T:0, VZ:0, Z:16, BL:0, TX6:0.
+- Comparada con la captura de v0.10.3-beta.1, la barrera de cámara cae a cero. La firma basada en eye/center/up resolvió el falso bloqueo observado anteriormente en esta muestra.
+- La barrera activa en la nueva muestra es Z-order. El planner no informa ahorros de lotes: B y CORE siguen en 16 y SAVE en cero.
+- Render reporta 81.2 FPS / 90 Hz y 12.0 ms en el frame mostrado; PEAK de sesión 1618.6 ms. Son lecturas instantáneas/de sesión y no un benchmark controlado ni prueba de mejora atribuible al mod.
+- GLES: OpenGL ES 3.2, GPU Adreno 642L.
+- Esto confirma en dispositivo el comportamiento corregido de la firma de cámara y el diagnóstico de bloqueos. No confirma un backend propio ni draw calls reales reducidas.
+
+**Interpretación del bloqueo Z:**
+- El planner compara exactamente `getZOrder()` de lotes adyacentes. Cocos documenta que Z-order establece el orden de dibujo relativo entre hermanos y reorganiza la lista de hijos; no equivale a `vertexZ`.
+- No eliminar ni relajar esta barrera por el solo hecho de que impida SAVE. Primero hay que caracterizar los valores Z de los 16 lotes, su jerarquía/parent, el orden de `m_batchNodes` y el comportamiento visual de los nodos hermanos.
+- Próxima investigación: registrar, en modo diagnóstico de solo lectura, el índice de cada lote, parent, zOrder, vertexZ y orden de visita; comprobar si las diferencias se pueden conservar dentro de una secuencia de geometría combinada. Hasta entonces, mantener la barrera y el render nativo.
+
+**Estado:** v0.10.4-beta.1 está compilada, verificada y probada en el Xiaomi. La captura confirma CA:0 y deja Z como siguiente limitación a investigar. No se ha implementado ni probado todavía un backend de dibujo alternativo.

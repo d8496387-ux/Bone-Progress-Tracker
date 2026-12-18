@@ -130,3 +130,17 @@ La ejecución Actions `50306545574` se detuvo antes de pruebas/build porque `mod
 - ZIP interno sin errores. Logo PNG 128×128, chunks IHDR/PLTE/tRNS/IDAT/IEND con CRC válidos y datos IDAT descomprimibles; SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
 - Biblioteca `damian.render.android64.so`: ELF64 AArch64; SONAME `damian.render.android64.so`.
 - Prueba física de v0.10.4-beta.1 en Xiaomi pendiente. No se afirma todavía que SAVE aumente o haya una mejora de FPS.
+
+
+## Prueba física de v0.10.4-beta.1 — resultado de la firma de cámara — 2026-12-18
+
+El usuario instaló v0.10.4-beta.1 y proporcionó una nueva captura del Xiaomi 11 Lite 5G NE:
+- Versión HUD: TESTER v0.10.4-beta.1.
+- Planner: B:16 CORE:16 SAVE:0.
+- Bloqueos: U:0, P:0, SH:0, CA:0, G:0, T:0, VZ:0, Z:16, BL:0, TX6:0.
+- La cámara pasó de ser el único bloqueo visible en la captura anterior a CA:0. La firma de nueve componentes eye/center/up eliminó el falso bloqueo de identidad en esta muestra.
+- El siguiente bloqueo es Z-order. No se ha eliminado: Cocos documenta que setZOrder modifica el orden de dibujo y reorganiza la lista de hijos del padre. No se debe permitir fusionar lotes con distinto Z sin demostrar que el orden visual y de visita se conserva.
+- Render: 81.2 FPS / 90 Hz, frame visible 12.0 ms, PEAK de sesión 1618.6 ms. No usar una captura aislada como benchmark ni atribuir los FPS a Render.
+- GLES: OpenGL ES 3.2 / Adreno 642L.
+
+Conclusión: firma de cámara compilada y probada en dispositivo; diagnóstico de Z-order validado como siguiente barrera. No hay todavía draw calls reducidas ni backend alternativo probado.

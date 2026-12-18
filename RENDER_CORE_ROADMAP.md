@@ -15,6 +15,15 @@ La ruta de dibujo nativa de Geometry Dash continúa siendo la única que dibuja 
 - Añade pruebas host sin Geode/Cocos y las ejecuta antes del build Android en CI.
 - El panel muestra `B` (lotes nativos), `CORE` (rangos candidatos) y `SAVE` (fusiones potenciales). `SAVE` no es FPS ni draw calls reales ahorradas.
 
+### Resultado en dispositivo de v0.10.4-beta.1 (2026-12-18)
+
+- La captura muestra `B:16 CORE:16 SAVE:0`, `CA:0` y `Z:16`; el resto de los contadores BLOQ está en cero.
+- La firma eye/center/up de cámara ya no es el bloqueo observado en v0.10.3.
+- El orden Z se mantiene como barrera porque Cocos lo define como orden de dibujo relativo entre hermanos y `setZOrder` reordena la lista de hijos del padre.
+- Siguiente paso: caracterizar la secuencia por índice de lote, padre, zOrder y vertexZ; verificar orden real de visita y comparar salida antes de considerar cualquier agrupación. No relajar Z ni tocar el draw nativo a partir de esta sola captura.
+- En esta captura Render informa 81.2 FPS / 90 Hz y frame 12.0 ms; no es un benchmark y no demuestra mejora de rendimiento.
+
+
 ## Fase 2 — inventario GLES por dispositivo (v0.10.3-beta.1, parcial implementada)
 
 - Consulta el contexto GLES en el hilo de dibujo, después de que Geometry Dash haya renderizado el frame.
