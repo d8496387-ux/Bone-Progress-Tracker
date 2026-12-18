@@ -69,7 +69,7 @@ jobs:
           Render ${VERSION} - TESTER build - Android ARM64
           Geometry Dash 2.2091 / Geode v6.0.0
           This is a prerelease for testing, not a stable release.
-          The 2.2 primary-decoration behind-camera culling option is disabled by default.
+          ULDM uses Geometry Dash native Low Detail Mode, Extra LDM and disables particle rendering.
           Install the .geode file itself with Geode. Do not install a ZIP wrapper.
           Performance gains vary by device and level; no fixed FPS increase is promised.
           EOF

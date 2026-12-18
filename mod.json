@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.7.2-test.1",
+  "version": "v0.8.0-test.1",
   "developer": "Damian",
-  "description": "Build de prueba para Geometry Dash Android 2.2.1: descarte visual limitado de decoración detrás de cámara.",
+  "description": "Build tester para Geometry Dash Android 2.2.1 con ULDM nativo, diagnóstico de fotogramas y pausa automática ante bloqueos graves.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -120,6 +120,38 @@
     "show-device-info": {
       "name": "Mostrar dispositivo y perfil",
       "description": "Muestra marca, modelo, gama detectada y prioridad activa en el HUD durante una partida.",
+      "type": "bool",
+      "default": true
+    },
+    "ultra-low-detail": {
+      "name": "ULDM — sacrificar efectos por FPS",
+      "description": "En el siguiente nivel activa el LDM nativo de Geometry Dash: omite solo objetos marcados High Detail por el creador, activa Extra LDM y desactiva partículas. No oculta el cubo ni los objetos normales. No se activa en niveles Platformer para proteger checkpoints.",
+      "type": "bool",
+      "default": false
+    },
+    "auto-pause-critical-lag": {
+      "name": "Pausa automática por lag crítico",
+      "description": "Pausa la partida en el primer fotograma que supere el umbral, después de 3 segundos de margen al iniciar el nivel. No puede interrumpir un fotograma mientras el motor está bloqueado; actúa cuando el juego recupera el control.",
+      "type": "bool",
+      "default": true
+    },
+    "critical-lag-threshold-ms": {
+      "name": "Umbral de lag crítico (ms)",
+      "description": "Duración entre fotogramas que activa la pausa automática. 750 ms equivale aproximadamente a menos de 1.4 FPS.",
+      "type": "int",
+      "default": 750,
+      "min": 400,
+      "max": 1500,
+      "enable-if": "auto-pause-critical-lag",
+      "control": {
+        "slider": true,
+        "slider-step": 50,
+        "input": true
+      }
+    },
+    "show-pause-debug": {
+      "name": "Diagnóstico en el menú de pausa",
+      "description": "Muestra FPS medidos, Hz nominales de pantalla, tiempos de fotograma, pico observado, actividad de partículas y estado ULDM/ShaderLayer.",
       "type": "bool",
       "default": true
     }

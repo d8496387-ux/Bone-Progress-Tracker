@@ -1,18 +1,39 @@
 # Render TESTER — Geometry Dash Android
 
-**Versión de prueba: v0.7.2-test.1**
+**Versión de prueba: v0.8.0-test.1**
 
 Mod experimental para Geometry Dash Android 2.2.1 (2.2091), Geode 6.0.0 y Android64/ARM64.
 
-## Corrección de rendimiento
+## ULDM — sacrificar efectos por FPS
 
-La prueba de culling de GameObject introducida en 0.7.0 se retiró en esta compilación después de un reporte de rendimiento de 1 FPS en Peaceful. El hook de dibujo personalizado afectaba a la ruta de visita de todos los GameObjects y se considera demasiado costoso hasta contar con un diseño medido y más selectivo.
+ULDM usa el Low Detail Mode nativo de Geometry Dash. Activa temporalmente el indicador LDM del nivel, habilita Extra LDM y omite partículas. Geometry Dash filtra los objetos que el creador marcó **High Detail** durante la carga.
 
-Esta versión conserva las funciones existentes de 0.6.0: HUD, detección de dispositivo, perfiles, controles de partículas y render interno reducido con fail-safe. No modifica física, colisiones, hitboxes, controles ni progreso.
+No se recorre cada objeto en cada fotograma ni se instala un hook global de `GameObject::visit()`. El cubo, el jugador, los objetos normales y la interfaz permanecen en la ruta nativa. Un creador puede marcar objetos especiales como High Detail; por eso el modo es experimental.
 
-## Paquete e instalación
+ULDM se omite en niveles Platformer para proteger checkpoints. La casilla LDM original del nivel se restaura al salir y no se guarda como preferencia permanente.
 
-El artefacto de GitHub Actions es un ZIP contenedor. Dentro contiene **damian.render.geode**, que es el archivo que se debe instalar. El archivo interno mantiene ese nombre canónico; no se instala el ZIP exterior. El workflow valida que el nombre del paquete sea exactamente igual al ID del mod, que `mod.json` esté en la raíz y que la biblioteca sea ELF AArch64.
+## Medición y depuración
+
+- FPS calculados con contador de fotogramas Cocos y reloj monotónico, mostrados con un decimal.
+- DISPLAY Hz representa la frecuencia nominal del modo de pantalla activo de Android, no FPS desbloqueados.
+- Tiempo de fotograma actual, promedio de la ventana y pico observado.
+- Contadores aproximados de actualizaciones y dibujos de partículas.
+- Menú de pausa con diagnóstico de ULDM, ShaderLayer y pausa automática.
+
+## Pausa automática por lag crítico
+
+Por defecto, Render pausa la partida cuando detecta un intervalo entre fotogramas superior a 750 ms, después de un margen inicial de 3 segundos. El umbral puede ajustarse entre 400 y 1500 ms o desactivarse.
+
+La pausa solo puede ejecutarse cuando el hilo del juego vuelve a procesar un fotograma; no puede interrumpir un bloqueo que todavía no haya devuelto el control al motor.
+
+## Pruebas
+
+1. Instala el archivo interno **damian.render.geode**.
+2. Compara Peaceful con ULDM apagado y los mismos ajustes.
+3. Activa ULDM y vuelve a entrar al nivel.
+4. Comprueba que el cubo y los objetos normales sigan visibles y que solo se omita detalle marcado High Detail.
+5. Si se activa la pausa, revisa el panel Render Debug.
+6. Desactiva ULDM/pausa automática si ves objetos necesarios ausentes, cierres o pausas falsas.
 
 ## Compatibilidad
 
@@ -20,4 +41,4 @@ El artefacto de GitHub Actions es un ZIP contenedor. Dentro contiene **damian.re
 - Geode 6.0.0
 - Android64 / ARM64
 
-No se garantiza una cifra fija de FPS. Hay que comparar en el mismo dispositivo y sección, con ajustes equivalentes.
+No se garantiza una cifra fija de FPS. El beneficio depende del nivel y de cuántos objetos High Detail tenga marcados el creador.

@@ -1,5 +1,6 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/CCDirector.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 #include <Geode/modify/ShaderLayer.hpp>
@@ -46,6 +47,34 @@ struct AndroidDeviceInfo {
 AndroidDeviceInfo g_deviceInfo;
 bool g_deviceInfoReady = false;
 CCLabelBMFont* g_deviceLabel = nullptr;
+
+// Runtime-cached switches keep settings lookups out of particle hot paths.
+bool g_ultraLowDetailActive = false;
+bool g_ultraLowDetailRequested = false;
+bool g_ultraLowDetailSkippedPlatformer = false;
+bool g_cachedParticlesDisabled = false;
+bool g_cachedLimitParticles = true;
+unsigned int g_cachedParticleCap = 64;
+std::uint8_t g_cachedParticleInterval = 1;
+bool g_cachedShaderRtEnabled = false;
+
+bool g_autoPauseOnCriticalLag = true;
+bool g_showPauseDiagnostics = true;
+int g_criticalLagThresholdMs = 750;
+bool g_autoPauseTriggered = false;
+double g_autoPauseFrameMs = 0.0;
+std::chrono::steady_clock::time_point g_levelStartedAt{};
+std::chrono::steady_clock::time_point g_lastDrawStart{};
+std::chrono::steady_clock::time_point g_autoPauseCooldownUntil{};
+
+double g_measuredFps = 0.0;
+double g_averageFrameMs = 0.0;
+double g_lastFrameMs = 0.0;
+double g_worstFrameMs = 0.0;
+std::uint32_t g_particleUpdateCalls = 0;
+std::uint32_t g_particleDrawCalls = 0;
+std::uint32_t g_particleUpdatesPerSecond = 0;
+std::uint32_t g_particleDrawsPerSecond = 0;
 
 std::string readAndroidBuildString(JNIEnv* env, jclass buildClass, char const* fieldName) {
     auto const field = env->GetStaticFieldID(
@@ -271,6 +300,37 @@ std::uint8_t baseParticleUpdateInterval() {
     );
 }
 
+void refreshRuntimeSettings() {
+    auto const mod = Mod::get();
+    if (!mod) {
+        g_cachedParticlesDisabled = g_ultraLowDetailActive;
+        g_cachedLimitParticles = g_ultraLowDetailActive;
+        g_cachedParticleCap = g_ultraLowDetailActive ? 8u : 64u;
+        g_cachedParticleInterval = g_ultraLowDetailActive ? 4u : 1u;
+        g_cachedShaderRtEnabled = false;
+        return;
+    }
+
+    g_cachedParticlesDisabled =
+        g_ultraLowDetailActive || mod->getSettingValue<bool>("disable-particles");
+    g_cachedLimitParticles =
+        g_ultraLowDetailActive || mod->getSettingValue<bool>("limit-particles");
+    g_cachedParticleCap = g_ultraLowDetailActive ? 8u : effectiveParticleCap();
+    g_cachedParticleInterval = g_ultraLowDetailActive ? 4u : baseParticleUpdateInterval();
+    g_cachedShaderRtEnabled =
+        !g_ultraLowDetailActive
+        && mod->getSettingValue<bool>("shader-rt-cap")
+        && !g_shaderRtFaulted;
+
+    g_autoPauseOnCriticalLag =
+        mod->getSettingValue<bool>("auto-pause-critical-lag");
+    auto const threshold = mod->getSettingValue<int64_t>("critical-lag-threshold-ms");
+    g_criticalLagThresholdMs = static_cast<int>(
+        std::clamp<int64_t>(threshold, 400, 1500)
+    );
+    g_showPauseDiagnostics = mod->getSettingValue<bool>("show-pause-debug");
+}
+
 std::string deviceDisplayName() {
     auto const model = g_deviceInfo.model;
     auto const brand = g_deviceInfo.manufacturer.empty()
@@ -299,15 +359,11 @@ std::string performanceModeDisplayName() {
 }
 
 bool particlesDisabled() {
-    auto const mod = Mod::get();
-    return mod && mod->getSettingValue<bool>("disable-particles");
+    return g_cachedParticlesDisabled;
 }
 
 bool shaderRtEnabled() {
-    auto const mod = Mod::get();
-    return mod
-        && mod->getSettingValue<bool>("shader-rt-cap")
-        && !g_shaderRtFaulted;
+    return g_cachedShaderRtEnabled && !g_shaderRtFaulted;
 }
 
 bool shaderRtDebugEnabled() {
@@ -335,12 +391,10 @@ void disableShaderRtAfterFault(char const* reason) {
 
 // Clamp particle pools before Cocos allocates their backing arrays.
 unsigned int limitParticlePool(unsigned int requested) {
-    auto const mod = Mod::get();
-    if (!mod || !mod->getSettingValue<bool>("limit-particles")) {
+    if (!g_cachedLimitParticles) {
         return requested;
     }
-
-    return std::min(requested, effectiveParticleCap());
+    return std::min(requested, g_cachedParticleCap);
 }
 
 float readAndroidDisplayRefreshRate() {
@@ -487,7 +541,7 @@ void updateDisplayRefreshRate(std::chrono::steady_clock::time_point now) {
         return;
     }
 
-    if (std::abs(detected - g_displayRefreshHz) >= 1.0) {
+    if (std::abs(detected - g_displayRefreshHz) >= 0.1) {
         log::info("Render detected Android display refresh rate: {:.1f} Hz", detected);
     }
     g_displayRefreshHz = detected;
@@ -507,6 +561,13 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
         baseParticleUpdateInterval()
     );
     auto const maximumInterval = std::min(4u, baseline + 2u);
+
+    if (g_ultraLowDetailActive) {
+        g_autoParticleInterval = 4;
+        g_lowFpsSamples = 0;
+        g_stableFpsSamples = 0;
+        return;
+    }
 
     if (!enabled || g_displayRefreshHz < 30.0 || !PlayLayer::get()) {
         g_autoParticleInterval = baseline;
@@ -557,16 +618,50 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
     }
 }
 
-void updateFpsCounter(CCDirector* director) {
-    if (!director) {
+void checkCriticalLag(
+    std::chrono::steady_clock::time_point now,
+    double frameMs
+) {
+    if (!g_autoPauseOnCriticalLag
+        || g_autoPauseTriggered
+        || !std::isfinite(frameMs)
+        || frameMs < static_cast<double>(g_criticalLagThresholdMs)
+        || g_levelStartedAt.time_since_epoch().count() == 0
+        || now - g_levelStartedAt < std::chrono::seconds(3)
+        || (g_autoPauseCooldownUntil.time_since_epoch().count() != 0
+            && now < g_autoPauseCooldownUntil)) {
         return;
     }
 
-    auto const now = std::chrono::steady_clock::now();
+    auto* layer = PlayLayer::get();
+    if (!layer || layer->m_hasCompletedLevel || layer->m_levelEndAnimationStarted) {
+        return;
+    }
+
+    g_autoPauseTriggered = true;
+    g_autoPauseFrameMs = frameMs;
+    log::warn(
+        "Render critical-lag auto-pause: frame interval {:.1f} ms "
+        "(threshold {} ms, display {:.1f} Hz)",
+        frameMs, g_criticalLagThresholdMs, g_displayRefreshHz
+    );
+    layer->pauseGame(false);
+}
+
+void updateFpsCounter(
+    CCDirector* director,
+    std::chrono::steady_clock::time_point now,
+    double frameMs
+) {
+    if (!director) return;
+
     updateDisplayRefreshRate(now);
+    if (std::isfinite(frameMs) && frameMs > 0.0) {
+        g_lastFrameMs = frameMs;
+        g_worstFrameMs = std::max(g_worstFrameMs, frameMs);
+    }
 
     auto const currentFrame = director->getTotalFrames();
-
     if (!g_fpsSampleReady) {
         g_lastDirectorFrame = currentFrame;
         g_lastFpsSample = now;
@@ -576,24 +671,43 @@ void updateFpsCounter(CCDirector* director) {
 
     auto const elapsed =
         std::chrono::duration<double>(now - g_lastFpsSample).count();
-
     if (elapsed >= 0.5) {
         auto const frameDelta = currentFrame - g_lastDirectorFrame;
-        auto const fps = static_cast<unsigned int>(
-            static_cast<double>(frameDelta) / elapsed + 0.5
-        );
+        g_measuredFps = elapsed > 0.0
+            ? static_cast<double>(frameDelta) / elapsed : 0.0;
+        g_averageFrameMs = frameDelta > 0
+            ? elapsed * 1000.0 / static_cast<double>(frameDelta)
+            : g_lastFrameMs;
 
-        updateAdaptiveParticleInterval(fps);
+        g_particleUpdatesPerSecond = static_cast<std::uint32_t>(
+            std::lround(static_cast<double>(g_particleUpdateCalls) / elapsed)
+        );
+        g_particleDrawsPerSecond = static_cast<std::uint32_t>(
+            std::lround(static_cast<double>(g_particleDrawCalls) / elapsed)
+        );
+        g_particleUpdateCalls = 0;
+        g_particleDrawCalls = 0;
+
+        refreshRuntimeSettings();
+        updateAdaptiveParticleInterval(static_cast<unsigned int>(
+            std::clamp(std::lround(g_measuredFps), 0L, 1000L)
+        ));
 
         if (g_fpsLabel) {
-            char text[64] = {};
+            char text[112] = {};
             if (g_displayRefreshHz >= 30.0) {
                 std::snprintf(
-                    text, sizeof(text), "FPS: %u | %.0fHz", fps, g_displayRefreshHz
+                    text, sizeof(text),
+                    "FPS %.1f | DISPLAY %.1fHz | %.1fms",
+                    g_measuredFps, g_displayRefreshHz, g_lastFrameMs
                 );
             }
             else {
-                std::snprintf(text, sizeof(text), "FPS: %u | Hz:--", fps);
+                std::snprintf(
+                    text, sizeof(text),
+                    "FPS %.1f | DISPLAY -- | %.1fms",
+                    g_measuredFps, g_lastFrameMs
+                );
             }
             g_fpsLabel->setString(text);
         }
@@ -602,17 +716,22 @@ void updateFpsCounter(CCDirector* director) {
             auto const deviceName = deviceDisplayName();
             auto const tierName = selectedDeviceTier();
             auto const modeName = performanceModeDisplayName();
-            char deviceText[200] = {};
+            char deviceText[224] = {};
             std::snprintf(
-                deviceText, sizeof(deviceText), "TESTER 0.7.2 | %s | %s | %s",
-                deviceName.c_str(), tierName.c_str(), modeName.c_str()
+                deviceText, sizeof(deviceText),
+                "TESTER 0.8.0 | %s | %s | %s | ULDM %s",
+                deviceName.c_str(), tierName.c_str(), modeName.c_str(),
+                g_ultraLowDetailActive ? "ON" : "OFF"
             );
             g_deviceLabel->setString(deviceText);
         }
 
         g_lastDirectorFrame = currentFrame;
         g_lastFpsSample = now;
+        g_worstFrameMs = 0.0;
     }
+
+    checkCriticalLag(now, frameMs);
 }
 
 bool finiteSize(CCSize const& size) {
@@ -623,12 +742,92 @@ bool finiteSize(CCSize const& size) {
 }
 
 
+void addPauseDiagnostics(PauseLayer* layer) {
+    if (!layer || !g_showPauseDiagnostics) return;
+    auto* director = CCDirector::sharedDirector();
+    if (!director) return;
+
+    auto const size = director->getWinSize();
+    char text[640] = {};
+    auto const pauseState = g_autoPauseTriggered
+        ? "LAG DETECTED - AUTO PAUSED"
+        : (g_autoPauseOnCriticalLag ? "ARMED" : "OFF");
+    auto const uldmState = g_ultraLowDetailActive
+        ? "ON (native High Detail)"
+        : (g_ultraLowDetailSkippedPlatformer ? "SKIPPED (platformer)" : "OFF");
+    auto const shaderState = g_cachedShaderRtEnabled ? "ON" : "OFF";
+
+    if (g_displayRefreshHz >= 30.0) {
+        std::snprintf(
+            text, sizeof(text),
+            "RENDER DEBUG | %s\n"
+            "FPS %.1f | DISPLAY %.1f Hz | LAST FRAME %.1f ms\n"
+            "AVG %.1f ms | PEAK %.1f ms | AUTO-PAUSE %.0f ms\n"
+            "ULDM %s | PARTICLES U:%u/s D:%u/s | SHADER RT %s",
+            pauseState, g_measuredFps, g_displayRefreshHz, g_lastFrameMs,
+            g_averageFrameMs, g_autoPauseFrameMs,
+            static_cast<double>(g_criticalLagThresholdMs),
+            uldmState, g_particleUpdatesPerSecond,
+            g_particleDrawsPerSecond, shaderState
+        );
+    }
+    else {
+        std::snprintf(
+            text, sizeof(text),
+            "RENDER DEBUG | %s\n"
+            "FPS %.1f | DISPLAY -- | LAST FRAME %.1f ms\n"
+            "AVG %.1f ms | PEAK %.1f ms | AUTO-PAUSE %.0f ms\n"
+            "ULDM %s | PARTICLES U:%u/s D:%u/s | SHADER RT %s",
+            pauseState, g_measuredFps, g_lastFrameMs,
+            g_averageFrameMs, g_autoPauseFrameMs,
+            static_cast<double>(g_criticalLagThresholdMs),
+            uldmState, g_particleUpdatesPerSecond,
+            g_particleDrawsPerSecond, shaderState
+        );
+    }
+
+    auto label = CCLabelBMFont::create(text, "chatFont.fnt");
+    if (!label) return;
+    auto* parent = layer->m_mainLayer
+        ? static_cast<CCNode*>(layer->m_mainLayer)
+        : static_cast<CCNode*>(layer);
+    label->setAnchorPoint({0.5f, 0.f});
+    label->setPosition({size.width * 0.5f, 12.f});
+    label->setScale(0.24f);
+    label->setOpacity(235);
+    label->setColor({175, 215, 255});
+    label->setID("render-pause-diagnostics");
+    parent->addChild(label, 100000);
+}
+
 } // namespace
 
 class $modify(RenderDirector, CCDirector) {
     void drawScene() {
+        auto const now = std::chrono::steady_clock::now();
+        double frameMs = 0.0;
+        if (g_lastDrawStart.time_since_epoch().count() != 0) {
+            frameMs = std::chrono::duration<double, std::milli>(
+                now - g_lastDrawStart
+            ).count();
+        }
+        g_lastDrawStart = now;
         CCDirector::drawScene();
-        updateFpsCounter(this);
+        updateFpsCounter(this, now, frameMs);
+    }
+};
+
+class $modify(RenderPauseLayer, PauseLayer) {
+    void customSetup() {
+        PauseLayer::customSetup();
+        addPauseDiagnostics(this);
+    }
+
+    void onResume(CCObject* sender) {
+        g_autoPauseCooldownUntil =
+            std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        g_autoPauseTriggered = false;
+        PauseLayer::onResume(sender);
     }
 };
 
@@ -833,10 +1032,7 @@ class $modify(RenderShaderLayer, ShaderLayer) {
     }
 
     void visit() {
-        auto* mod = Mod::get();
-        bool const enabled = mod
-            && mod->getSettingValue<bool>("shader-rt-cap")
-            && !g_shaderRtFaulted;
+        bool const enabled = shaderRtEnabled();
 
         // This is a gameplay-only quality/performance setting. The editor preview
         // and menus keep the game's original render target.
@@ -918,11 +1114,11 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
             return;
         }
 
-        auto const mod = Mod::get();
         auto const interval = static_cast<std::uint8_t>(
             std::clamp<unsigned int>(
                 std::max<unsigned int>(
-                    baseParticleUpdateInterval(), g_autoParticleInterval
+                    static_cast<unsigned int>(g_cachedParticleInterval),
+                    g_autoParticleInterval
                 ),
                 1u, 4u
             )
@@ -931,6 +1127,7 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
         if (interval <= 1) {
             m_fields->accumulatedDelta = 0.f;
             m_fields->accumulatedFrames = 0;
+            ++g_particleUpdateCalls;
             CCParticleSystemQuad::update(dt);
             return;
         }
@@ -942,14 +1139,14 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
             auto const combinedDelta = m_fields->accumulatedDelta;
             m_fields->accumulatedDelta = 0.f;
             m_fields->accumulatedFrames = 0;
+            ++g_particleUpdateCalls;
             CCParticleSystemQuad::update(combinedDelta);
         }
     }
 
     void draw() {
-        if (particlesDisabled() || m_uParticleCount == 0) {
-            return;
-        }
+        if (particlesDisabled() || m_uParticleCount == 0) return;
+        ++g_particleDrawCalls;
         CCParticleSystemQuad::draw();
     }
 };
@@ -958,41 +1155,105 @@ class $modify(RenderPlayLayer, PlayLayer) {
     struct Fields {
         CCLabelBMFont* fpsLabel = nullptr;
         CCLabelBMFont* deviceLabel = nullptr;
+        GJGameLevel* ldmLevel = nullptr;
+        bool originalLevelLdmToggle = false;
+        bool changedLevelLdmToggle = false;
     };
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
+        detectAndroidDevice();
+        m_fields->ldmLevel = nullptr;
+        m_fields->changedLevelLdmToggle = false;
+        m_fields->originalLevelLdmToggle = false;
+
+        g_ultraLowDetailActive = false;
+        g_ultraLowDetailSkippedPlatformer = false;
+        g_ultraLowDetailRequested = false;
+        auto* mod = Mod::get();
+        g_ultraLowDetailRequested =
+            mod && mod->getSettingValue<bool>("ultra-low-detail");
+
+        // Use Geometry Dash's native LDM loading path: only creator-marked
+        // High Detail objects are filtered. No per-object render hook is installed.
+        // Platformer levels are excluded to protect their checkpoint saves.
+        if (g_ultraLowDetailRequested && level) {
+            if (level->m_levelLength == 5) {
+                g_ultraLowDetailSkippedPlatformer = true;
+                log::warn("Render ULDM skipped: platformer level detected");
+            }
+            else {
+                m_fields->ldmLevel = level;
+                m_fields->originalLevelLdmToggle = level->m_lowDetailModeToggled;
+                m_fields->changedLevelLdmToggle = true;
+                level->m_lowDetailModeToggled = true;
+                g_ultraLowDetailActive = true;
+            }
+        }
+
+        refreshRuntimeSettings();
         if (!PlayLayer::init(level, dontCreateObjects)) {
+            if (m_fields->changedLevelLdmToggle && m_fields->ldmLevel) {
+                m_fields->ldmLevel->m_lowDetailModeToggled =
+                    m_fields->originalLevelLdmToggle;
+            }
+            m_fields->changedLevelLdmToggle = false;
+            m_fields->ldmLevel = nullptr;
+            g_ultraLowDetailActive = false;
+            refreshRuntimeSettings();
             return false;
         }
 
-        detectAndroidDevice();
+        if (g_ultraLowDetailActive) {
+            this->m_lowDetailMode = true;
+            this->m_extraLDM = true;
+            log::info(
+                "Render ULDM enabled: native High Detail filtering, Extra LDM, "
+                "particles disabled, ShaderLayer downscale bypassed"
+            );
+        }
+
         g_fpsLabel = nullptr;
         g_deviceLabel = nullptr;
-        g_fpsSampleReady = false;
+        g_fpsSampleReady = true;
         g_displayRefreshHz = 0.0;
         g_lastRefreshProbe = {};
-        g_autoParticleInterval = baseParticleUpdateInterval();
+        g_autoParticleInterval = g_cachedParticleInterval;
         g_lowFpsSamples = 0;
         g_stableFpsSamples = 0;
 
+        g_measuredFps = 0.0;
+        g_averageFrameMs = 0.0;
+        g_lastFrameMs = 0.0;
+        g_worstFrameMs = 0.0;
+        g_particleUpdateCalls = 0;
+        g_particleDrawCalls = 0;
+        g_particleUpdatesPerSecond = 0;
+        g_particleDrawsPerSecond = 0;
+        g_autoPauseTriggered = false;
+        g_autoPauseFrameMs = 0.0;
+
+        auto const now = std::chrono::steady_clock::now();
+        g_levelStartedAt = now;
+        g_lastDrawStart = now;
+        g_autoPauseCooldownUntil = now + std::chrono::seconds(3);
+        g_lastDirectorFrame = CCDirector::sharedDirector()->getTotalFrames();
+        g_lastFpsSample = now;
+
         if (Mod::get()->getSettingValue<bool>("show-fps")) {
-            auto label = CCLabelBMFont::create("FPS: --", "chatFont.fnt");
+            auto label = CCLabelBMFont::create(
+                "FPS -- | DISPLAY -- | FRAME --", "chatFont.fnt"
+            );
             if (label) {
                 auto const size = CCDirector::sharedDirector()->getWinSize();
                 label->setAnchorPoint({1.f, 1.f});
                 label->setPosition({size.width - 12.f, size.height - 10.f});
-                label->setScale(0.55f);
+                label->setScale(0.48f);
                 label->setOpacity(235);
                 label->setColor({210, 165, 255});
                 label->setID("render-fps-hud");
                 this->addChild(label, 100000);
-
                 m_fields->fpsLabel = label;
                 g_fpsLabel = label;
-                g_lastDirectorFrame =
-                    CCDirector::sharedDirector()->getTotalFrames();
-                g_lastFpsSample = std::chrono::steady_clock::now();
-                g_fpsSampleReady = true;
             }
         }
 
@@ -1004,12 +1265,11 @@ class $modify(RenderPlayLayer, PlayLayer) {
                 auto const size = CCDirector::sharedDirector()->getWinSize();
                 label->setAnchorPoint({1.f, 1.f});
                 label->setPosition({size.width - 12.f, size.height - 27.f});
-                label->setScale(0.38f);
+                label->setScale(0.36f);
                 label->setOpacity(220);
                 label->setColor({175, 195, 225});
                 label->setID("render-device-hud");
                 this->addChild(label, 100000);
-
                 m_fields->deviceLabel = label;
                 g_deviceLabel = label;
             }
@@ -1021,14 +1281,34 @@ class $modify(RenderPlayLayer, PlayLayer) {
     void onExit() {
         if (m_fields->fpsLabel && g_fpsLabel == m_fields->fpsLabel) {
             g_fpsLabel = nullptr;
-            g_fpsSampleReady = false;
         }
         if (m_fields->deviceLabel && g_deviceLabel == m_fields->deviceLabel) {
             g_deviceLabel = nullptr;
         }
+
+        // Restore the per-level LDM toggle before the game releases/saves the level.
+        if (m_fields->changedLevelLdmToggle && m_fields->ldmLevel) {
+            m_fields->ldmLevel->m_lowDetailModeToggled =
+                m_fields->originalLevelLdmToggle;
+        }
+        m_fields->changedLevelLdmToggle = false;
+        m_fields->ldmLevel = nullptr;
+
+        g_ultraLowDetailActive = false;
+        g_ultraLowDetailRequested = false;
+        g_ultraLowDetailSkippedPlatformer = false;
+        g_fpsSampleReady = false;
+        g_autoPauseTriggered = false;
+        g_autoPauseFrameMs = 0.0;
+        g_levelStartedAt = {};
+        g_lastDrawStart = {};
+        g_autoPauseCooldownUntil = {};
         g_autoParticleInterval = 1;
         g_lowFpsSamples = 0;
         g_stableFpsSamples = 0;
+        g_particleUpdateCalls = 0;
+        g_particleDrawCalls = 0;
+        refreshRuntimeSettings();
+
         PlayLayer::onExit();
-    }
-};
+    }};
