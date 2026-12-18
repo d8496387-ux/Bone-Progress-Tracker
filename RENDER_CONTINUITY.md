@@ -39,7 +39,7 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "android": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.6-beta.1"
+  "version": "v0.10.7-beta.1"
 }
 ```
 
@@ -122,7 +122,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 ## 10. RenderCore development state
 
-- Installed and device-tested baseline: `v0.10.5-beta.1`; user screenshot confirms the trace appears but is visually compressed into one tiny line. Current candidate `v0.10.6-beta.1` splits the data over separate readable rows; the Z barrier stays active.
+- Installed and device-tested baseline: `v0.10.6-beta.1`; user screenshot confirms separate rows but the diagnostic text remains very small. Current candidate `v0.10.7-beta.1` increases row scales, enlarges panel height to 90%, and shortens labels; the Z barrier stays active.
 - v0.10.4: state-aware contiguous planner, camera eye/center/up signature, blocker diagnostics, read-only GLES inventory and host tests. The on-device test confirms `CA:0`; `Z:16` is now the visible barrier.
 - Tests cover state equality, transform/program/parent/camera/grid barriers, signed Z, blend, six-texture boundary, preserved A-B-A order, invalid inputs, 64-bit totals, clear/reset, extension tokens, and equivalent/different/unknown camera states.
 - The v0.10.4 screenshot reports `B:16 CORE:16 SAVE:0`, `CA:0` and `Z:16`; other blocker counters are zero. Render reports 81.2 FPS / 90 Hz and 12.0 ms for the captured frame, with a session peak of 1618.6 ms. GLES identifies OpenGL ES 3.2 / Adreno 642L. This confirms the new camera signature on-device, not a renderer backend or performance gain.
@@ -291,3 +291,20 @@ La primera ejecución `50306545574` falló únicamente por el manifiesto seriali
 - ZIP interno íntegro; logo PNG 128×128, CRC válidos en todos los chunks, IDAT descomprimible, SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
 - Biblioteca `damian.render.android64.so`: ELF64 AArch64, SONAME exacto `damian.render.android64.so`.
 - La inspección del artefacto descargado coincide con el manifiesto, la imagen y el binario esperados. La prueba física de v0.10.6-beta.1 en Xiaomi sigue pendiente.
+
+
+## 17. Continuidad — segunda mejora de legibilidad móvil (v0.10.7-beta.1)
+
+Observación de la captura de usuario de v0.10.6-beta.1:
+- Las filas separadas se muestran correctamente, pero la tipografía de métricas, bloqueos y traza continúa demasiado pequeña en el Xiaomi.
+- No se afirma caída de FPS causada por el panel ni una mejora de rendimiento por la revisión; la captura aporta una observación de legibilidad.
+
+Cambios:
+- Panel: 82% → 90% del alto disponible (mantiene márgenes).
+- Encabezados de gráficos: escala 0.28 → 0.33.
+- Métricas: primario 0.22 → 0.28; secundario 0.20 → 0.26; bloqueos 0.17 → 0.26; resumen Z 0.16 → 0.25; secuencia A/B 0.15 → 0.25; GLES 0.15 → 0.24.
+- Rótulos acortados y agrupados, sin descartar contadores.
+- Filas reubicadas y separadas: y=104,88,72,56,40,24,8.
+- No cambia el cálculo, la secuencia capturada, el planner, la barrera Z ni el renderer nativo.
+
+Estado: cambios de código/documentación preparados; 14 pruebas host y CI Android64, auditoría del paquete Geode y prueba física v0.10.7-beta.1 pendientes.

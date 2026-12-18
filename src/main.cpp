@@ -1085,7 +1085,7 @@ void updatePerformanceGraph() {
         char blockers[192] = {};
         std::snprintf(
             blockers, sizeof(blockers),
-            "BLOQ U:%u P:%u SH:%u CA:%u G:%u T:%u VZ:%u Z:%u BL:%u TX6:%u",
+            "BLOQ U/P/SH/CA/G %u/%u/%u/%u/%u | T/VZ/Z/BL/TX6 %u/%u/%u/%u/%u",
             b[static_cast<std::size_t>(rendercore::MergeBlocker::UnknownState)],
             b[static_cast<std::size_t>(rendercore::MergeBlocker::Parent)],
             b[static_cast<std::size_t>(rendercore::MergeBlocker::Shader)],
@@ -1105,7 +1105,7 @@ void updatePerformanceGraph() {
         auto const& d = latest.batchOrder;
         std::snprintf(
             summary, sizeof(summary),
-            "ZTRACE %u/%u UZ:%u ZT:%u PT:%u PU:%u NVZ:%u IVZ:%u ORD:%c TR:%c UC:%c",
+            "Z %u/%u | UZ:%u ZT:%u PT:%u PU:%u | VZ+:%u VZ!:%u | ORD:%c TR:%c UC:%c",
             d.sequenceCount, d.batchCount, d.distinctZOrderCount,
             d.zOrderTransitions, d.parentTransitions, d.distinctParentCount,
             d.nonZeroVertexZCount, d.invalidVertexZCount,
@@ -1485,7 +1485,7 @@ void openPerformanceGraph(CCNode* owner, CCObject* closeTarget, SEL_MenuHandler 
         screen.width - 16.f, std::max(220.f, screen.width * 0.88f)
     );
     auto const panelHeight = std::min(
-        screen.height - 16.f, std::max(210.f, screen.height * 0.82f)
+        screen.height - 16.f, std::max(210.f, screen.height * 0.90f)
     );
     auto* panel = CCDrawNode::create();
     if (!panel) return;
@@ -1525,31 +1525,31 @@ void openPerformanceGraph(CCNode* owner, CCObject* closeTarget, SEL_MenuHandler 
         "RENDER  |  PERFILADOR EN VIVO",
         {14.f, panelHeight - 20.f}, 0.34f, true
     );
-    addText("FPS (ultimos 24 s)", {14.f, panelHeight - 52.f}, 0.28f, false);
-    addText("TIEMPO POR FRAME (ms)", {14.f, panelHeight - 137.f}, 0.28f, false);
+    addText("FPS (ultimos 24 s)", {14.f, panelHeight - 52.f}, 0.33f, false);
+    addText("TIEMPO POR FRAME (ms)", {14.f, panelHeight - 137.f}, 0.33f, false);
 
     g_performanceGraphPrimary = addText(
-        "Esperando muestras...", {14.f, 84.f}, 0.22f, false
+        "Esperando muestras...", {14.f, 104.f}, 0.28f, false
     );
     g_performanceGraphSecondary = addText(
-        "Muestras cada 0.5 s", {14.f, 70.f}, 0.20f, false
+        "Muestras cada 0.5 s", {14.f, 88.f}, 0.26f, false
     );
     g_performanceGraphBlockers = addText(
-        "BLOQ U:0 P:0 SH:0 CA:0 G:0 T:0 VZ:0 Z:0 BL:0 TX6:0",
-        {14.f, 56.f}, 0.17f, false
+        "BLOQ U/P/SH/CA/G 0/0/0/0/0 | T/VZ/Z/BL/TX6 0/0/0/0/0",
+        {14.f, 72.f}, 0.26f, false
     );
     g_performanceGraphOrderSummary = addText(
-        "ZTRACE 0/0 UZ:0 ZT:0 PT:0 PU:0 NVZ:0 IVZ:0 ORD:Y TR:N UC:N",
-        {14.f, 42.f}, 0.16f, false
+        "Z 0/0 | UZ:0 ZT:0 PT:0 PU:0 | VZ+:0 VZ!:0 | ORD:Y TR:N UC:N",
+        {14.f, 56.f}, 0.25f, false
     );
     g_performanceGraphOrderFirst = addText(
-        "ORD A --", {14.f, 28.f}, 0.15f, false
+        "ORD A --", {14.f, 40.f}, 0.25f, false
     );
     g_performanceGraphOrderSecond = addText(
-        "ORD B --", {14.f, 15.f}, 0.15f, false
+        "ORD B --", {14.f, 24.f}, 0.25f, false
     );
     g_performanceGraphGles = addText(
-        "GL: esperando contexto GLES activo", {14.f, 3.f}, 0.15f, false
+        "GL: esperando contexto GLES activo", {14.f, 8.f}, 0.24f, false
     );
 
     g_fpsGraphNode = CCDrawNode::create();

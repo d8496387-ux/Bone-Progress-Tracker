@@ -61,3 +61,12 @@ Nunca interceptar o saltar `CCSpriteBatchNode::draw` ni emitir un draw alternati
 - Separa bloqueos, resumen Z, secuencia y GLES en filas independientes.
 - Divide las 16 entradas de la traza en dos filas de hasta ocho elementos.
 - No altera los datos capturados, la barrera Z ni la ruta de dibujo.
+
+
+### Segunda mejora de legibilidad móvil (v0.10.7-beta.1)
+
+- Las filas de métricas y diagnóstico usan escalas de 0.24–0.28; los encabezados de los dos gráficos, 0.33.
+- El panel utiliza hasta el 90% del alto disponible sin salir de los márgenes.
+- Los códigos de bloqueo se muestran agrupados en dos secciones de valores; el resumen Z se acorta sin descartar métricas.
+- Se conserva la separación de secuencia A/B y GLES.
+- No cambia la planificación, la captura ni el orden de dibujo.

@@ -178,3 +178,8 @@ La captura del usuario de v0.10.5-beta.1 confirmó que la traza se actualiza, pe
 - ZIP interno íntegro. Logo 128×128, CRC válidos en todos los chunks, IDAT descomprimible; SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
 - Biblioteca `damian.render.android64.so`: ELF64 AArch64, SONAME exacto.
 - La prueba física en Xiaomi sigue pendiente. La revisión solo mejora la legibilidad; no cambia el planner ni implica mejora de FPS.
+
+
+## Revisión v0.10.7-beta.1 — segunda mejora de legibilidad móvil
+
+La captura de v0.10.6-beta.1 confirma que las filas separadas se muestran, aunque la tipografía de diagnóstico sigue demasiado pequeña. v0.10.7 aumenta las escalas de filas a 0.24–0.28 (títulos 0.33), amplía el panel al 90% del alto y compacta rótulos sin omitir contadores. No cambia planner/captura/barrera Z/renderer. Build, auditoría y prueba en dispositivo pendientes.

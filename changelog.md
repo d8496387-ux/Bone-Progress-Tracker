@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.10.7-beta.1 — tipografía y lectura del perfilador
+
+- Aumenta las escalas de las filas de datos (aprox. 0.24–0.28) y títulos de gráficos (0.33).
+- Amplía el panel al 90% del alto disponible.
+- Simplifica el renglón de bloqueos agrupando contadores y el resumen Z para facilitar su lectura.
+- Reubica las filas inferiores con separación uniforme; mantiene secuencia A/B y línea GLES independientes.
+- No cambia planner, captura, límites de traza, barrera Z ni renderer nativo.
+- Build y prueba física en Xiaomi pendientes.
+
 ## v0.10.6-beta.1 — perfilador móvil legible
 
 - Separa el renglón de bloqueos del resumen Z y de la secuencia de lotes.
