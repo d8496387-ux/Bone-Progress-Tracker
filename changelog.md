@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.10.0-alpha.1 — RenderCore GLES 2.0 Shadow Planner
+- Añade el primer módulo propio `src/renderer/RenderCore.*`, independiente del código de Bismuth.
+- Agrupa lotes nativos adyacentes solo si coinciden la Z y el estado de mezcla.
+- Mantiene el orden de llegada y admite hasta seis atlas de textura por rango candidato.
+- Mide lotes, quads, texturas y llamadas de dibujo candidatas cada medio segundo.
+- No sustituye aún el dibujo nativo: el backend sigue en modo sombra para validar el orden antes de activar un reemplazo.
+- El botón GRAFICA DE RENDIMIENTO aparece siempre en el menú de pausa.
+
 ## v0.9.1-test.1 — botón de gráfica en pausa y optimización individual
 - Añade el botón GRAFICA DE RENDIMIENTO al menú de pausa, además del acceso durante gameplay.
 - Añade botón CERRAR X al panel para que siempre se pueda ocultar.

@@ -69,7 +69,7 @@ jobs:
           Render ${VERSION} - TESTER build - Android ARM64
           Geometry Dash 2.2091 / Geode v6.0.0
           This is a prerelease for testing, not a stable release.
-          v0.9.1 adds a pause-menu graph button, an explicit close button, and reversible per-object glow reduction.
+          v0.10.0 adds the RenderCore GLES 2.0 shadow planner and native batch diagnostics.
           Install the .geode file itself with Geode. Do not install a ZIP wrapper.
           Performance gains vary by device and level; no fixed FPS increase is promised.
           EOF

@@ -19,6 +19,7 @@
 #include <string>
 #include <unistd.h>
 #include <utility>
+#include "renderer/RenderCore.hpp"
 #include <vector>
 
 using namespace geode::prelude;
@@ -88,6 +89,10 @@ double g_visibilityMs = 0.0;
 double g_moveActionsMs = 0.0;
 double g_rotationActionsMs = 0.0;
 double g_sessionPeakFrameMs = 0.0;
+std::uint32_t g_nativeBatchCount = 0;
+std::uint32_t g_nativeQuadCount = 0;
+std::uint32_t g_nativeTextureCount = 0;
+std::uint32_t g_renderCoreCandidateDraws = 0;
 
 struct PerformanceSample {
     double fps = 0.0;
@@ -99,6 +104,10 @@ struct PerformanceSample {
     std::uint32_t particleUpdates = 0;
     std::uint32_t particleDraws = 0;
     std::uint32_t objectGlowsHidden = 0;
+    std::uint32_t nativeBatchCount = 0;
+    std::uint32_t nativeQuadCount = 0;
+    std::uint32_t nativeTextureCount = 0;
+    std::uint32_t renderCoreCandidateDraws = 0;
 };
 
 constexpr std::size_t kPerformanceSampleCapacity = 48;
@@ -684,6 +693,59 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
     }
 }
 
+void captureNativeRenderStats(PlayLayer* layer) {
+    g_nativeBatchCount = 0;
+    g_nativeQuadCount = 0;
+    g_nativeTextureCount = 0;
+    g_renderCoreCandidateDraws = 0;
+    if (!layer || !layer->m_batchNodes) return;
+
+    rendercore::BatchPlanner planner;
+    std::array<std::uint32_t, 32> seenTextures{};
+    std::size_t seenTextureCount = 0;
+
+    auto const count = layer->m_batchNodes->count();
+    for (unsigned int i = 0; i < count; ++i) {
+        auto* batch = static_cast<cocos2d::CCSpriteBatchNode*>(
+            layer->m_batchNodes->objectAtIndex(i)
+        );
+        if (!batch || !batch->m_pobTextureAtlas) continue;
+
+        auto* texture = batch->getTexture();
+        auto const textureName = texture ? texture->getName() : 0u;
+        auto const quads = batch->m_pobTextureAtlas->getTotalQuads();
+        if (quads == 0 || textureName == 0u) continue;
+
+        auto const blend = batch->getBlendFunc();
+        rendercore::NativeBatchInput input{
+            static_cast<std::uint32_t>(std::max(0, batch->getZOrder())),
+            textureName,
+            static_cast<std::uint16_t>(blend.src),
+            static_cast<std::uint16_t>(blend.dst),
+            quads
+        };
+        planner.append(input);
+
+        ++g_nativeBatchCount;
+        g_nativeQuadCount += quads;
+
+        bool alreadySeen = false;
+        for (std::size_t j = 0; j < seenTextureCount; ++j) {
+            if (seenTextures[j] == textureName) {
+                alreadySeen = true;
+                break;
+            }
+        }
+        if (!alreadySeen && seenTextureCount < seenTextures.size()) {
+            seenTextures[seenTextureCount++] = textureName;
+        }
+    }
+
+    g_nativeTextureCount = static_cast<std::uint32_t>(seenTextureCount);
+    g_renderCoreCandidateDraws =
+        static_cast<std::uint32_t>(planner.ranges().size());
+}
+
 void recordPerformanceSample() {
     auto* layer = PlayLayer::get();
     std::uint32_t objectCount = 0;
@@ -700,7 +762,11 @@ void recordPerformanceSample() {
         g_rotationActionsMs,
         g_particleUpdatesPerSecond,
         g_particleDrawsPerSecond,
-        g_optimizedObjectGlowCount
+        g_optimizedObjectGlowCount,
+        g_nativeBatchCount,
+        g_nativeQuadCount,
+        g_nativeTextureCount,
+        g_renderCoreCandidateDraws
     };
     g_performanceSampleWrite =
         (g_performanceSampleWrite + 1) % kPerformanceSampleCapacity;
@@ -753,6 +819,9 @@ void updateFpsCounter(
         updateAdaptiveParticleInterval(static_cast<unsigned int>(
             std::clamp(std::lround(g_measuredFps), 0L, 1000L)
         ));
+        if (Mod::get() && Mod::get()->getSettingValue<bool>("renderer-shadow-analysis")) {
+            captureNativeRenderStats(PlayLayer::get());
+        }
         recordPerformanceSample();
         updatePerformanceGraph();
 
@@ -782,7 +851,7 @@ void updateFpsCounter(
             char deviceText[224] = {};
             std::snprintf(
                 deviceText, sizeof(deviceText),
-                "TESTER 0.9.1 | %s | %s | %s | ULDM %s",
+                "TESTER 0.10.0 | %s | %s | %s | ULDM %s",
                 deviceName.c_str(), tierName.c_str(), modeName.c_str(),
                 g_ultraLowDetailActive ? "ON" : "OFF"
             );
@@ -908,10 +977,11 @@ void updatePerformanceGraph() {
     );
     std::snprintf(
         secondary, sizeof(secondary),
-        "VIS %.2f ms   MOVE %.2f ms   ROT %.2f ms   PARTICULAS U:%u D:%u   ULDM %s",
+        "B:%u CORE:%u Q:%u TEX:%u | V:%.2f M:%.2f R:%.2f | P:%u/%u",
+        latest.nativeBatchCount, latest.renderCoreCandidateDraws,
+        latest.nativeQuadCount, latest.nativeTextureCount,
         latest.visibilityMs, latest.moveActionsMs, latest.rotationActionsMs,
-        latest.particleUpdates, latest.particleDraws,
-        g_ultraLowDetailActive ? "ON" : "OFF"
+        latest.particleUpdates, latest.particleDraws
     );
 
     if (g_performanceGraphPrimary) {
@@ -1155,7 +1225,7 @@ class $modify(RenderPauseLayer, PauseLayer) {
         closePerformanceGraph();
         addPauseDiagnostics(this);
 
-        if (Mod::get() && Mod::get()->getSettingValue<bool>("performance-graph")) {
+        {
             auto* label = CCLabelBMFont::create("GRAFICA DE RENDIMIENTO", "chatFont.fnt");
             if (label) {
                 label->setScale(0.62f);
@@ -1674,6 +1744,10 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_performanceSamples.fill(PerformanceSample{});
         g_performanceSampleWrite = 0;
         g_performanceSampleCount = 0;
+        g_nativeBatchCount = 0;
+        g_nativeQuadCount = 0;
+        g_nativeTextureCount = 0;
+        g_renderCoreCandidateDraws = 0;
         closePerformanceGraph();
 
         if (Mod::get()->getSettingValue<bool>("reduce-object-glow")) {
