@@ -274,3 +274,8 @@ Se añaden dos pruebas host para un máximo más alto que pertenezca a pausa y p
 **Riesgo restante:** el comportamiento de FPS bypass depende del ritmo de llamadas real de Geometry Dash Android. Es necesario comprobar el pacing en Xiaomi; la opción queda desactivada por defecto y el fallback es el director original.
 
 **Validación pendiente:** CMake 0.10.12, manifest v0.10.12-beta.1, 21 IDs/lecturas, 22 pruebas host, build Android64, package ZIP, PNG CRC/IDAT, ELF64 AArch64/SONAME, hashes y prueba física.
+
+
+### Corrección del acumulador Draw Divide — primera ejecución host
+
+La primera CI de v0.10.12 pasó manifest, recursos y paridad de 21 ajustes, pero el host test del pacer falló: se renderizaban más de 91 frames en la simulación 240→90 Hz. La causa fue comparar `accumulator + epsilon >= interval` y después aplicar `fmod(accumulator, interval)`; cuando el acumulador aún era ligeramente menor que el intervalo, el render ocurría sin consumir la fase. Se eliminó la tolerancia epsilon y ahora el render solo sucede cuando `accumulator >= interval`, después de lo cual se conserva el residuo. Repetir todas las pruebas y build.

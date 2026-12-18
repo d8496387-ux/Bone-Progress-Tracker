@@ -438,3 +438,6 @@ Resultado: v0.10.7-beta.1 (source commit `09f958999cba18a16164426c2b83924f9c4ca8
 **Limitaciones de validación:** un build Android64 no confirma que el bypass del juego invoque drawScene con mayor frecuencia que el panel en todos los dispositivos. Draw Divide permanece desactivado por defecto hasta prueba física en el Xiaomi. Requiere comparar FPS visual vs TPS y revisar controles/física antes de recomendarlo.
 
 **Estado de este commit:** fuente y documentos sincronizados; CI, build Android64, auditoría del `.geode` y prueba física pendientes. No afirmar que el rendimiento mejore hasta medirlo en el teléfono.
+
+
+**Ajuste de pacing tras CI inicial:** la primera ejecución host de v0.10.12 detectó que la tolerancia epsilon anterior podía marcar un dibujo cuando el acumulador todavía estaba por debajo del intervalo; como no se descontaba ese intervalo, repetía el dibujo. Se eliminó la tolerancia: el render ahora ocurre solo si el acumulador alcanzó el intervalo y entonces se conserva el residuo con `fmod`. El test simulado de 240 ciclos/s a 90 Hz acepta 89–91 renders por precisión de coma flotante. Nueva CI pendiente.

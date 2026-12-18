@@ -74,7 +74,7 @@ public:
         }
 
         m_accumulatedSeconds += deltaSeconds;
-        if (m_accumulatedSeconds + targetInterval * 1.0e-6 >= targetInterval) {
+        if (m_accumulatedSeconds >= targetInterval) {
             m_accumulatedSeconds = std::fmod(
                 m_accumulatedSeconds, targetInterval
             );
