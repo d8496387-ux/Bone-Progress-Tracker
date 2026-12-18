@@ -188,3 +188,14 @@ La captura de v0.10.6-beta.1 confirma que las filas separadas se muestran, aunqu
 ## Revisión v0.10.8-beta.1 — corrección del autoajuste del perfilador
 
 El origen del texto pequeño en v0.10.7 es el uso de escalas 0.24–0.28 en chatFont.fnt. La captura posterior confirma que el intento de subirlas no bastó. v0.10.8 añade una función común que actualiza el texto, mide su ancho real, lo ajusta a la anchura interior del panel y repite el cálculo en cada actualización. Escalas preferidas 0.42–0.48. No cambia planner, trazas, barrera Z ni renderer. Build/auditoría/prueba física pendientes.
+
+## Auditoría de versión y ortografía — v0.10.8-beta.1
+
+- Versión actual en mod.json: v0.10.8-beta.1. La etiqueta beta.1 es válida; no contiene el sufijo inválido -test.
+- Base CMake: 0.10.8; coincide con la versión del manifiesto.
+- Geode 6.1.0 sin v, GD Android 2.2091; coinciden con el workflow y el SDK fijado.
+- Los 20 nombres de ajustes son ASCII y no duplicados. Las descripciones en UTF-8 contienen tildes válidas; no hay caracteres U+FFFD.
+- Los valores de one-of Automático, Estabilidad sin caídas y Máxima potencia coinciden exactamente con los literales que consulta el código. No quitar tildes solo en el manifiesto o solo en C++.
+- Los 20 IDs de ajustes coinciden con el código, los defaults/rangos/opciones son válidos y todas las dependencias enable-if apuntan a ajustes booleanos existentes.
+- Actions run 50358094502 finalizó success en todos los pasos. Artefacto ID 17253804911; wrapper 108,232 bytes (SHA-256 fef3ff9331b06f52f99feecaf35e42cde232c7083dea02fdc3eaaaa318bd3a71); paquete interno 108,759 bytes (SHA-256 28eb5e3c9dfdfdf8b0def6958115a3a38800313bbc1655298c4e124c43582f7f). ZIP, PNG CRC/IDAT, ELF64 AArch64 y SONAME validados.
+- No se encontró incompatibilidad por ortografía, tildes o nombre de versión. Prueba física de v0.10.8-beta.1 en Xiaomi pendiente.

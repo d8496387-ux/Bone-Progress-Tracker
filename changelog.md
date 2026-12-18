@@ -7,7 +7,7 @@
 - El ajuste se recalcula cada vez que cambia el contenido, evitando desbordes cuando varían los valores del HUD.
 - El botón de cierre aumenta de 0.34 a 0.42.
 - No cambia el planner, la captura, el orden Z, los datos ni el renderer nativo.
-- Build y prueba física en Xiaomi pendientes.
+- Actions run 50358094502 pasó validación, 14 pruebas host, Android64, verificación y upload; paquete interno auditado. Prueba física en Xiaomi pendiente.
 
 ## v0.10.7-beta.1 — tipografía y lectura del perfilador
 

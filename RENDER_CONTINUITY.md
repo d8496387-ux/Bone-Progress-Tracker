@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-18 (America/Bogota)
+Last updated: 2026-12-18 (America/Bogota) — version/encoding audit v0.10.8-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -322,4 +322,28 @@ Resultado: v0.10.7-beta.1 (source commit `09f958999cba18a16164426c2b83924f9c4ca8
 - El ajuste solo cambia la representación en pantalla: planner, secuencia, datos, barrera Z y renderer nativo sin cambios.
 - Los textos largos pueden usar una escala efectiva menor para caber sin recortarse.
 
-**Estado:** código y documentación preparados; Actions, 14 pruebas host, Android64, auditoría del .geode y prueba física en Xiaomi pendientes.
+**Resultado:** v0.10.8-beta.1 (commit 73b579971f16dc7849b9e6ee232545ad4031281f) terminó con Actions run 50358094502, conclusión success: validación de metadatos, PNG/ajustes, 14 pruebas host, Android64, verificación del paquete y subida, todos completados.
+- Artifact ID 17253804911, Render-v0.10.8-beta.1-Android64; wrapper 108,232 bytes; SHA-256 fef3ff9331b06f52f99feecaf35e42cde232c7083dea02fdc3eaaaa318bd3a71.
+- Inner damian.render.geode: 108,759 bytes; SHA-256 28eb5e3c9dfdfdf8b0def6958115a3a38800313bbc1655298c4e124c43582f7f.
+- Manifiesto interno: ID damian.render, v0.10.8-beta.1, Geode 6.1.0, GD Android 2.2091; 20 ajustes y todos sus nombres ASCII.
+- ZIP interno íntegro. PNG 128×128 con CRC correctos en IHDR/PLTE/tRNS/IDAT/IEND e IDAT descomprimible; SHA-256 del logo 747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1.
+- Biblioteca damian.render.android64.so: ELF64 AArch64, SONAME exacto.
+- Prueba de instalación de esta build en el Xiaomi sigue pendiente.
+
+## 19. Auditoría de nombres de versión, UTF-8 y ortografía — v0.10.8-beta.1
+
+**Compatibilidad de versión:**
+- mod.json.version = v0.10.8-beta.1; coincide con la gramática permitida por el workflow (alpha/beta/prerelease con sufijo numérico opcional).
+- CMakeLists.txt = project(damian.render VERSION 0.10.8); coincide con la base numérica después de quitar v y el sufijo beta.
+- mod.json.geode = 6.1.0 sin prefijo v; Geometry Dash = 2.2091.
+- El HUD obtiene la versión desde Mod::get()->getVersion().toVString(); no hay una versión antigua escrita manualmente en las cadenas del código.
+- Actions run 50358094502 terminó success: validación de versión, PNG/ajustes, 14 pruebas host, Android64, verificación interna y upload, todos correctos.
+
+**Compatibilidad de nombres, tildes y opciones:**
+- Los 20 nombres de ajustes son ASCII deliberadamente, para evitar glifos ausentes en el juego. Algunos omiten tildes por presentación (Maximo, Resolucion, Diagnostico, etc.); esto no afecta carga ni claves internas.
+- Las descripciones de ajustes son JSON UTF-8 válido y pueden contener tildes; no hay caracteres de reemplazo U+FFFD.
+- Los valores acentuados de las opciones (Automático, Estabilidad sin caídas, Máxima potencia) se conservan exactamente en mod.json y coinciden con las comparaciones de C++; no eliminarlos de un solo lado.
+- Los 20 IDs de mod.json.settings coinciden con los 20 accesos getSettingValue del código. No hay claves huérfanas, dependencias enable-if rotas, defaults fuera de rango, opciones predeterminadas ausentes ni nombres duplicados.
+- No se hallaron faltas de ortografía o codificación que impidan cargar el mod. Los acentos omitidos en nombres son una decisión visual, no una incompatibilidad.
+
+**Artefacto auditado:** wrapper SHA-256 fef3ff9331b06f52f99feecaf35e42cde232c7083dea02fdc3eaaaa318bd3a71; paquete interno SHA-256 28eb5e3c9dfdfdf8b0def6958115a3a38800313bbc1655298c4e124c43582f7f. Device test pendiente.
