@@ -2,7 +2,7 @@
 
 ## v0.10.1-beta.3 — correcciones de manifiesto y recursos
 - Sustituye la etiqueta inválida `-test.3` por `-beta.3`, aceptada por Geode.
-- Restaura el `logo.png` directamente desde los bytes originales validados; CI comprueba CRC, descompresión y coincidencia del logo dentro del paquete. El artefacto anterior `50218606732` fue rechazado tras detectar corrupción de CRC.
+- Reexporta el logo original con paleta optimizada de 32 colores (128×128); CRC y descompresión validados. CI comprueba CRC, descompresión y coincidencia del logo dentro del paquete. El artefacto anterior `50218606732` fue rechazado tras detectar corrupción de CRC.
 - Normaliza a ASCII los 14 nombres de ajustes que contenían tildes o guiones largos.
 - Mantiene las 20 claves de ajustes sincronizadas con el código; valores predeterminados, rangos y listas comprobados.
 - Mantiene `mod.json.geode` como `6.1.0` sin `v`, necesario para la comparación CMake del SDK fijado.

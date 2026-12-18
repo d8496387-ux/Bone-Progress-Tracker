@@ -73,3 +73,14 @@ La fuente `logo.png` se reemplazó con Base64 generado automáticamente desde lo
 - comprueba ELF AArch64 y SONAME exacto.
 
 También se corrigieron las secuencias de escape Python en el workflow antes de confiar en la nueva ejecución. El dry-run local del algoritmo PNG pasó. El build correctivo y la prueba física siguen pendientes.
+
+
+## Última corrección de recurso — 2026-12-18
+
+La imagen del paquete original se abrió y validó; para evitar una transferencia binaria extensa, el logo fuente se reexportó desde esa misma imagen a PNG de paleta optimizada de 32 colores. La apariencia visual se comprobó y se conserva. Nueva fuente:
+- Tamaño: 2,528 bytes.
+- SHA-256: `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
+- Chunks: IHDR, PLTE, tRNS, IDAT e IEND; todos los CRC válidos.
+- Dimensiones: 128×128; IDAT descomprimible.
+
+El intento previo de PNG aún estaba corrupto: Actions run `50219372420` lo detectó en la validación previa al build y detuvo el proceso antes de compilar. Este fallo es una protección correcta, no un paquete instalable. Nuevo commit con el PNG reexportado y próxima ejecución Actions pendientes.
