@@ -21,3 +21,7 @@ El watchdog solo puede ejecutar la pausa cuando Geometry Dash vuelve a ejecutar 
 Geometry Dash Android 2.2091 · Geode 6.0.0 · Android64 / ARM64.
 
 Sigue siendo una versión tester. La compilación no garantiza el comportamiento en todos los dispositivos; debe validarse en el nivel donde ocurrió la caída a 1 FPS.
+
+
+## v0.9.1-test.1
+- Gráfica desde pausa; reducción reversible de glow por objeto.

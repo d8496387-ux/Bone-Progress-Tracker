@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.9.1-test.1 — botón de gráfica en pausa y optimización individual
+- Añade el botón GRAFICA DE RENDIMIENTO al menú de pausa, además del acceso durante gameplay.
+- Añade botón CERRAR X al panel para que siempre se pueda ocultar.
+- El panel muestra cuántos objetos tienen su glow desactivado.
+- Optimización reversible por objeto: oculta solo m_glowSprite de cada GameObject cargado y restaura el estado al salir del nivel.
+- No modifica sprites principales, física, colisiones ni triggers.
+- Identifica la versión en el HUD como TESTER 0.9.1.
+
 ## v0.9.0-test.1 — TESTER: gráfica de rendimiento y gobernador adaptativo
 - Añade botón GRAFICA dentro del nivel.
 - Muestra 24 segundos de FPS y frame-time en dos gráficas.

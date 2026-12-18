@@ -1,13 +1,11 @@
-# Render v0.8.1-test.1 — Tester checklist
+# Render v0.9.1-test.1 — Prueba Android 64
 
-**Objetivo:** Geometry Dash Android 2.2.1 (2.2091), Geode 6.0.0, Android64.
+1. Instala el archivo interno `damian.render.geode` y reinicia Geometry Dash.
+2. Entra a un nivel: el HUD debe decir `TESTER 0.9.1`.
+3. Abre el menú de pausa: debe aparecer `GRAFICA DE RENDIMIENTO` en la parte inferior.
+4. Pulsa el botón. El panel debe mostrar FPS, frame-time, objetos cargados, glow desactivados, coste de visibilidad/movimiento/rotación y partículas.
+5. Pulsa `CERRAR X` para regresar al menú.
+6. Prueba en el mismo tramo pesado y revisa si el glow reducido mejora la estabilidad visual.
+7. Confirma que orbes, portales, plataformas, colisiones y controles siguen funcionando.
 
-1. Instala el archivo interno `damian.render.geode`.
-2. Entra al mismo nivel/tramo donde la versión anterior cayó a 1 FPS.
-3. Confirma que el HUD muestre FPS y DISPLAY.
-4. Al superar 750 ms entre actualizaciones, el watchdog debe abrir la pausa.
-5. El panel debe aparecer sobre el menú y mostrar el intervalo detectado y el umbral.
-6. Usa Continuar y comprueba que no se active una pausa repetida durante 5 segundos.
-7. Si hace falta, prueba el umbral ajustado entre 400 y 1500 ms.
-
-Reporta si se abrió la pausa, el texto del diagnóstico y si el cubo/objetos necesarios siguen visibles. ULDM sigue siendo experimental.
+La optimización individual solo oculta sprites de glow; no cambia objetos de colisión.

@@ -18,6 +18,8 @@
 #include <cstdint>
 #include <string>
 #include <unistd.h>
+#include <utility>
+#include <vector>
 
 using namespace geode::prelude;
 
@@ -96,6 +98,7 @@ struct PerformanceSample {
     double rotationActionsMs = 0.0;
     std::uint32_t particleUpdates = 0;
     std::uint32_t particleDraws = 0;
+    std::uint32_t objectGlowsHidden = 0;
 };
 
 constexpr std::size_t kPerformanceSampleCapacity = 48;
@@ -109,6 +112,9 @@ CCDrawNode* g_fpsGraphNode = nullptr;
 CCDrawNode* g_frameTimeGraphNode = nullptr;
 CCLabelBMFont* g_performanceGraphPrimary = nullptr;
 CCLabelBMFont* g_performanceGraphSecondary = nullptr;
+CCNode* g_performanceGraphOwner = nullptr;
+std::vector<std::pair<GameObject*, bool>> g_originalObjectGlowVisibility;
+std::uint32_t g_optimizedObjectGlowCount = 0;
 void updatePerformanceGraph();
 
 std::string readAndroidBuildString(JNIEnv* env, jclass buildClass, char const* fieldName) {
@@ -693,7 +699,8 @@ void recordPerformanceSample() {
         g_moveActionsMs,
         g_rotationActionsMs,
         g_particleUpdatesPerSecond,
-        g_particleDrawsPerSecond
+        g_particleDrawsPerSecond,
+        g_optimizedObjectGlowCount
     };
     g_performanceSampleWrite =
         (g_performanceSampleWrite + 1) % kPerformanceSampleCapacity;
@@ -775,7 +782,7 @@ void updateFpsCounter(
             char deviceText[224] = {};
             std::snprintf(
                 deviceText, sizeof(deviceText),
-                "TESTER 0.9.0 | %s | %s | %s | ULDM %s",
+                "TESTER 0.9.1 | %s | %s | %s | ULDM %s",
                 deviceName.c_str(), tierName.c_str(), modeName.c_str(),
                 g_ultraLowDetailActive ? "ON" : "OFF"
             );
@@ -867,6 +874,7 @@ void closePerformanceGraph() {
     g_performanceGraphPrimary = nullptr;
     g_performanceGraphSecondary = nullptr;
     g_performanceGraphVisible = false;
+    g_performanceGraphOwner = nullptr;
 }
 
 void updatePerformanceGraph() {
@@ -894,9 +902,9 @@ void updatePerformanceGraph() {
 
     std::snprintf(
         primary, sizeof(primary),
-        "FPS %.1f / %.0f Hz   FRAME %.1f ms   OBJ CARGADOS %u   PEAK %.1f ms",
+        "FPS %.1f / %.0f Hz   FRAME %.1f ms   OBJ %u   GLOW OFF %u   PEAK %.1f ms",
         latest.fps, targetHz, latest.frameMs, latest.objectCount,
-        g_sessionPeakFrameMs
+        latest.objectGlowsHidden, g_sessionPeakFrameMs
     );
     std::snprintf(
         secondary, sizeof(secondary),
@@ -981,11 +989,48 @@ void updatePerformanceGraph() {
     }
 }
 
-void openPerformanceGraph(PlayLayer* owner) {
-    if (!owner) return;
+
+void restoreObjectGlowReduction() {
+    for (auto const& entry : g_originalObjectGlowVisibility) {
+        auto* object = entry.first;
+        if (object && object->m_glowSprite) {
+            object->m_glowSprite->setVisible(entry.second);
+        }
+    }
+    g_originalObjectGlowVisibility.clear();
+    g_optimizedObjectGlowCount = 0;
+}
+
+void applyObjectGlowReduction(PlayLayer* layer) {
+    restoreObjectGlowReduction();
+    if (!layer || !layer->m_objects) return;
+
+    auto const count = layer->m_objects->count();
+    g_originalObjectGlowVisibility.reserve(count);
+    for (unsigned int i = 0; i < count; ++i) {
+        auto* object = static_cast<GameObject*>(layer->m_objects->objectAtIndex(i));
+        if (!object || !object->m_glowSprite) continue;
+
+        auto* glow = object->m_glowSprite;
+        g_originalObjectGlowVisibility.emplace_back(object, glow->isVisible());
+        glow->setVisible(false);
+        ++g_optimizedObjectGlowCount;
+    }
+
+    log::info(
+        "Render per-object visual optimization: disabled glow on {} of {} loaded objects",
+        g_optimizedObjectGlowCount, count
+    );
+}
+
+void openPerformanceGraph(CCNode* owner, CCObject* closeTarget, SEL_MenuHandler closeHandler) {
+    if (!owner || !closeTarget || !closeHandler) return;
     if (g_performanceGraphVisible && g_performanceGraphPanel) {
-        updatePerformanceGraph();
-        return;
+        if (g_performanceGraphOwner == owner) {
+            updatePerformanceGraph();
+            return;
+        }
+        closePerformanceGraph();
     }
 
     auto* director = CCDirector::sharedDirector();
@@ -1016,6 +1061,7 @@ void openPerformanceGraph(PlayLayer* owner) {
     owner->addChild(panel, 100000);
 
     g_performanceGraphPanel = panel;
+    g_performanceGraphOwner = owner;
     g_performanceGraphVisible = true;
 
     auto addText = [&](char const* value, CCPoint position, float scale, bool large) {
@@ -1056,6 +1102,22 @@ void openPerformanceGraph(PlayLayer* owner) {
         return;
     }
 
+    auto* closeLabel = CCLabelBMFont::create("CERRAR X", "chatFont.fnt");
+    if (closeLabel) {
+        closeLabel->setScale(0.34f);
+        closeLabel->setColor({255, 205, 120});
+        auto* closeItem = CCMenuItemLabel::create(
+            closeLabel, closeTarget, closeHandler
+        );
+        if (closeItem) {
+            auto* closeMenu = CCMenu::create(closeItem, nullptr);
+            if (closeMenu) {
+                closeMenu->setPosition({panelWidth - 48.f, panelHeight - 20.f});
+                panel->addChild(closeMenu, 1000);
+            }
+        }
+    }
+
     updatePerformanceGraph();
 }
 
@@ -1077,12 +1139,50 @@ class $modify(RenderDirector, CCDirector) {
 };
 
 class $modify(RenderPauseLayer, PauseLayer) {
+    void togglePerformanceGraph(CCObject*) {
+        if (g_performanceGraphVisible) {
+            closePerformanceGraph();
+        }
+        else {
+            openPerformanceGraph(
+                this, this, menu_selector(RenderPauseLayer::togglePerformanceGraph)
+            );
+        }
+    }
+
     void onEnter() {
         PauseLayer::onEnter();
+        closePerformanceGraph();
         addPauseDiagnostics(this);
+
+        if (Mod::get() && Mod::get()->getSettingValue<bool>("performance-graph")) {
+            auto* label = CCLabelBMFont::create("GRAFICA DE RENDIMIENTO", "chatFont.fnt");
+            if (label) {
+                label->setScale(0.62f);
+                label->setColor({145, 255, 145});
+                auto* item = CCMenuItemLabel::create(
+                    label, this,
+                    menu_selector(RenderPauseLayer::togglePerformanceGraph)
+                );
+                if (item) {
+                    auto* menu = CCMenu::create(item, nullptr);
+                    if (menu) {
+                        auto const size = CCDirector::sharedDirector()->getWinSize();
+                        menu->setPosition({size.width * 0.5f, size.height * 0.105f});
+                        this->addChild(menu, 100001);
+                    }
+                }
+            }
+        }
+    }
+
+    void onExit() {
+        if (g_performanceGraphOwner == this) closePerformanceGraph();
+        PauseLayer::onExit();
     }
 
     void onResume(CCObject* sender) {
+        if (g_performanceGraphOwner == this) closePerformanceGraph();
         g_autoPauseCooldownUntil =
             std::chrono::steady_clock::now() + std::chrono::seconds(5);
         g_autoPauseTriggered = false;
@@ -1442,7 +1542,9 @@ class $modify(RenderPlayLayer, PlayLayer) {
             closePerformanceGraph();
         }
         else {
-            openPerformanceGraph(this);
+            openPerformanceGraph(
+                this, this, menu_selector(RenderPlayLayer::togglePerformanceGraph)
+            );
         }
     }
 
@@ -1492,6 +1594,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
     }
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
+        restoreObjectGlowReduction();
         detectAndroidDevice();
         m_fields->ldmLevel = nullptr;
         m_fields->changedLevelLdmToggle = false;
@@ -1573,6 +1676,10 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_performanceSampleCount = 0;
         closePerformanceGraph();
 
+        if (Mod::get()->getSettingValue<bool>("reduce-object-glow")) {
+            applyObjectGlowReduction(this);
+        }
+
         auto const now = std::chrono::steady_clock::now();
         g_levelStartedAt = now;
         g_lastDrawStart = now;
@@ -1645,6 +1752,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
 
     void onExit() {
         closePerformanceGraph();
+        restoreObjectGlowReduction();
         if (m_fields->fpsLabel && g_fpsLabel == m_fields->fpsLabel) {
             g_fpsLabel = nullptr;
         }

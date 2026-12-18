@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.9.0-test.1",
+  "version": "v0.9.1-test.1",
   "developer": "Damian",
-  "description": "Tester Android: gráfica de rendimiento en vivo, muestras de FPS/frame-time/objetos y gobernador de partículas con alivio de emergencia.",
+  "description": "Tester Android: gráfica visible desde la pausa, medidas por nivel y reducción reversible del glow de cada objeto cargado.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -164,6 +164,12 @@
     "performance-graph": {
       "name": "Botón de gráfica de rendimiento",
       "description": "Muestra un panel en el nivel con 24 segundos de FPS, tiempo por frame, objetos cargados, coste de visibilidad/movimientos/rotaciones y actividad de partículas.",
+      "type": "bool",
+      "default": true
+    },
+    "reduce-object-glow": {
+      "name": "Optimización individual del glow de objetos",
+      "description": "Oculta solo el sprite de brillo de cada GameObject cargado para reducir overdraw. Conserva sprite principal, colisiones y físicas; restaura la visibilidad original al salir del nivel.",
       "type": "bool",
       "default": true
     }
