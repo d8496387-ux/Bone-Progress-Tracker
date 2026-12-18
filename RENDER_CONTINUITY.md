@@ -1,8 +1,10 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-17 (America/Bogota)
+Last updated: 2026-12-18 (America/Bogota)
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
+
+> **AVISO OBLIGATORIO:** also read `RENDER_AUDIT_2026-12-18.md` before touching versions, assets, packaging, installation, or testing. A ZIP-valid archive can still contain a Geode-invalid version tag or a corrupt PNG chunk.
 
 ## 1. Repository and target environment
 
@@ -37,15 +39,14 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "android": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.1-test.3"
+  "version": "v0.10.1-beta.3"
 }
 ```
 
 Important version-format note:
-- Do not blindly copy the leading-`v` format from older examples.
-- The recorded Geode 6.1.0 build failed with target `v6.1.0` and installed SDK `6.1.0`.
-- The CMake version check in the Geode v6.1.0 source compares the shortened numeric versions and does not remove the leading `v` from the target string. For this pinned SDK, the metadata and workflow checks must therefore use `6.1.0` without the prefix.
-- Re-check the source and actual build log if the SDK target version changes in the future; do not generalize this format rule to every Geode release without verification.
+- For this repository's pinned Geode 6.1.0 build, keep `mod.json.geode` exactly `"6.1.0"` WITHOUT a leading `v`. The current Geode CMake check extracts the shortened version but retains a leading `v`, so `"v6.1.0"` compares as `"v6.1"` against SDK `"6.1"` and fails. This is confirmed by project Actions run `50210263945` and Geode source: https://github.com/geode-sdk/geode/blob/3ec5843a9e313a697f15518189be01c3ad7d18d4/cmake/GeodeFile.cmake.
+- Distinguish the CMake build check from runtime parsing: Geode's `VersionInfo::parse` accepts an optional leading `v`. Do not generalize either behavior to another SDK without inspecting its source and actual build log.
+- `mod.json.version` is a separate field. Geode only recognizes the tags `alpha`, `beta`, and `prerelease` (the parser also accepts alias `pr`), with an optional numeric suffix. `-test` is invalid. Source: https://github.com/geode-sdk/geode/blob/3ec5843a9e313a697f15518189be01c3ad7d18d4/loader/src/utils/VersionInfo.cpp.
 
 ## 4. Version and feature history
 
@@ -77,6 +78,8 @@ This repository state was inspected before the continuity update. At that point,
 2. Read the exact files being changed, including relevant headers/source, `mod.json`, and build workflow.
 3. Inspect related recent commits and failed/successful Actions runs when they affect the change.
 4. Preserve existing functionality and keep the edit narrowly scoped to the requested fix.
+4a. Before any package build, validate `mod.json.version` against Geode's actual VersionTag grammar; never accept an arbitrary suffix such as `-test` merely because it begins with `v`.
+4b. Validate PNG CRCs and actual image decoding, compare every setting key with source references, and validate all defaults/ranges/lists.
 5. Update this file in the SAME commit as every code, configuration, version, build-workflow, or release-process edit. Add a dated entry under “Change log” describing files changed, the reason, and build result (or mark it pending).
 6. Commit changes to branch `render` only after checking the branch head again. Use an expected-head/CAS update; if the branch moved, re-read and reconcile rather than overwriting.
 7. Wait for the complete GitHub Actions run triggered by the new commit. Check the final conclusion and every relevant step, including validation, Android64 build, package verification, and artifact upload.
@@ -91,6 +94,8 @@ Required checks:
 - Download the artifact belonging to the successful run and confirm its commit/run association.
 - Extract the workflow artifact wrapper and locate the actual `damian.render.geode`.
 - Test the inner `.geode` as an archive (all members readable).
+- Validate `logo.png` dimensions, decode it, and verify CRC on every PNG chunk (including PLTE).
+- Validate all setting IDs, types, defaults, ranges, and one-of values against the C++ code.
 - Read the inner `mod.json` and confirm ID `damian.render`, exact intended Render version, Geode `6.1.0`, and Geometry Dash Android `2.2091`.
 - Extract the native library and confirm ELF64 / AArch64 (`arm64-v8a`).
 - Calculate SHA-256 and record package size/hash.
@@ -109,3 +114,20 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 - 2026-12-17: Added this continuity file. Corrected `mod.json` and both workflow Geode-version assertions from `v6.1.0` to `6.1.0`, based on the failure in run `50210263945` and the Geode v6.1.0 CMake check. The resulting `v0.10.1-test.2` Android64 package passed run `50212493568` and was verified.
 - 2026-12-17: Prepared `v0.10.1-test.3`: bumped `mod.json`; changed the HUD to read Geode's loaded version through `Mod::get()->getVersion().toVString()`; synchronized README, about, changelog, testing, and build instructions; restricted the Render build workflow to branch `render`; and added a check that the numeric CMake base version matches the manifest version. Actions run `50214310440` completed successfully for this source commit. The inner package hash and size are recorded in the version history above; device testing remains pending.
+
+
+## 10. Mandatory audit record — 2026-12-18
+
+Read `RENDER_AUDIT_2026-12-18.md` before packaging or reinstalling Render.
+
+Hard stops for every future release:
+- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; the current candidate is `v0.10.1-beta.3`.
+- Keep `mod.json.geode` exactly `6.1.0` without `v` for this pinned build. Runtime parser allowance does not override the CMake comparison.
+- Validate every PNG chunk CRC and decode the logo; visual appearance alone does not detect a corrupt PLTE.
+- Confirm all 20 setting IDs exactly match code, validate types/defaults/ranges/one-of, and keep the display names ASCII for the current game font.
+- A user-edited or manually repacked `.geode` is not a CI release. Build from the exact source commit, verify the latest Actions artifact, then keep device testing as a separate unconfirmed state.
+- Keep only one package with mod ID `damian.render`; Geode rejects duplicate IDs during queueing. Source: https://github.com/geode-sdk/geode/blob/3ec5843a9e313a697f15518189be01c3ad7d18d4/loader/src/loader/LoaderImpl.cpp.
+
+## 11. Change log
+
+- 2026-12-18: Audited user-supplied `damian.render.geode` (97,123 bytes; SHA-256 `4867ba6eab8248f0754ea35fe0e67435ffb092d7b4cd0ed5c3aaeb7ff88e57ac`). ZIP valid; manifest `v0.10.1-beta.3`, ID `damian.render`, `geode: v6.1.0`, GD `2.2091`, 20 settings. PNG 128×128; all chunk CRCs pass. Library is ELF64 AArch64 with SONAME `damian.render.android64.so`. Artifact is user-supplied, not tied to a source commit/Actions run and not device-tested. Its `geode: v6.1.0` is accepted by runtime VersionInfo parsing but fails this repository's pinned CMake target comparison; source keeps `6.1.0` without prefix. Root repository `logo.png` had invalid PLTE CRC and is replaced with the verified image from the package. Fourteen setting names normalized to ASCII; all 20 IDs match code and defaults/ranges/lists checked. Source version changed to `v0.10.1-beta.3`, workflow now rejects invalid tags. New Actions build and device test pending.

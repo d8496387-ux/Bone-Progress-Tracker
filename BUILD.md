@@ -1,12 +1,28 @@
 # Build Render for Android64
 
-Requirements:
+## Objetivo
 - Geode SDK 6.1.0
-- Android NDK configured by the Geode build action
+- Android NDK configurado por la acción oficial de Geode
 - Geometry Dash Android 2.2.1 / 2.2091
+- Rama `render`
 
-Render is built from the `render` branch. The `main` branch is maintained separately and is not the source of the Render Android64 package.
+## Avisos que no deben omitirse
 
-GitHub Actions runs the Render Android64 build on pushes to `render` and through manual workflow dispatch.
+1. **Etiqueta de versión:** `mod.json.version` debe ser `vX.Y.Z` o llevar uno de estos sufijos: `-alpha.N`, `-beta.N`, `-prerelease.N`. Geode no reconoce `-test`; el empaquetador puede crear un ZIP aunque el loader rechace la etiqueta. El workflow valida ahora este formato.
+2. **Versión objetivo de Geode:** en esta rama, `mod.json.geode` debe quedarse en `"6.1.0"`, sin `v`. Aunque `VersionInfo::parse` del loader admite un prefijo `v`, `GeodeFile.cmake` compara el valor acortado conservando ese prefijo, por lo que `"v6.1.0"` falla contra SDK `6.1.0`. Está confirmado por Actions run `50210263945` y el código CMake oficial.
+3. **Versión CMake:** `CMakeLists.txt` guarda solo la base numérica `0.10.1`; debe coincidir con la base de `mod.json.version`.
+4. **Logo:** valida firma, dimensiones, decodificación y CRC de cada chunk PNG. Un logo que parece correcto puede tener un CRC PLTE corrupto.
+5. **Ajustes:** las 20 claves de `mod.json.settings` deben coincidir exactamente con el código; valida tipos, valores predeterminados, rangos y `one-of`. Mantén ASCII en nombres para evitar glifos ausentes en la fuente del juego.
 
-The Geode release version, including prerelease suffixes such as `-test.3`, is stored in `mod.json`. `CMakeLists.txt` stores the matching numeric base version (for example, `0.10.1`). GitHub Actions checks that both agree before compiling.
+## Flujo de compilación y entrega
+
+Render se compila en la rama `render`; `main` se mantiene por separado.
+
+1. Lee `RENDER_CONTINUITY.md` y `RENDER_AUDIT_2026-12-18.md`.
+2. Valida metadatos y formato de versión.
+3. Ejecuta el build Android64 completo.
+4. Comprueba validación, compilación, verificación interna y subida del artefacto.
+5. Descarga el artefacto de la ejecución ligada al commit exacto.
+6. Valida ZIP, `mod.json`, PNG CRC/decodificación, ELF64/AArch64, SONAME, tamaño y SHA-256.
+7. Solo entonces entrega el `.geode`.
+8. La prueba física en el teléfono es un estado separado; nunca la marques aprobada sin confirmación del usuario.

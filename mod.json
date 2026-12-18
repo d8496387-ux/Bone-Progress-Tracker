@@ -5,7 +5,7 @@
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.10.1-test.3",
+  "version": "v0.10.1-beta.3",
   "developer": "Damian",
   "description": "RenderCore Android: botón de gráfica adaptado dinámicamente al espacio libre del menú de pausa.",
   "links": {
@@ -23,13 +23,13 @@
       "default": true
     },
     "limit-particles": {
-      "name": "Limitar partículas",
+      "name": "Limitar particulas",
       "description": "Reduce la cantidad máxima de partículas por sistema.",
       "type": "bool",
       "default": true
     },
     "particle-cap": {
-      "name": "Máximo de partículas por sistema",
+      "name": "Maximo de particulas por sistema",
       "description": "Menos partículas puede reducir el trabajo de CPU y GPU, pero simplifica algunos efectos.",
       "type": "int",
       "default": 64,
@@ -43,7 +43,7 @@
       }
     },
     "particle-update-interval": {
-      "name": "Frecuencia de simulación de partículas",
+      "name": "Frecuencia de simulacion de particulas",
       "description": "1 = normal; 2-4 = actualiza partículas cada N fotogramas y agrupa el tiempo transcurrido. Valores altos pueden hacer que los efectos se vean menos fluidos.",
       "type": "int",
       "default": 1,
@@ -56,7 +56,7 @@
       }
     },
     "disable-particles": {
-      "name": "Modo FPS extremo: desactivar partículas",
+      "name": "Modo FPS extremo: desactivar particulas",
       "description": "Omite la simulación y el dibujo de partículas. Desaparecen esos efectos visuales; no cambia físicas ni colisiones.",
       "type": "bool",
       "default": false
@@ -68,7 +68,7 @@
       "default": false
     },
     "shader-rt-scale": {
-      "name": "Resolución interna",
+      "name": "Resolucion interna",
       "description": "Porcentaje del tamaño interno original. 0.50 usa aproximadamente el 25% de los píxeles del objetivo; valores bajos se ven más pixelados. Se aplica al entrar al siguiente nivel.",
       "type": "float",
       "default": 0.5,
@@ -89,7 +89,7 @@
       "enable-if": "shader-rt-cap"
     },
     "adaptive-particles": {
-      "name": "Optimización adaptativa de partículas (experimental)",
+      "name": "Optimizacion adaptativa de particulas (experimental)",
       "description": "Detecta los Hz activos de la pantalla. Si los FPS quedan por debajo del 90% durante 1.5 s, reduce a la mitad la frecuencia de simulación de partículas; la restaura después de 3 s estables. Puede hacer menos fluidos algunos efectos. No desbloquea FPS ni supera los Hz del teléfono.",
       "type": "bool",
       "default": false
@@ -124,19 +124,19 @@
       "default": true
     },
     "ultra-low-detail": {
-      "name": "ULDM — sacrificar efectos por FPS",
+      "name": "ULDM - sacrificar efectos por FPS",
       "description": "En el siguiente nivel activa el LDM nativo de Geometry Dash: omite solo objetos marcados High Detail por el creador, activa Extra LDM y desactiva partículas. No oculta el cubo ni los objetos normales. No se activa en niveles Platformer para proteger checkpoints.",
       "type": "bool",
       "default": false
     },
     "auto-pause-critical-lag": {
-      "name": "Pausa automática por lag crítico",
+      "name": "Pausa automatica por lag critico",
       "description": "Pausa al detectar un intervalo crítico entre actualizaciones del nivel, desde el ciclo de PlayLayer. Tiene 3 segundos de margen inicial; no puede interrumpir un bloqueo total del hilo principal.",
       "type": "bool",
       "default": true
     },
     "critical-lag-threshold-ms": {
-      "name": "Umbral de lag crítico (ms)",
+      "name": "Umbral de lag critico (ms)",
       "description": "Duración entre fotogramas que activa la pausa automática. 750 ms equivale aproximadamente a menos de 1.4 FPS.",
       "type": "int",
       "default": 750,
@@ -150,31 +150,31 @@
       }
     },
     "show-pause-debug": {
-      "name": "Diagnóstico en el menú de pausa",
+      "name": "Diagnostico en el menu de pausa",
       "description": "Muestra FPS medidos, Hz nominales de pantalla, tiempos de fotograma, pico observado, actividad de partículas y estado ULDM/ShaderLayer.",
       "type": "bool",
       "default": true
     },
     "automatic-emergency-relief": {
-      "name": "Alivio automático de partículas ante lag crítico",
+      "name": "Alivio automatico de particulas ante lag critico",
       "description": "En modo Estabilidad, cuando detecta un frame de al menos 250 ms o una caída extrema, omite temporalmente la simulación y dibujo de partículas y eleva su intervalo. Restaura los efectos tras 4 segundos estables. Solo cambia efectos visuales.",
       "type": "bool",
       "default": true
     },
     "performance-graph": {
-      "name": "Botón de gráfica de rendimiento",
+      "name": "Boton de grafica de rendimiento",
       "description": "Muestra un panel en el nivel con 24 segundos de FPS, tiempo por frame, objetos cargados, coste de visibilidad/movimientos/rotaciones y actividad de partículas.",
       "type": "bool",
       "default": true
     },
     "reduce-object-glow": {
-      "name": "Optimización individual del glow de objetos",
+      "name": "Optimizacion individual del glow de objetos",
       "description": "Oculta solo el sprite de brillo de cada GameObject cargado para reducir overdraw. Conserva sprite principal, colisiones y físicas; restaura la visibilidad original al salir del nivel.",
       "type": "bool",
       "default": true
     },
     "renderer-shadow-analysis": {
-      "name": "RenderCore — análisis de lotes GLES 2.0",
+      "name": "RenderCore - analisis de lotes GLES 2.0",
       "description": "Inspecciona lotes nativos y calcula agrupaciones candidatas respetando profundidad y mezcla. No sustituye todavía el renderizado de Geometry Dash.",
       "type": "bool",
       "default": true

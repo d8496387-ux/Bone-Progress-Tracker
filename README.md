@@ -1,17 +1,29 @@
 # Render TESTER — Geometry Dash Android
 
-**Versión de prueba actual: `v0.10.1-test.3`**
+**Versión candidata actual: `v0.10.1-beta.3`**
 
-**Compatibilidad:** Geode 6.1.0 · Geometry Dash Android 2.2.1 (2.2091) · Android ARM64 (`arm64-v8a`).
+**Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash Android 2.2.1 (2.2091) · Android ARM64 (`arm64-v8a`).
 
-La versión que aparece en el HUD se obtiene directamente de los metadatos del mod cargado por Geode; no está escrita manualmente en el código.
+> **AVISOS OBLIGATORIOS:** Geode no admite `-test` como etiqueta de versión; usa `-alpha.N`, `-beta.N` o `-prerelease.N`. Para esta compilación, `mod.json.geode` debe ser `6.1.0` sin `v`: el parser del loader y la comprobación CMake no aplican exactamente la misma regla.
+>
+> Antes de distribuir un paquete, valida el PNG completo (CRC de todos los chunks), los 20 ajustes contra el código, el manifiesto interno y el ELF ARM64. Un ZIP correcto no sustituye la prueba en el teléfono.
+
+La versión del HUD se obtiene de los metadatos del mod cargado por Geode; no está escrita manualmente.
 
 ## Botón de gráfica adaptativo
 
 - Se instala después de crear los controles nativos de pausa.
-- Analiza los nodos interactivos visibles y sus cajas táctiles transformadas a coordenadas de `m_mainLayer`.
-- Busca un rectángulo libre, prioriza espacio inferior y añade margen para el toque.
-- Reduce la escala del botón si no encuentra un área con tamaño completo.
-- Añade el menú directamente en `m_mainLayer` para mantener la misma referencia espacial que los controles de Geometry Dash.
+- Analiza nodos interactivos visibles y cajas táctiles transformadas a coordenadas de `m_mainLayer`.
+- Busca un rectángulo libre, prioriza espacio inferior y añade margen táctil.
+- Reduce la escala si no encuentra un área con tamaño completo.
+- Añade el menú directamente en `m_mainLayer`.
 
 RenderCore permanece en modo sombra; el motor nativo dibuja el nivel.
+
+## Reglas de mantenimiento
+
+- Lee primero [RENDER_CONTINUITY.md](RENDER_CONTINUITY.md) y [RENDER_AUDIT_2026-12-18.md](RENDER_AUDIT_2026-12-18.md).
+- No hardcodees la versión en el HUD.
+- No presentes artefactos manuales como si procedieran de GitHub Actions.
+- El changelog/about mostrado por Geode puede proceder de su índice; confirma la versión local con la fila **Version** y el manifiesto interno.
+- Mantén una sola copia de `damian.render` para evitar IDs duplicados.
