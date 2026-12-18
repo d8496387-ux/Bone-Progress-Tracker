@@ -110,7 +110,7 @@ jobs:
           print(f"settings: {len(settings)} IDs match code; names/defaults/ranges/one-of valid")
           PY
 
-      - name: Test RenderCore planner on host
+      - name: Test RenderCore and mobile optimizations on host
         shell: bash
         run: |
           set -euo pipefail

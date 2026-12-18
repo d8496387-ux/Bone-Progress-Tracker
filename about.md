@@ -1,5 +1,14 @@
 # Render
 
+## v0.10.12-beta.1
+
+- Adapta Draw Divide a Android mediante la frecuencia de pantalla detectada por JNI.
+- Omite visitas/dibujos completos intermedios y ejecuta el scheduler del juego en esos ciclos; solo gameplay y con toggle apagado por defecto.
+- Añade lectura separada de FPS visuales y TPS del bucle de juego en HUD/perfilador.
+- Selecciona hasta 20 GameObjects visibles con glow de mayor área transformada y oculta únicamente esos sprites de brillo.
+- Mantiene la ruta de dibujo nativa en los frames renderizados, conserva físicas/colisiones y restaura glows al salir del nivel.
+- Añade 4 pruebas host para selección top-20 y pacing 240→90 Hz, fallback ante pausa larga y frecuencia no válida.
+
 ## v0.10.11-beta.1
 
 - Excluye los intervalos muestreados en la pantalla de pausa al elegir FPS mínimo y máximo.

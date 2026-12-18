@@ -103,3 +103,13 @@ Nunca interceptar o saltar `CCSpriteBatchNode::draw` ni emitir un draw alternati
 - El encabezado indica `SOLO JUEGO` y el número de muestras válidas que entraron en el cálculo.
 - Si todas las muestras del intervalo se capturaron en pausa, las tarjetas muestran SIN MUESTRAS en vez de tratar el menú como gameplay.
 - El cambio es de clasificación de muestras; no altera el medidor de FPS ni la ruta nativa de renderizado.
+
+
+### Draw Divide Android + reducción selectiva de glow (v0.10.12-beta.1)
+
+- Draw Divide usa el Hz real leído de Android Display y un acumulador temporal para limitar las visitas completas del director. Los ciclos intermedios actualizan CCScheduler con el delta del director y procesan nextScene; el dibujo se mantiene completo a la frecuencia de pantalla.
+- Se activa solo cuando el usuario habilita `draw-divide`, hay PlayLayer activo, no hay pausa/editor y el refresco es válido. El valor predeterminado es false; tras un hitch el pacing falla abierto y dibuja inmediatamente.
+- HUD y perfilador distinguen FPS visuales (frames completos del director) de TPS (ciclos del bucle durante gameplay).
+- La optimización de glow usa `TopScoreSelector<GameObject,20>` con tabla fija; el score es el área del sprite glow después de sus transformaciones de nodo. Oculta como máximo 20 glows; mantiene sprite principal, nodos, colisiones y física.
+- No se intercepta ni reemplaza `CCSpriteBatchNode::draw`; RenderCore sigue siendo diagnóstico sombra y la ruta nativa se ejecuta en cada frame visual.
+- Cuatro pruebas host nuevas validan top-20, estabilidad de empates, pacing 240→90Hz y fallback ante hitch/frecuencia inválida.

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.10.12-beta.1 — Draw Divide Android y selección de 20 glows
+
+- Porta el comportamiento Draw Divide al hook Android de CCDirector usando el Hz de pantalla detectado por JNI; desactivado por defecto y solo gameplay.
+- En ciclos sin render hace la actualización del scheduler y procesa cambios de escena, evitando la visita/clear/swap completos.
+- Añade TPS del bucle de gameplay separado del FPS visual para medir el efecto real.
+- La opción de glow ahora selecciona hasta 20 objetos visibles con mayor área de brillo y oculta solo sus sprites glow.
+- No se altera la ruta de draw nativa, los sprites principales, colisiones ni físicas.
+- Añade 4 pruebas host para pacing y selección top-20. Build, auditoría y prueba física pendientes.
+
 ## v0.10.11-beta.1 — extremos de FPS solo durante gameplay
 
 - Marca cada muestra con el estado de pausa usando el ciclo de vida de PauseLayer.

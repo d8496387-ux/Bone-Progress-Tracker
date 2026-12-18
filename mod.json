@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.10.11-beta.1",
+  "version": "v0.10.12-beta.1",
   "developer": "Damian",
-  "description": "RenderCore Android: extremos de FPS calculados solo durante gameplay; descarta muestras de pausa.",
+  "description": "RenderCore Android: Draw Divide por Hz de pantalla y optimización de hasta 20 glows de mayor área.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -168,8 +168,8 @@
       "default": true
     },
     "reduce-object-glow": {
-      "name": "Optimizacion individual del glow de objetos",
-      "description": "Oculta solo el sprite de brillo de cada GameObject cargado para reducir overdraw. Conserva sprite principal, colisiones y físicas; restaura la visibilidad original al salir del nivel.",
+      "name": "Optimizar 20 objetos por glow",
+      "description": "Selecciona hasta 20 objetos visibles con los sprites de glow de mayor área y oculta solo esos brillos para reducir overdraw. No cambia sprite principal, colisiones ni físicas; restaura la visibilidad al salir del nivel.",
       "type": "bool",
       "default": true
     },
@@ -178,6 +178,12 @@
       "description": "Analiza lotes nativos y muestra bloqueos, resumen Z y secuencia mBatchNodes con tipografia ampliada y ajuste automatico al ancho del panel. No afirma el orden real de visita ni sustituye el render nativo.",
       "type": "bool",
       "default": true
+    },
+    "draw-divide": {
+      "name": "Draw Divide Android",
+      "description": "Limita los dibujos completos al Hz real de la pantalla mientras conserva las actualizaciones del juego entre dibujos. Requiere FPS bypass por encima de los Hz de pantalla. Solo gameplay; desactivado por defecto y puede afectar a la latencia visual.",
+      "type": "bool",
+      "default": false
     }
   }
 }

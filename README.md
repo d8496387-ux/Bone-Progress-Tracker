@@ -1,6 +1,6 @@
 # Render TESTER — Geometry Dash Android
 
-**Versión candidata actual: `v0.10.11-beta.1`**
+**Versión candidata actual: `v0.10.12-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash Android 2.2.1 (2.2091) · Android ARM64 (`arm64-v8a`).
 
@@ -18,7 +18,7 @@ La versión del HUD se obtiene de los metadatos del mod cargado por Geode; no es
 - Reduce la escala si no encuentra un área con tamaño completo.
 - Añade el menú directamente en `m_mainLayer`.
 
-RenderCore compara el estado de cámara mediante `eye/center/up` y ofrece una traza de solo lectura de `m_batchNodes`. En v0.10.11 el botón EXTREMOS busca los FPS mínimo y máximo solo entre muestras de gameplay; excluye las registradas mientras está abierta la pausa. FPS, objetos, porcentaje y frame time siguen procediendo del mismo punto histórico. La secuencia sigue representando el orden de iteración de `m_batchNodes`, no el orden real de visita de Cocos. `B`, `CORE` y `SAVE` siguen siendo análisis sombra; `SAVE` no es FPS ni llamadas GLES reales ahorradas. El motor nativo sigue dibujando el nivel. Consulta [RENDER_CORE_ROADMAP.md](RENDER_CORE_ROADMAP.md).
+RenderCore compara el estado de cámara mediante `eye/center/up` y ofrece una traza de solo lectura de `m_batchNodes`. En v0.10.12 Draw Divide Android limita los dibujos completos al Hz detectado de la pantalla y conserva las actualizaciones del scheduler entre dibujos; el perfilador diferencia FPS visuales de TPS de lógica. La optimización de glow selecciona hasta 20 objetos visibles con mayor área de brillo, sin cambiar sprite principal ni colisiones. La secuencia sigue representando el orden de iteración de `m_batchNodes`, no el orden real de visita de Cocos. `B`, `CORE` y `SAVE` siguen siendo análisis sombra; `SAVE` no es FPS ni llamadas GLES reales ahorradas. El motor nativo sigue dibujando el nivel. Consulta [RENDER_CORE_ROADMAP.md](RENDER_CORE_ROADMAP.md).
 
 ## Reglas de mantenimiento
 

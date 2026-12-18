@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-18 (America/Bogota) — gameplay-only FPS extrema v0.10.11-beta.1
+Last updated: 2026-12-18 (America/Bogota) — Android Draw Divide + top-20 glow v0.10.12-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -39,7 +39,7 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "android": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.11-beta.1"
+  "version": "v0.10.12-beta.1"
 }
 ```
 
@@ -122,7 +122,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 ## 10. RenderCore development state
 
-- Last device-observed build: `v0.10.7-beta.1`; user screenshot confirms separated rows but the diagnostic text remains too small. Current candidate `v0.10.11-beta.1` keeps the FPS-extremes inspector but filters pause-screen samples from the min/max calculation; the v0.10.9 mobile profiler layout and Z barrier stay active.
+- Last device-observed build: `v0.10.7-beta.1`; user screenshot confirms separated rows but the diagnostic text remains too small. Current candidate `v0.10.12-beta.1` adds opt-in Android Draw Divide and selects at most 20 largest visible glow sprites; the FPS-extremes pause filter and v0.10.9 mobile profiler layout stay active.
 - v0.10.4: state-aware contiguous planner, camera eye/center/up signature, blocker diagnostics, read-only GLES inventory and host tests. The on-device test confirms `CA:0`; `Z:16` is now the visible barrier.
 - Tests cover state equality, transform/program/parent/camera/grid barriers, signed Z, blend, six-texture boundary, preserved A-B-A order, invalid inputs, 64-bit totals, clear/reset, extension tokens, and equivalent/different/unknown camera states.
 - The v0.10.4 screenshot reports `B:16 CORE:16 SAVE:0`, `CA:0` and `Z:16`; other blocker counters are zero. Render reports 81.2 FPS / 90 Hz and 12.0 ms for the captured frame, with a session peak of 1618.6 ms. GLES identifies OpenGL ES 3.2 / Adreno 642L. This confirms the new camera signature on-device, not a renderer backend or performance gain.
@@ -133,7 +133,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 Read `RENDER_AUDIT_2026-12-18.md` before packaging or reinstalling Render. Do not reuse Actions artifact `50218606732`: it compiled, but independent CRC validation rejected its PNG.
 
 Hard stops for every future release:
-- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.11-beta.1`.
+- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.12-beta.1`.
 - Keep `mod.json.geode` exactly `6.1.0` without `v` for this pinned build. Runtime parser allowance does not override the CMake comparison.
 - Validate every PNG chunk CRC and decode the logo; visual appearance alone does not detect a corrupt PLTE.
 - Confirm all 20 setting IDs exactly match code, validate types/defaults/ranges/one-of, and keep the display names ASCII for the current game font.
@@ -415,3 +415,26 @@ Resultado: v0.10.7-beta.1 (source commit `09f958999cba18a16164426c2b83924f9c4ca8
 **Validación pendiente en este commit:** 18 pruebas host, Actions Android64, verificación ZIP/PNG/settings/ELF/SONAME, hashes del artefacto y nueva captura física del botón en Xiaomi.
 
 **Entrada de change log:** 2026-12-18 — corregido el cálculo de extremos para no confundir los FPS de la pantalla de pausa con los de gameplay, a partir de la captura real del usuario. v0.10.11-beta.1.
+
+
+## 23. Continuidad — Draw Divide Android y selección selectiva de 20 objetos (v0.10.12-beta.1)
+
+**Solicitud:** integrar Draw Divide para Android y elegir 20 objetos para optimizar.
+
+**Definición de objeto elegible:** hasta 20 GameObjects que ya tengan un glow sprite visible. Se priorizan por el área de su glow después de aplicar las transformaciones del nodo; empates conservan el orden de recorrido. Render oculta solo esos sprites de brillo. No elimina GameObjects ni cambia sprites principales, colisiones, triggers, físicas o draw calls del resto.
+
+**Draw Divide Android:**
+- Nuevo ajuste `draw-divide`, por defecto `false`. Requiere FPS bypass del juego por encima del refresco nativo para producir ciclos adicionales.
+- Usa `readAndroidDisplayRefreshRate()` ya existente; si el Hz no es válido, o estamos en menú/editor/pausa, Render llama al director original sin dividir.
+- El pacing acumula tiempo de pared entre entradas de `CCDirector::drawScene()` y dibuja una vez por intervalo de refresco. Reinicia fase al cambiar los Hz y falla abierto ante hitches grandes.
+- En ciclos omitidos, si el director no está pausado, ejecuta `CCScheduler::update(getDeltaTime())`, procesa `getNextScene()/setNextScene()` y omite el visit/clear/swap completo. No llama `calculateDeltaTime_()`.
+- FPS del perfilador representa los frames completos dibujados; TPS representa los ciclos del bucle de gameplay. El HUD muestra ambos.
+- No altera RenderCore, el orden Z, shaders, buffers GLES o la ruta de dibujo nativa.
+
+**Implementación de top-20:** `TopScoreSelector<Value,20>` usa una tabla fija sin heap. El score es área transformada del glow sprite; se guarda visibilidad original y se restaura al salir del nivel. Se añade el ajuste Draw Divide en mod.json (21 IDs totales; lecturas C++ sincronizadas).
+
+**Pruebas host añadidas:** cuatro casos para top-20, empates/orden/score inválido, pacing a 90 Hz a partir de 240 llamadas/s y fallback ante hitches/Hz inválidos. El workflow compila los tests con C++20 y warnings tratados como error.
+
+**Limitaciones de validación:** un build Android64 no confirma que el bypass del juego invoque drawScene con mayor frecuencia que el panel en todos los dispositivos. Draw Divide permanece desactivado por defecto hasta prueba física en el Xiaomi. Requiere comparar FPS visual vs TPS y revisar controles/física antes de recomendarlo.
+
+**Estado de este commit:** fuente y documentos sincronizados; CI, build Android64, auditoría del `.geode` y prueba física pendientes. No afirmar que el rendimiento mejore hasta medirlo en el teléfono.

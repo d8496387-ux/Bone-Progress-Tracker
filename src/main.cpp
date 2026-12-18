@@ -22,6 +22,7 @@
 #include <utility>
 #include "renderer/RenderCore.hpp"
 #include "renderer/PerformanceExtremes.hpp"
+#include "renderer/MobileRenderOptimizations.hpp"
 #include "renderer/RenderCapabilities.hpp"
 #include <vector>
 
@@ -66,6 +67,8 @@ bool g_cachedLimitParticles = true;
 unsigned int g_cachedParticleCap = 64;
 std::uint8_t g_cachedParticleInterval = 1;
 bool g_cachedShaderRtEnabled = false;
+bool g_cachedDrawDivideEnabled = false;
+rendercore::DrawDividePacer g_drawDividePacer{};
 bool g_emergencyParticleReliefEnabled = true;
 bool g_governorParticleRelief = false;
 std::uint8_t g_severeFpsSamples = 0;
@@ -81,6 +84,9 @@ std::chrono::steady_clock::time_point g_lastGameplayPostUpdate{};
 std::chrono::steady_clock::time_point g_autoPauseCooldownUntil{};
 
 double g_measuredFps = 0.0;
+double g_measuredTps = 0.0;
+std::uint64_t g_gameplayLoopCalls = 0;
+std::uint64_t g_lastGameplayLoopCalls = 0;
 double g_averageFrameMs = 0.0;
 double g_lastFrameMs = 0.0;
 double g_worstFrameMs = 0.0;
@@ -381,6 +387,7 @@ void refreshRuntimeSettings() {
         g_cachedParticleCap = g_ultraLowDetailActive ? 8u : 64u;
         g_cachedParticleInterval = g_ultraLowDetailActive ? 4u : 1u;
         g_cachedShaderRtEnabled = false;
+        g_cachedDrawDivideEnabled = false;
         return;
     }
 
@@ -396,6 +403,7 @@ void refreshRuntimeSettings() {
         !g_ultraLowDetailActive
         && mod->getSettingValue<bool>("shader-rt-cap")
         && !g_shaderRtFaulted;
+    g_cachedDrawDivideEnabled = mod->getSettingValue<bool>("draw-divide");
 
     g_autoPauseOnCriticalLag =
         mod->getSettingValue<bool>("auto-pause-critical-lag");
@@ -893,6 +901,7 @@ void updateFpsCounter(
     auto const currentFrame = director->getTotalFrames();
     if (!g_fpsSampleReady) {
         g_lastDirectorFrame = currentFrame;
+        g_lastGameplayLoopCalls = g_gameplayLoopCalls;
         g_lastFpsSample = now;
         g_fpsSampleReady = true;
         return;
@@ -904,6 +913,9 @@ void updateFpsCounter(
         auto const frameDelta = currentFrame - g_lastDirectorFrame;
         g_measuredFps = elapsed > 0.0
             ? static_cast<double>(frameDelta) / elapsed : 0.0;
+        auto const logicDelta = g_gameplayLoopCalls - g_lastGameplayLoopCalls;
+        g_measuredTps = elapsed > 0.0
+            ? static_cast<double>(logicDelta) / elapsed : 0.0;
         g_averageFrameMs = frameDelta > 0
             ? elapsed * 1000.0 / static_cast<double>(frameDelta)
             : g_lastFrameMs;
@@ -928,19 +940,19 @@ void updateFpsCounter(
         updatePerformanceGraph();
 
         if (g_fpsLabel) {
-            char text[112] = {};
+            char text[160] = {};
             if (g_displayRefreshHz >= 30.0) {
                 std::snprintf(
                     text, sizeof(text),
-                    "FPS %.1f | DISPLAY %.1fHz | %.1fms",
-                    g_measuredFps, g_displayRefreshHz, g_lastFrameMs
+                    "FPS %.1f | TPS %.1f | DISPLAY %.1fHz | %.1fms",
+                    g_measuredFps, g_measuredTps, g_displayRefreshHz, g_lastFrameMs
                 );
             }
             else {
                 std::snprintf(
                     text, sizeof(text),
-                    "FPS %.1f | DISPLAY -- | %.1fms",
-                    g_measuredFps, g_lastFrameMs
+                    "FPS %.1f | TPS %.1f | DISPLAY -- | %.1fms",
+                    g_measuredFps, g_measuredTps, g_lastFrameMs
                 );
             }
             g_fpsLabel->setString(text);
@@ -962,6 +974,7 @@ void updateFpsCounter(
         }
 
         g_lastDirectorFrame = currentFrame;
+        g_lastGameplayLoopCalls = g_gameplayLoopCalls;
         g_lastFpsSample = now;
         g_worstFrameMs = 0.0;
     }
@@ -1111,8 +1124,8 @@ void updatePerformanceGraph() {
 
     std::snprintf(
         primary, sizeof(primary),
-        "FPS %.1f / %.0f Hz | FRAME %.1f ms | OBJ %u | PEAK %.1f ms",
-        latest.fps, targetHz, latest.frameMs, latest.objectCount,
+        "FPS %.1f | TPS %.1f | Hz %.0f | FRAME %.1f ms | OBJ %u | PEAK %.1f ms",
+        latest.fps, g_measuredTps, targetHz, latest.frameMs, latest.objectCount,
         g_sessionPeakFrameMs
     );
     std::snprintf(
@@ -1527,23 +1540,61 @@ void restoreObjectGlowReduction() {
 }
 
 void applyObjectGlowReduction(PlayLayer* layer) {
+    constexpr std::size_t kMaxOptimizedGlowObjects = 20;
+    struct GlowCandidate {
+        GameObject* object = nullptr;
+        bool originalVisible = false;
+    };
+
     restoreObjectGlowReduction();
     if (!layer || !layer->m_objects) return;
 
     auto const count = layer->m_objects->count();
-    g_originalObjectGlowVisibility.reserve(count);
+    rendercore::TopScoreSelector<
+        GlowCandidate, kMaxOptimizedGlowObjects
+    > candidates;
+
     for (unsigned int i = 0; i < count; ++i) {
         auto* object = static_cast<GameObject*>(layer->m_objects->objectAtIndex(i));
-        if (!object || !object->m_glowSprite) continue;
+        if (!object || !object->isVisible() || !object->m_glowSprite) continue;
 
         auto* glow = object->m_glowSprite;
-        g_originalObjectGlowVisibility.emplace_back(object, glow->isVisible());
-        glow->setVisible(false);
+        if (!glow->isVisible()) continue;
+
+        auto const size = glow->getContentSize();
+        if (!finiteSize(size)) continue;
+
+        auto const origin = glow->convertToWorldSpace({0.f, 0.f});
+        auto const xPoint = glow->convertToWorldSpace({size.width, 0.f});
+        auto const yPoint = glow->convertToWorldSpace({0.f, size.height});
+        auto const width = std::hypot(
+            static_cast<double>(xPoint.x - origin.x),
+            static_cast<double>(xPoint.y - origin.y)
+        );
+        auto const height = std::hypot(
+            static_cast<double>(yPoint.x - origin.x),
+            static_cast<double>(yPoint.y - origin.y)
+        );
+        candidates.insert(
+            GlowCandidate{object, glow->isVisible()}, width * height
+        );
+    }
+
+    g_originalObjectGlowVisibility.reserve(kMaxOptimizedGlowObjects);
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        auto const& candidate = candidates.at(i).value;
+        if (!candidate.object || !candidate.object->m_glowSprite) continue;
+
+        g_originalObjectGlowVisibility.emplace_back(
+            candidate.object, candidate.originalVisible
+        );
+        candidate.object->m_glowSprite->setVisible(false);
         ++g_optimizedObjectGlowCount;
     }
 
     log::info(
-        "Render per-object visual optimization: disabled glow on {} of {} loaded objects",
+        "Render object-glow optimization: disabled up to 20 largest visible glow sprites "
+        "on {} of {} loaded objects",
         g_optimizedObjectGlowCount, count
     );
 }
@@ -1884,6 +1935,46 @@ class $modify(RenderDirector, CCDirector) {
             ).count();
         }
         g_lastDrawStart = now;
+
+        bool const inGameplay =
+            PlayLayer::get() && !LevelEditorLayer::get()
+            && !g_gameplayPaused && !this->isPaused();
+        if (inGameplay) {
+            ++g_gameplayLoopCalls;
+        }
+
+        bool const canDivide =
+            g_cachedDrawDivideEnabled
+            && inGameplay
+            && g_displayRefreshHz >= 30.0
+            && this->getTotalFrames() >= 150;
+
+        bool shouldRender = true;
+        if (canDivide) {
+            shouldRender = g_drawDividePacer.shouldRender(
+                frameMs / 1000.0, g_displayRefreshHz
+            );
+        }
+        else {
+            g_drawDividePacer.reset();
+        }
+
+        if (!shouldRender) {
+            // Preserve each logic update while avoiding the full scene visit,
+            // clear and swap on intermediate director loops.
+            if (!this->isPaused()) {
+                auto* scheduler = this->getScheduler();
+                if (scheduler) {
+                    scheduler->CCScheduler::update(this->getDeltaTime());
+                }
+            }
+            if (this->getNextScene()) {
+                this->setNextScene();
+            }
+            updateFpsCounter(this, now, frameMs);
+            return;
+        }
+
         CCDirector::drawScene();
         if (!g_glesCapabilities.ready && now >= g_nextGlesProbe) {
             g_nextGlesProbe = now + std::chrono::seconds(1);
@@ -2432,6 +2523,10 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_fpsLabel = nullptr;
         g_deviceLabel = nullptr;
         g_gameplayPaused = false;
+        g_gameplayLoopCalls = 0;
+        g_lastGameplayLoopCalls = 0;
+        g_measuredTps = 0.0;
+        g_drawDividePacer.reset();
         g_fpsSampleReady = true;
         g_displayRefreshHz = 0.0;
         g_lastRefreshProbe = {};
@@ -2564,6 +2659,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_ultraLowDetailSkippedPlatformer = false;
         g_fpsSampleReady = false;
         g_gameplayPaused = false;
+        g_drawDividePacer.reset();
         g_autoPauseTriggered = false;
         g_autoPauseFrameMs = 0.0;
         g_governorParticleRelief = false;

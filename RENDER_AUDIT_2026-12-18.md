@@ -260,3 +260,17 @@ Se añade una cabecera pura `PerformanceExtremes.hpp` con pruebas host para extr
 **Cambio propuesto:** marcar cada `PerformanceSample` con `paused`; actualizar `g_gameplayPaused` por el ciclo de vida `PauseLayer::onEnter/onResume/onExit` y reiniciarlo con PlayLayer. El selector de extremos acepta un predicado de elegibilidad y solo compara muestras no pausadas; contabiliza los puntos considerados y el título de la tarjeta indica `SOLO JUEGO`. La serie principal de la gráfica mantiene todas las muestras, para seguir representando el comportamiento de la pantalla en todo momento.
 
 Se añaden dos pruebas host para un máximo más alto que pertenezca a pausa y para una ventana compuesta íntegramente por muestras pausadas. Versionado: `v0.10.11-beta.1`, CMake `0.10.11`. Build y auditoría del artefacto pendientes al registrar esta nota.
+
+
+## Implementación — Draw Divide Android + optimización top-20 glow (v0.10.12-beta.1)
+
+- Draw Divide se implementa en `RenderDirector::drawScene` usando elapsed wall-time del hook y el refresh rate Android ya detectado por JNI. Es opt-in y solo gameplay; el valor inicial de setting es false.
+- En frames que se saltan, actualiza `CCScheduler` con `getDeltaTime()` (sin invocar `calculateDeltaTime_()`) y procesa `nextScene`. No realiza visita, clear ni swap en ese ciclo. En fallbacks de menú, pausa, editor, Hz inválidos, inicialización y hitches, llama al render nativo normalmente.
+- Se agrega un contador TPS del bucle de gameplay, diferenciado de FPS visual medido por frames completos del director.
+- La optimización de glow recorre los objetos al inicializar el nivel y conserva en una tabla fija los 20 sprites glow visibles con mayor área transformada; los demás objetos y los sprites principales quedan intactos.
+- Se añade `MobileRenderOptimizations.hpp` con `TopScoreSelector` y `DrawDividePacer`, y cuatro pruebas host nuevas.
+- El workflow mantiene `-Wall -Wextra -Werror -pedantic` en las pruebas.
+
+**Riesgo restante:** el comportamiento de FPS bypass depende del ritmo de llamadas real de Geometry Dash Android. Es necesario comprobar el pacing en Xiaomi; la opción queda desactivada por defecto y el fallback es el director original.
+
+**Validación pendiente:** CMake 0.10.12, manifest v0.10.12-beta.1, 21 IDs/lecturas, 22 pruebas host, build Android64, package ZIP, PNG CRC/IDAT, ELF64 AArch64/SONAME, hashes y prueba física.

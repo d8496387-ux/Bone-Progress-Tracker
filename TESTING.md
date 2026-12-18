@@ -1,10 +1,10 @@
-# Render v0.10.11-beta.1 — instalación y pruebas
+# Render v0.10.12-beta.1 — instalación y pruebas
 
-> **Antes de instalar:** usa únicamente el archivo `.geode` de la última ejecución Actions completa y exitosa. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.11-beta.1`, Geode `6.1.0` sin prefijo `v` y Geometry Dash Android `2.2091`.
+> **Antes de instalar:** usa únicamente el archivo `.geode` de la última ejecución Actions completa y exitosa. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.12-beta.1`, Geode `6.1.0` sin prefijo `v` y Geometry Dash Android `2.2091`.
 
 1. Mantén una sola copia del mod ID `damian.render`.
 2. Instala el `.geode` de la última ejecución Actions y reinicia Geometry Dash si Geode lo solicita.
-3. Confirma `v0.10.11-beta.1` en la fila **Version** y en el HUD.
+3. Confirma `v0.10.12-beta.1` en la fila **Version** y en el HUD.
 4. Abre el perfilador en el mismo nivel de prueba.
 5. Comprueba que las métricas estén separadas y abre el botón EXTREMOS. Verifica que MINIMO y MAXIMO muestren FPS, objetos, porcentaje y frame time del mismo punto histórico, y que el encabezado indique SOLO JUEGO.
 6. Las filas usan cadenas más breves y escalas preferidas mayores; el autoajuste sigue impidiendo que una etiqueta larga salga del panel.
@@ -16,6 +16,9 @@
 
 
 10. Revisa que el porcentaje de nivel corresponda al momento muestreado, tanto en niveles normales como Platformer. Si no existe una muestra válida, debe aparecer N/D en vez de un valor inventado.
+11. Activa Draw Divide en Ajustes de Render y coloca el FPS bypass por encima de los Hz de la pantalla. Durante gameplay, compara FPS visuales con TPS; los FPS deben aproximarse al refresco detectado mientras TPS conserva el ritmo del bucle. Desactiva la opción y confirma que el dibujo vuelva a cada ciclo.
+12. Entra a un nivel con más de 20 objetos con glow. Confirma en el log que se desactivan como máximo 20 brillos grandes visibles; sprites principales, objetos, colisiones, físicas y objetos restantes deben permanecer intactos.
+13. Abre pausa, editor y menús: Draw Divide debe dejar de omitir dibujos completos. Con frecuencia Android no válida debe fallar de forma segura al render normal. No marcar prueba física como aprobada sin comprobarlo en el Xiaomi.
 
 
 11. Deja el perfilador abierto durante gameplay, entra en pausa durante más de 0.5 s y vuelve a abrir EXTREMOS. Comprueba que la muestra de pausa no se convierta en FPS máximo; verifica que el encabezado muestre cuántas muestras de gameplay válidas se usaron. La curva de FPS del historial puede seguir reflejando el menú de pausa.

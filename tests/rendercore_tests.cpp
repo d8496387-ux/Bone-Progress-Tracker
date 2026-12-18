@@ -1,6 +1,7 @@
 #include "RenderCore.hpp"
 #include "RenderCapabilities.hpp"
 #include "PerformanceExtremes.hpp"
+#include "MobileRenderOptimizations.hpp"
 
 #include <array>
 #include <cassert>
@@ -347,6 +348,58 @@ void testFpsExtremesHaveNoResultWhenAllSamplesArePaused() {
     assert(result.eligibleCount == 0);
 }
 
+
+void testTopScoreSelectorKeepsTwentyLargestAndStableTies() {
+    rendercore::TopScoreSelector<int, 20> selector;
+    for (int value = 0; value < 30; ++value) {
+        selector.insert(value, static_cast<double>(value));
+    }
+    assert(selector.size() == 20);
+    assert(selector.at(0).value == 29);
+    assert(selector.at(19).value == 10);
+
+    rendercore::TopScoreSelector<int, 3> tied;
+    assert(tied.insert(1, 5.0));
+    assert(tied.insert(2, 5.0));
+    assert(tied.insert(3, 5.0));
+    assert(!tied.insert(4, 5.0));
+    assert(tied.at(0).value == 1);
+    assert(tied.at(2).value == 3);
+}
+
+void testTopScoreSelectorRejectsInvalidScoresAndOrdersLargestFirst() {
+    rendercore::TopScoreSelector<int, 4> selector;
+    assert(!selector.insert(1, 0.0));
+    assert(!selector.insert(2, -1.0));
+    assert(!selector.insert(3, std::numeric_limits<double>::quiet_NaN()));
+    assert(selector.insert(4, 12.0));
+    assert(selector.insert(5, 30.0));
+    assert(selector.insert(6, 22.0));
+    assert(selector.at(0).value == 5);
+    assert(selector.at(1).value == 6);
+    assert(selector.at(2).value == 4);
+}
+
+void testDrawDividePacerTargetsNinetyHzFromTwoHundredFortyHz() {
+    rendercore::DrawDividePacer pacer;
+    std::size_t rendered = 0;
+    for (int i = 0; i < 240; ++i) {
+        if (pacer.shouldRender(1.0 / 240.0, 90.0)) {
+            ++rendered;
+        }
+    }
+    assert(rendered >= 89);
+    assert(rendered <= 91);
+}
+
+void testDrawDividePacerFailsOpenAndResetsAfterHitch() {
+    rendercore::DrawDividePacer pacer;
+    assert(pacer.shouldRender(1.0 / 60.0, 90.0));
+    assert(!pacer.shouldRender(1.0 / 360.0, 90.0));
+    assert(pacer.shouldRender(0.2, 90.0));
+    assert(pacer.shouldRender(1.0 / 60.0, 0.0));
+}
+
 } // namespace
 
 int main() {
@@ -368,6 +421,10 @@ int main() {
     testFpsExtremesHandleEmptyAndInvalidWindows();
     testFpsExtremesExcludePausedSamples();
     testFpsExtremesHaveNoResultWhenAllSamplesArePaused();
-    std::cout << "RenderCore planner/order-trace tests passed (18 cases).\n";
+    testTopScoreSelectorKeepsTwentyLargestAndStableTies();
+    testTopScoreSelectorRejectsInvalidScoresAndOrdersLargestFirst();
+    testDrawDividePacerTargetsNinetyHzFromTwoHundredFortyHz();
+    testDrawDividePacerFailsOpenAndResetsAfterHitch();
+    std::cout << "Render mobile optimization tests passed (22 cases).\n";
     return 0;
 }
