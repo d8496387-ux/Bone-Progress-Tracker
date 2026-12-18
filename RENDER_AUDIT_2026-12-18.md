@@ -119,3 +119,14 @@ Seguimiento de código: el planner usaba la dirección de CCCamera* como firma. 
 ## Fallo de validación de manifiesto — v0.10.4-beta.1
 
 La ejecución Actions `50306545574` se detuvo antes de pruebas/build porque `mod.json` era una cadena JSON, no un objeto. `jq` informó `Cannot index string with string "geode"`. No se produjo ningún paquete. Se reconstruye el manifiesto como objeto desde el archivo válido previo y se agrega una validación explícita de tipo de raíz. La lógica de código no se modifica en esta corrección.
+
+
+## Auditoría independiente de v0.10.4-beta.1 — 2026-12-18
+
+- Run Actions `50306701878`, commit `db3db25dda1be1ac79043cb80c1573f17495ac2f`, conclusión success.
+- Artifact ID `17231357096`; wrapper 102,621 bytes; digest SHA-256 `fc4db5601bc3b1cdb68e9e52548c302c26c3bb34fe483c6ef576a0d2680cf840`.
+- Paquete interno `damian.render.geode`: 103,001 bytes; SHA-256 `15b6f3360d25b434e6bf6a3bd1b0e52b565e23f98e399f4014d410cbb331b079`.
+- Manifiesto: `damian.render`, `v0.10.4-beta.1`, Geode `6.1.0`, GD Android `2.2091`; 20 ajustes y nombres ASCII.
+- ZIP interno sin errores. Logo PNG 128×128, chunks IHDR/PLTE/tRNS/IDAT/IEND con CRC válidos y datos IDAT descomprimibles; SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
+- Biblioteca `damian.render.android64.so`: ELF64 AArch64; SONAME `damian.render.android64.so`.
+- Prueba física de v0.10.4-beta.1 en Xiaomi pendiente. No se afirma todavía que SAVE aumente o haya una mejora de FPS.

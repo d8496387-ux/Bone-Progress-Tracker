@@ -212,8 +212,17 @@ La auditoría independiente se hizo sobre el artefacto de la ejecución exacta l
 - Pruebas host: dos estados con mismos vectores se agrupan; diferentes vectores bloquean; cámara desconocida bloquea; grid sigue bloqueando.
 - Roadmap: fase 1 de planificación refinada. Inventario GLES permanece como fase 2 parcial. Captura de geometría y backend alternativo siguen pendientes.
 
-**Estado:** cambios de código y documentación preparados; host CI, Android64 y auditoría del .geode pendientes. La nueva versión aún no está probada en el Xiaomi.
+**Resultado del commit `db3db25dda1be1ac79043cb80c1573f17495ac2f`:** GitHub Actions run `50306701878` terminó con conclusión `success`. Pasaron validación de metadatos, auditoría de recursos y ajustes, pruebas host del planner, compilación Android64, verificación interna del paquete y subida.
+
+- Artifact: `17231357096`, `Render-v0.10.4-beta.1-Android64`; wrapper ZIP 102,621 bytes; digest SHA-256 `fc4db5601bc3b1cdb68e9e52548c302c26c3bb34fe483c6ef576a0d2680cf840`.
+- Paquete interno `damian.render.geode`: 103,001 bytes; SHA-256 `15b6f3360d25b434e6bf6a3bd1b0e52b565e23f98e399f4014d410cbb331b079`.
+- Manifiesto interno: ID `damian.render`, versión `v0.10.4-beta.1`, Geode `6.1.0`, GD Android `2.2091`; 20 ajustes y nombres ASCII.
+- ZIP interno íntegro; PNG 128×128 con CRC en todos los chunks e IDAT descomprimible; PNG SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
+- Biblioteca `damian.render.android64.so`: ELF64 AArch64; SONAME `damian.render.android64.so`.
+- La inspección independiente del artefacto descargado de esta ejecución coincide con los metadatos y recursos esperados. La prueba física de v0.10.4-beta.1 en el Xiaomi sigue pendiente.
+
+La primera ejecución `50306545574` falló únicamente por el manifiesto serializado como cadena; no produjo artefacto y está registrada arriba. No reutilizar artefactos de ese intento.
 
 
 
-- 2026-12-18: La primera ejecución de v0.10.4-beta.1, run `50306545574`, falló en `Validate mod metadata` antes de las pruebas host y el build. Causa exacta: `mod.json` se serializó accidentalmente como una cadena JSON en vez de un objeto; `jq` devolvió `Cannot index string with string "geode"`. No hubo compilación ni artefacto. Corrección: reconstruir `mod.json` como objeto JSON desde el manifiesto válido anterior y validar que la raíz sea un objeto antes de consultar sus campos. El siguiente commit conserva la misma versión/código funcional; la compilación sigue pendiente.
+- 2026-12-18: La primera ejecución de v0.10.4-beta.1, run `50306545574`, falló en `Validate mod metadata` antes de las pruebas host y el build. Causa exacta: `mod.json` se serializó accidentalmente como una cadena JSON en vez de un objeto; `jq` devolvió `Cannot index string with string "geode"`. No hubo compilación ni artefacto. Corrección: reconstruir `mod.json` como objeto JSON desde el manifiesto válido anterior y validar que la raíz sea un objeto antes de consultar sus campos. El siguiente commit corrigió el manifiesto y añadió una validación explícita del tipo de raíz JSON; el build exitoso posterior está registrado en la sección 13.
