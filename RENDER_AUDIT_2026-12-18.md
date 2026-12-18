@@ -237,3 +237,17 @@ El usuario solicita consultar la muestra de FPS mínimo y la muestra de FPS máx
 Se añade una cabecera pura `PerformanceExtremes.hpp` con pruebas host para extremos, empates, ventanas vacías y valores NaN/infinito. No se modifica la ruta de dibujo ni se añade trabajo al ciclo de cada frame aparte de capturar un float de porcentaje al mismo ritmo de 0.5 s.
 
 **Validaciones pendientes al registrar:** versión v0.10.10-beta.1, CMake 0.10.10, 16 pruebas host, build Android64, ZIP/manifest/settings/PNG/ELF/SONAME, hashes del artefacto y prueba física del botón en Xiaomi.
+
+
+## Build y auditoría independiente — v0.10.10-beta.1
+
+- Commit fuente: `fa6e4ef7909f7d5915b9d3fbd46d63d9a0fab6c7`.
+- GitHub Actions run `50368195200`: `completed / success`; validación de metadatos, recursos/ajustes, 16 pruebas host, build Android64, verificación interna y upload completados.
+- Artifact ID `17258733576`, nombre `Render-v0.10.10-beta.1-Android64`.
+- Wrapper ZIP: 113,060 bytes; SHA-256 `062b19f02db8b94db3fef81e6675c8b740da5e51a194323a89c45897b69763cb`.
+- Paquete interno `damian.render.geode`: 113,827 bytes; SHA-256 `7857a1199b389ce75ffb6ef7b2d3b087a8c102292c947b81136f7f1674bfd7fc`.
+- Wrapper e inner package pasan `testzip`; el paquete contiene `changelog.md`, `mod.json`, `.geode_cache`, `about.md`, `logo.png` y la biblioteca Android64.
+- Manifiesto interno: ID `damian.render`, versión `v0.10.10-beta.1`, Geode `6.1.0`, GD Android `2.2091`; 20 ajustes. El manifiesto contiene 20 claves únicas coincidentes con las 20 claves únicas del código C++.
+- Logo PNG 128×128, 2,528 bytes, SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`; chunks IHDR/PLTE/tRNS/IDAT/IEND pasan CRC e IDAT se descomprime.
+- `damian.render.android64.so`: 378,656 bytes; ELF64 AArch64; SONAME exacto `damian.render.android64.so`; SHA-256 `08e5c6221c2ec5f5867c2b0d21ee0d8ab3a206dffd80bf069009bc69ceb727f0`.
+- La build no prueba todavía la interacción física del botón ni la legibilidad del panel en el Xiaomi. Esa confirmación requiere la captura del usuario.

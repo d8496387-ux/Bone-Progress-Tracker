@@ -8,7 +8,7 @@
 - Las tarjetas muestran FPS, objetos cargados, porcentaje y milisegundos del mismo punto histórico.
 - Añade dos pruebas host para extremos, empates, ventanas vacías y valores no finitos.
 - No cambia la captura de FPS, el planificador sombra ni el renderer nativo.
-- Build, auditoría del paquete y prueba en Xiaomi pendientes.
+- Actions run `50368195200` terminó `success`: 16 pruebas host, Android64, verificación interna y upload pasaron. Artifact `17258733576`; wrapper 113,060 bytes (SHA-256 `062b19f02db8b94db3fef81e6675c8b740da5e51a194323a89c45897b69763cb`); paquete interno 113,827 bytes (SHA-256 `7857a1199b389ce75ffb6ef7b2d3b087a8c102292c947b81136f7f1674bfd7fc`). ZIP, manifiesto/20 ajustes, PNG CRC/IDAT y ELF64 AArch64/SONAME validados independientemente. Prueba física del botón en Xiaomi pendiente.
 
 ## v0.10.9-beta.1 — perfilador móvil reorganizado
 
