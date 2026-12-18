@@ -93,6 +93,7 @@ std::uint32_t g_nativeBatchCount = 0;
 std::uint32_t g_nativeQuadCount = 0;
 std::uint32_t g_nativeTextureCount = 0;
 std::uint32_t g_renderCoreCandidateDraws = 0;
+std::uint32_t g_renderCoreMergeSavings = 0;
 
 struct PerformanceSample {
     double fps = 0.0;
@@ -108,6 +109,7 @@ struct PerformanceSample {
     std::uint32_t nativeQuadCount = 0;
     std::uint32_t nativeTextureCount = 0;
     std::uint32_t renderCoreCandidateDraws = 0;
+    std::uint32_t renderCoreMergeSavings = 0;
 };
 
 constexpr std::size_t kPerformanceSampleCapacity = 48;
@@ -698,6 +700,7 @@ void captureNativeRenderStats(PlayLayer* layer) {
     g_nativeQuadCount = 0;
     g_nativeTextureCount = 0;
     g_renderCoreCandidateDraws = 0;
+    g_renderCoreMergeSavings = 0;
     if (!layer || !layer->m_batchNodes) return;
 
     rendercore::BatchPlanner planner;
@@ -709,22 +712,53 @@ void captureNativeRenderStats(PlayLayer* layer) {
         auto* batch = static_cast<cocos2d::CCSpriteBatchNode*>(
             layer->m_batchNodes->objectAtIndex(i)
         );
-        if (!batch || !batch->m_pobTextureAtlas) continue;
+        if (!batch || !batch->isVisible() || !batch->m_pobTextureAtlas) continue;
 
         auto* texture = batch->getTexture();
         auto const textureName = texture ? texture->getName() : 0u;
         auto const quads = batch->m_pobTextureAtlas->getTotalQuads();
         if (quads == 0 || textureName == 0u) continue;
 
+        // Capture Cocos node-level state before two batches may even be
+        // considered adjacent merge candidates. Unknown state fails closed.
+        auto const transform = batch->nodeToParentTransform();
+        auto const vertexZ = batch->getVertexZ();
+        auto* parent = batch->getParent();
+        auto* shader = batch->getShaderProgram();
+        auto* camera = batch->getCamera();
+        auto* grid = batch->getGrid();
+
+        rendercore::RenderStateKey state{};
+        state.parentIdentity = reinterpret_cast<std::uintptr_t>(parent);
+        state.shaderProgramIdentity = reinterpret_cast<std::uintptr_t>(shader);
+        state.cameraIdentity = reinterpret_cast<std::uintptr_t>(camera);
+        state.gridIdentity = reinterpret_cast<std::uintptr_t>(grid);
+        state.transform = {
+            transform.a, transform.b, transform.c,
+            transform.d, transform.tx, transform.ty
+        };
+        state.vertexZ = vertexZ;
+        state.mergeable = parent != nullptr
+            && shader != nullptr
+            && grid == nullptr
+            && std::isfinite(transform.a)
+            && std::isfinite(transform.b)
+            && std::isfinite(transform.c)
+            && std::isfinite(transform.d)
+            && std::isfinite(transform.tx)
+            && std::isfinite(transform.ty)
+            && std::isfinite(vertexZ);
+
         auto const blend = batch->getBlendFunc();
         rendercore::NativeBatchInput input{
-            static_cast<std::uint32_t>(std::max(0, batch->getZOrder())),
+            static_cast<std::int32_t>(batch->getZOrder()),
             textureName,
             static_cast<std::uint16_t>(blend.src),
             static_cast<std::uint16_t>(blend.dst),
-            quads
+            quads,
+            state
         };
-        planner.append(input);
+        if (!planner.append(input)) continue;
 
         ++g_nativeBatchCount;
         g_nativeQuadCount += quads;
@@ -744,6 +778,7 @@ void captureNativeRenderStats(PlayLayer* layer) {
     g_nativeTextureCount = static_cast<std::uint32_t>(seenTextureCount);
     g_renderCoreCandidateDraws =
         static_cast<std::uint32_t>(planner.ranges().size());
+    g_renderCoreMergeSavings = planner.mergeSavings();
 }
 
 void recordPerformanceSample() {
@@ -766,7 +801,8 @@ void recordPerformanceSample() {
         g_nativeBatchCount,
         g_nativeQuadCount,
         g_nativeTextureCount,
-        g_renderCoreCandidateDraws
+        g_renderCoreCandidateDraws,
+        g_renderCoreMergeSavings
     };
     g_performanceSampleWrite =
         (g_performanceSampleWrite + 1) % kPerformanceSampleCapacity;
@@ -978,9 +1014,9 @@ void updatePerformanceGraph() {
     );
     std::snprintf(
         secondary, sizeof(secondary),
-        "B:%u CORE:%u Q:%u TEX:%u | V:%.2f M:%.2f R:%.2f | P:%u/%u",
+        "B:%u CORE:%u SAVE:%u Q:%u TEX:%u | V:%.2f M:%.2f R:%.2f | P:%u/%u",
         latest.nativeBatchCount, latest.renderCoreCandidateDraws,
-        latest.nativeQuadCount, latest.nativeTextureCount,
+        latest.renderCoreMergeSavings, latest.nativeQuadCount, latest.nativeTextureCount,
         latest.visibilityMs, latest.moveActionsMs, latest.rotationActionsMs,
         latest.particleUpdates, latest.particleDraws
     );
@@ -1917,6 +1953,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_nativeQuadCount = 0;
         g_nativeTextureCount = 0;
         g_renderCoreCandidateDraws = 0;
+        g_renderCoreMergeSavings = 0;
         closePerformanceGraph();
 
         if (Mod::get()->getSettingValue<bool>("reduce-object-glow")) {

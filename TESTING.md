@@ -1,16 +1,14 @@
-# Render v0.10.1-beta.3 — prueba de versión y botón de pausa
+# Render v0.10.2-beta.1 — instalación y pruebas
 
-> **Antes de instalar:** usa solo el archivo de la última ejecución completa y exitosa de Actions, con artefacto descargado y verificado. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.1-beta.3`, `geode: 6.1.0` sin prefijo `v` y GD `2.2091`.
+> **Antes de instalar:** utiliza solo el artefacto de la última ejecución Actions completa y exitosa. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.2-beta.1`, `geode: 6.1.0` sin prefijo `v` y GD `2.2091`.
 
-1. Conserva una sola copia de `damian.render`; Geode puede rechazar paquetes duplicados con el mismo ID.
-2. Instala el `damian.render.geode` de la última ejecución exitosa de Actions y reinicia Geometry Dash.
-3. En la lista de mods instalados, confirma `v0.10.1-beta.3`.
-4. Entra a un nivel y comprueba que el HUD indique `TESTER v0.10.1-beta.3`, junto al dispositivo, perfil y modo.
-5. Abre el menú de pausa y busca `GRAFICA`.
-6. Comprueba que no tape reanudar, práctica, reiniciar, editar ni salir.
-7. Pulsa `GRAFICA`; el panel debe abrirse y `CERRAR X` debe cerrarlo.
-8. Si la fila **Version** y el HUD no coinciden, comparte capturas de ambos y revisa si queda una copia antigua.
+1. Mantén una sola copia de `damian.render`.
+2. Instala el archivo `.geode` generado por la última ejecución Actions y reinicia Geometry Dash.
+3. Confirma `v0.10.2-beta.1` en la fila **Version** y en el HUD.
+4. Abre un nivel con muchos objetos y la gráfica de rendimiento.
+5. Revisa `B / CORE / SAVE`: `B` son los lotes nativos observados; `CORE` son rangos adyacentes con firma de estado compatible; `SAVE` es la diferencia teórica. No es FPS ni draw calls reales ahorradas.
+6. Comprueba que el nivel se ve igual que antes. RenderCore aún no emite draws alternativos.
+7. Prueba con un nivel normal, uno con muchos efectos y uno Platformer. Comprueba también pausa, checkpoints, completar, salir y volver a entrar.
+8. Envía capturas de la fila Version, HUD y gráfica, junto con cualquier error de Geode.
 
-**Nota sobre el changelog:** Geode puede cargar changelog/about desde la versión más reciente del índice, no desde el paquete local. Un changelog antiguo no demuestra por sí solo que el binario sea antiguo. Confirma la versión local con la fila **Version** y el `mod.json` interno.
-
-La prueba en el dispositivo sigue pendiente hasta que el usuario confirme el resultado.
+**Límite:** los tests host validan la lógica del planner; no reemplazan la prueba de GLES ni del aspecto visual en el Xiaomi. El backend sigue en modo sombra.

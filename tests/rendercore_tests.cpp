@@ -1,0 +1,180 @@
+#include "RenderCore.hpp"
+
+#include <cassert>
+#include <cstdint>
+#include <iostream>
+
+using rendercore::BatchPlanner;
+using rendercore::NativeBatchInput;
+using rendercore::RenderStateKey;
+
+namespace {
+RenderStateKey safeState() {
+    RenderStateKey state{};
+    state.parentIdentity = 1;
+    state.shaderProgramIdentity = 2;
+    state.cameraIdentity = 3;
+    state.transform = {1.f, 0.f, 0.f, 1.f, 0.f, 0.f};
+    state.mergeable = true;
+    return state;
+}
+
+NativeBatchInput batch(
+    std::int32_t z, std::uint32_t texture, std::uint16_t src,
+    std::uint16_t dst, std::uint32_t quads, RenderStateKey state
+) {
+    return NativeBatchInput{z, texture, src, dst, quads, state};
+}
+
+void testCompatibleAdjacentBatchesMerge() {
+    BatchPlanner p;
+    auto state = safeState();
+    assert(p.append(batch(0, 10, 1, 771, 12, state)));
+    assert(p.append(batch(0, 20, 1, 771, 8, state)));
+    assert(p.inputBatchCount() == 2);
+    assert(p.ranges().size() == 1);
+    assert(p.ranges()[0].textureCount == 2);
+    assert(p.ranges()[0].nativeBatchCount == 2);
+    assert(p.ranges()[0].quadCount == 20);
+    assert(p.mergeSavings() == 1);
+}
+
+void testTransformProgramAndParentBarriers() {
+    auto base = safeState();
+    auto changed = base;
+    changed.transform[4] = 0.25f;
+    BatchPlanner transform;
+    assert(transform.append(batch(0, 1, 1, 771, 1, base)));
+    assert(transform.append(batch(0, 2, 1, 771, 1, changed)));
+    assert(transform.ranges().size() == 2);
+
+    changed = base;
+    changed.shaderProgramIdentity = 90;
+    BatchPlanner program;
+    assert(program.append(batch(0, 1, 1, 771, 1, base)));
+    assert(program.append(batch(0, 2, 1, 771, 1, changed)));
+    assert(program.ranges().size() == 2);
+
+    changed = base;
+    changed.parentIdentity = 91;
+    BatchPlanner parent;
+    assert(parent.append(batch(0, 1, 1, 771, 1, base)));
+    assert(parent.append(batch(0, 2, 1, 771, 1, changed)));
+    assert(parent.ranges().size() == 2);
+}
+
+void testCameraAndGridBarriers() {
+    auto base = safeState();
+    auto changed = base;
+    changed.cameraIdentity = 92;
+    BatchPlanner camera;
+    assert(camera.append(batch(0, 1, 1, 771, 1, base)));
+    assert(camera.append(batch(0, 2, 1, 771, 1, changed)));
+    assert(camera.ranges().size() == 2);
+
+    changed = base;
+    changed.gridIdentity = 93;
+    changed.mergeable = false;
+    BatchPlanner grid;
+    assert(grid.append(batch(0, 1, 1, 771, 1, changed)));
+    assert(grid.append(batch(0, 2, 1, 771, 1, changed)));
+    assert(grid.ranges().size() == 2);
+}
+
+void testSignedZAndBlendAreExact() {
+    BatchPlanner p;
+    auto state = safeState();
+    assert(p.append(batch(-1, 1, 1, 771, 1, state)));
+    assert(p.append(batch(0, 2, 1, 771, 1, state)));
+    assert(p.append(batch(0, 3, 2, 771, 1, state)));
+    assert(p.ranges().size() == 3);
+    assert(p.ranges()[0].zOrder == -1);
+    assert(p.ranges()[1].zOrder == 0);
+    assert(p.ranges()[2].blendSrc == 2);
+}
+
+void testUnknownStateFailsClosed() {
+    BatchPlanner p;
+    auto state = safeState();
+    state.mergeable = false;
+    assert(p.append(batch(0, 1, 1, 771, 1, state)));
+    assert(p.append(batch(0, 2, 1, 771, 1, state)));
+    assert(p.ranges().size() == 2);
+    assert(p.mergeSavings() == 0);
+}
+
+void testSixTextureBoundary() {
+    BatchPlanner p;
+    auto state = safeState();
+    for (std::uint32_t i = 1; i <= 7; ++i) {
+        assert(p.append(batch(0, i, 1, 771, 1, state)));
+    }
+    assert(p.ranges().size() == 2);
+    assert(p.ranges()[0].textureCount == rendercore::kMaxTexturesPerRange);
+    assert(p.ranges()[0].nativeBatchCount == 6);
+    assert(p.ranges()[1].firstNativeBatch == 6);
+    assert(p.mergeSavings() == 5);
+}
+
+void testAbaOrderIsPreserved() {
+    BatchPlanner p;
+    auto a = safeState();
+    auto b = a;
+    b.vertexZ = 1.f;
+    assert(p.append(batch(0, 10, 1, 771, 1, a)));
+    assert(p.append(batch(0, 20, 1, 771, 1, b)));
+    assert(p.append(batch(0, 30, 1, 771, 1, a)));
+    assert(p.ranges().size() == 3);
+    assert(p.ranges()[0].firstNativeBatch == 0);
+    assert(p.ranges()[1].firstNativeBatch == 1);
+    assert(p.ranges()[2].firstNativeBatch == 2);
+    assert(p.ranges()[0].textures[0] == 10);
+    assert(p.ranges()[1].textures[0] == 20);
+    assert(p.ranges()[2].textures[0] == 30);
+}
+
+void testInvalidInputsAreRejected() {
+    BatchPlanner p;
+    auto state = safeState();
+    assert(!p.append(batch(0, 0, 1, 771, 4, state)));
+    assert(!p.append(batch(0, 10, 1, 771, 0, state)));
+    assert(p.inputBatchCount() == 0);
+    assert(p.rejectedBatchCount() == 2);
+    assert(p.ranges().empty());
+}
+
+void testQuadTotalsUse64Bits() {
+    BatchPlanner p;
+    auto state = safeState();
+    assert(p.append(batch(0, 1, 1, 771, 0xfffffff0u, state)));
+    assert(p.append(batch(0, 2, 1, 771, 0x30u, state)));
+    assert(p.ranges().size() == 1);
+    assert(p.ranges()[0].quadCount == 0x100000020ull);
+    assert(p.inputQuadCount() == 0x100000020ull);
+}
+
+void testClearResetsCounters() {
+    BatchPlanner p;
+    assert(!p.append(batch(0, 0, 1, 771, 1, safeState())));
+    p.clear();
+    assert(p.inputBatchCount() == 0);
+    assert(p.rejectedBatchCount() == 0);
+    assert(p.inputQuadCount() == 0);
+    assert(p.ranges().empty());
+}
+} // namespace
+
+int main() {
+    testCompatibleAdjacentBatchesMerge();
+    testTransformProgramAndParentBarriers();
+    testCameraAndGridBarriers();
+    testSignedZAndBlendAreExact();
+    testUnknownStateFailsClosed();
+    testSixTextureBoundary();
+    testAbaOrderIsPreserved();
+    testInvalidInputsAreRejected();
+    testQuadTotalsUse64Bits();
+    testClearResetsCounters();
+    std::cout << "RenderCore planner tests passed (10 cases).\n";
+    return 0;
+}

@@ -84,3 +84,10 @@ La imagen del paquete original se abrió y validó; para evitar una transferenci
 - Dimensiones: 128×128; IDAT descomprimible.
 
 El intento previo de PNG aún estaba corrupto: Actions run `50219372420` lo detectó en la validación previa al build y detuvo el proceso antes de compilar. Este fallo es una protección correcta, no un paquete instalable. Nuevo commit con el PNG reexportado y próxima ejecución Actions pendientes.
+
+
+## Confirmación de baseline y desarrollo RenderCore — 2026-12-18
+
+El usuario confirmó que `v0.10.1-beta.3` aparece correctamente en Geode en su Xiaomi. Esto demuestra identificación/instalación de esa versión; no demuestra mejoras de rendimiento, funcionamiento del botón de pausa ni un renderer GLES propio.
+
+La nueva revisión `v0.10.2-beta.1` amplía el planner sombra con firmas de estado Cocos (padre, shader, cámara, grid, transformación afín y vertex Z), Z-order con signo y contadores de quads de 64 bits. Añade 10 pruebas host y una etapa CI antes del build Android. La ruta nativa sigue dibujando el nivel; no se sustituye ningún draw. Compilación y prueba física de esta nueva revisión pendientes.

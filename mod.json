@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.10.1-beta.3",
+  "version": "v0.10.2-beta.1",
   "developer": "Damian",
-  "description": "RenderCore Android: botón de gráfica adaptado dinámicamente al espacio libre del menú de pausa.",
+  "description": "RenderCore Android: planificador propio de lotes con validacion estricta del estado nativo; la ruta de dibujo original sigue activa.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -163,7 +163,7 @@
     },
     "performance-graph": {
       "name": "Boton de grafica de rendimiento",
-      "description": "Muestra un panel en el nivel con 24 segundos de FPS, tiempo por frame, objetos cargados, coste de visibilidad/movimientos/rotaciones y actividad de partículas.",
+      "description": "Muestra FPS, tiempo por frame, objetos, coste de rutinas, particulas y candidatos/ahorros teoricos de RenderCore.",
       "type": "bool",
       "default": true
     },
@@ -175,7 +175,7 @@
     },
     "renderer-shadow-analysis": {
       "name": "RenderCore - analisis de lotes GLES 2.0",
-      "description": "Inspecciona lotes nativos y calcula agrupaciones candidatas respetando profundidad y mezcla. No sustituye todavía el renderizado de Geometry Dash.",
+      "description": "Analiza lotes nativos en orden y agrupa solo candidatos adyacentes con la misma Z, mezcla, shader, camara, padre y transformacion. Calcula ahorros potenciales; no emite dibujos ni sustituye el renderizado nativo.",
       "type": "bool",
       "default": true
     }

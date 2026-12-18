@@ -1,13 +1,14 @@
 # Changelog
 
-## v0.10.1-beta.3 — correcciones de manifiesto y recursos
-- Sustituye la etiqueta inválida `-test.3` por `-beta.3`, aceptada por Geode.
-- Reexporta el logo original con paleta optimizada de 32 colores (128×128); CRC y descompresión validados. CI comprueba CRC, descompresión y coincidencia del logo dentro del paquete. El artefacto anterior `50218606732` fue rechazado tras detectar corrupción de CRC.
-- Normaliza a ASCII los 14 nombres de ajustes que contenían tildes o guiones largos.
-- Mantiene las 20 claves de ajustes sincronizadas con el código; valores predeterminados, rangos y listas comprobados.
-- Mantiene `mod.json.geode` como `6.1.0` sin `v`, necesario para la comparación CMake del SDK fijado.
-- Añade validación estricta de etiquetas al workflow para que un `-test` no alcance la compilación.
-- Compilación y prueba en dispositivo de esta revisión pendientes hasta completar Actions y confirmación física.
+## v0.10.2-beta.1 — RenderCore: planificación con estado y pruebas
+
+- Amplía el planificador propio para comparar shader, padre, cámara, grid, matriz afín, vertex Z, Z-order con signo y mezcla antes de agrupar lotes adyacentes.
+- Los estados desconocidos y grids activos fallan de forma segura y permanecen en rangos individuales.
+- Conserva el orden de entrada, separa rangos al exceder seis texturas y acumula quads en 64 bits.
+- Añade 10 casos de pruebas host y los ejecuta en GitHub Actions antes de compilar Android64.
+- El panel añade `SAVE`, fusiones potenciales calculadas; no representa FPS ni draw calls reales ahorradas.
+- RenderCore sigue siendo sombra: Geometry Dash mantiene el dibujo nativo. El backend GLES propio aún no está activado.
+- El usuario confirmó que v0.10.1-beta.3 ya muestra la versión correcta en su dispositivo. Esta revisión necesita una nueva prueba física.
 
 ## v0.10.1-test.3 — intento anterior, etiqueta no válida para el loader
 - Se conserva en el historial, pero la auditoría posterior detectó que `-test` no es un `VersionTag` aceptado por Geode. No reutilizar ni distribuir esa versión.
@@ -40,3 +41,4 @@
 ## v0.8.0-test.1 — ULDM nativo y diagnóstico
 ## v0.7.2-test.1 — retirada del culling costoso
 ## v0.7.1-test.2 — corrección de manifiesto y validación Android64
+

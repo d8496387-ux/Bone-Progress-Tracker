@@ -22,8 +22,8 @@ This file is the persistent project handoff. At the beginning of every Render ta
 Render is intended to provide FPS/diagnostic overlays, particle controls, adaptive performance options, experimental ShaderLayer render-target scaling, device profiles, critical-lag relief, a performance graph, individual glow handling, and RenderCore analysis.
 
 Do not overstate capabilities:
-- RenderCore currently analyses candidate GLES 2.0 batch groupings while preserving order/blend/depth constraints.
-- It does not yet replace Geometry Dash's native renderer and does not currently issue a replacement draw pipeline.
+- RenderCore v0.10.2-beta.1 analyses contiguous batch candidates with captured parent/shader/camera/grid/transform/vertex-Z/Z/blend state, exact input-order preservation and host tests.
+- It still does not replace Geometry Dash's native renderer and does not issue replacement draw calls. The native path remains authoritative.
 - A feature may be described as implemented, compiled, or device-tested only when evidence supports that exact status.
 - Never hardcode a release version in the HUD; read the loaded mod metadata with `Mod::get()->getVersion().toVString()`.
 - Never claim a device test passed unless the user confirms it.
@@ -55,7 +55,8 @@ Important version-format note:
 - `v0.10.1-test.1`: pause-menu graph button placement attempt; package was built for Geode 6.0.0 in a previous run.
 - `v0.10.1-test.2`: compatibility/metadata correction for Geode 6.1.0 and pause-button testing. Successfully built; its Android64 package was verified in Actions run `50212493568`.
 - `v0.10.1-test.3`: the archive and Android64 ELF compiled and passed prior Actions checks, but its `-test.3` tag is rejected by Geode's VersionInfo parser. Do not treat it as an installable release. Original artifact: 100,925 bytes; SHA-256 `6fde61eafb31bcb7e1a7d361d606d965dca2d2327c196da972773ac082e7816f`.
-- `v0.10.1-beta.3`: valid Geode version tag and ASCII setting labels; however, first CI artifact from `dfdfed7b0abc42a4255d11a23c072b438a80dbe9` (Actions run `50218606732`) was rejected after independent PNG verification found three altered logo bytes and invalid PLTE/IDAT CRCs. Do NOT install/distribute that artifact. A byte-exact logo replacement and stricter CI checks are being committed; new build and device test pending.
+- `v0.10.1-beta.3`: final source commit `9ad775251b74106e08a70d9f9892c6563ee6ca9d` built successfully in Actions run `50219674213` (validation, Android64 build, package verification and upload all passed; artifact `17191793438`). The user installed it and confirmed Geode now displays the correct version on the Xiaomi. This confirms version identification/installation only, not custom rendering or performance gains.
+- `v0.10.2-beta.1`: state-aware shadow planner, theoretical merge-savings metric and 10 host unit cases. Source/CI changes in progress; build and new device test pending.
 
 The pause-menu button in test.1/test.2 is intended to be added after native pause controls exist, scan their menu-item hitboxes, and choose an available space in the main pause layer. The user has not yet confirmed that the button is visible or works on-device.
 
@@ -81,6 +82,8 @@ This repository state was inspected before the continuity update. At that point,
 4. Preserve existing functionality and keep the edit narrowly scoped to the requested fix.
 4a. Before any package build, validate `mod.json.version` against Geode's actual VersionTag grammar; never accept an arbitrary suffix such as `-test` merely because it begins with `v`.
 4b. Validate PNG CRCs and actual image decoding, compare every setting key with source references, and validate all defaults/ranges/lists.
+4c. For RenderCore changes, run the host-only test executable before Android build. Treat reductions as theoretical until actual GL calls and on-device output are measured.
+4d. Never hook/skip `CCSpriteBatchNode::draw` or activate a replacement pipeline until the renderer roadmap's state inventory, geometry capture, rollback, visual comparison and device gates pass.
 5. Update this file in the SAME commit as every code, configuration, version, build-workflow, or release-process edit. Add a dated entry under “Change log” describing files changed, the reason, and build result (or mark it pending).
 6. Commit changes to branch `render` only after checking the branch head again. Use an expected-head/CAS update; if the branch moved, re-read and reconcile rather than overwriting.
 7. Wait for the complete GitHub Actions run triggered by the new commit. Check the final conclusion and every relevant step, including validation, Android64 build, package verification, and artifact upload.
@@ -117,7 +120,15 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 - 2026-12-17: Prepared `v0.10.1-test.3`: bumped `mod.json`; changed the HUD to read Geode's loaded version through `Mod::get()->getVersion().toVString()`; synchronized README, about, changelog, testing, and build instructions; restricted the Render build workflow to branch `render`; and added a check that the numeric CMake base version matches the manifest version. Actions run `50214310440` completed successfully for this source commit. The inner package hash and size are recorded in the version history above; device testing remains pending.
 
 
-## 10. Mandatory audit record — 2026-12-18
+## 10. RenderCore development state
+
+- Current target candidate: `v0.10.2-beta.1`; build pending until Actions completes.
+- Work: state-aware contiguous planner, exact transform and Cocos state signature, signed Z-order, 64-bit quad accumulation, theoretical merge-saving metric, host tests and CI gate.
+- Tests cover state equality, transform/program/parent/camera/grid barriers, signed Z, blend, six-texture boundary, preserved A-B-A order, invalid inputs, 64-bit totals and clear/reset.
+- The user confirmed that the v0.10.1-beta.3 version appears correctly in Geode on-device. That does not confirm the new planner or actual GL backend.
+- Read `RENDER_CORE_ROADMAP.md` before future renderer edits.
+
+## 10A. Mandatory audit record — 2026-12-18
 
 Read `RENDER_AUDIT_2026-12-18.md` before packaging or reinstalling Render. Do not reuse Actions artifact `50218606732`: it compiled, but independent CRC validation rejected its PNG.
 
@@ -141,3 +152,5 @@ Hard stops for every future release:
 - 2026-12-18: Reaudited Actions artifact `50218606732`: build/package steps completed, but independent inspection found PLTE/IDAT CRC failures caused by three altered logo bytes. Rejected the artifact. Restored exact 4,360-byte PNG from the user's original package (SHA-256 `1097bf603aa742a17d9bd6da325daa6f5d9510e97e646d082d5c71ee2ccde145`). Added CI checks for PNG CRC/decompression and package byte equality, settings/code parity and values, ASCII names, ELF AArch64 and SONAME. Corrected Python escape sequences; PNG validator dry-run passed. New Actions run and device test pending.
 
 - 2026-12-18: Actions run `50219372420` detected invalid PLTE CRC in the previous source logo and stopped before compilation; that is the expected safety gate. Re-exported the visually preserved original logo as an optimized 32-color PNG (2,528 bytes; SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`); checked 128×128 dimensions, IHDR/PLTE/tRNS/IDAT/IEND CRCs, and IDAT decompression before upload. This is not byte-identical to the user upload but is a verified re-encoding of its visual. New commit/build pending; never install artifacts from runs `50218606732`, `50219202462`, or `50219372420`.
+
+- 2026-12-18: User confirmed v0.10.1-beta.3 now displays correctly in Geode on the Xiaomi. This confirms installed-version identification only. Began v0.10.2-beta.1: added state-aware planner, theoretical merge metric, 10 host tests and CI test gate; bumped manifest/CMake base to 0.10.2 and updated docs/roadmap/audit. Android Actions and new device tests pending.

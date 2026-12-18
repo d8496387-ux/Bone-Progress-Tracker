@@ -109,6 +109,16 @@ jobs:
           print(f"settings: {len(settings)} IDs match code; names/defaults/ranges/one-of valid")
           PY
 
+      - name: Test RenderCore planner on host
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic \
+            -Isrc/renderer \
+            tests/rendercore_tests.cpp src/renderer/RenderCore.cpp \
+            -o /tmp/rendercore-tests
+          /tmp/rendercore-tests
+
       - name: Build Geode mod for Android64
         id: build
         uses: geode-sdk/build-geode-mod@main
