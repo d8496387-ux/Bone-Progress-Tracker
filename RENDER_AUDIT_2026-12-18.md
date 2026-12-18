@@ -199,3 +199,18 @@ El origen del texto pequeño en v0.10.7 es el uso de escalas 0.24–0.28 en chat
 - Los 20 IDs de ajustes coinciden con el código, los defaults/rangos/opciones son válidos y todas las dependencias enable-if apuntan a ajustes booleanos existentes.
 - Actions run 50358094502 finalizó success en todos los pasos. Artefacto ID 17253804911; wrapper 108,232 bytes (SHA-256 fef3ff9331b06f52f99feecaf35e42cde232c7083dea02fdc3eaaaa318bd3a71); paquete interno 108,759 bytes (SHA-256 28eb5e3c9dfdfdf8b0def6958115a3a38800313bbc1655298c4e124c43582f7f). ZIP, PNG CRC/IDAT, ELF64 AArch64 y SONAME validados.
 - No se encontró incompatibilidad por ortografía, tildes o nombre de versión. Prueba física de v0.10.8-beta.1 en Xiaomi pendiente.
+
+## Revisión visual del perfilador — v0.10.9-beta.1
+
+La captura nueva muestra que el autoajuste de v0.10.8 evita salir del ancho, pero no garantiza legibilidad: varias métricas muy largas se reducen a una escala efectiva pequeña y la fila principal queda demasiado cerca de la curva de tiempo por frame.
+
+La corrección fuente:
+- separa FPS/frame/objetos/pico, B/CORE/SAVE/Q/TEX y COST V/M/R/partículas en tres filas;
+- conserva los contadores de los diez bloqueos, los campos del resumen Z, las 16 entradas de la traza y los detalles GLES;
+- reduce etiquetas redundantes, sin borrar los valores medidos;
+- amplía el panel al 92% del ancho y 94% del alto;
+- reubica las curvas a height - 100 y height - 164 y limita su altura a 30 unidades para evitar la colisión visual con las filas de datos.
+
+No se cambia el código de captura de frames, el planificador sombra, el orden Z ni el renderer nativo.
+
+**Validaciones pendientes al registrar esta revisión:** comprobar manifiesto v0.10.9-beta.1, CMake 0.10.9, Geode 6.1.0, GD Android 2.2091, parity de los 20 ajustes, PNG CRC/IDAT, 14 pruebas host, build Android64, paquete interno, ELF64 AArch64 y SONAME. No hay todavía resultado CI ni confirmación física de legibilidad en el Xiaomi.

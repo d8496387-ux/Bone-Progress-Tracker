@@ -77,3 +77,11 @@ Nunca interceptar o saltar `CCSpriteBatchNode::draw` ni emitir un draw alternati
 - El ajuste se aplica tanto al crear las etiquetas como después de cada actualización dinámica.
 - Escalas preferidas de 0.42–0.48 para filas de datos; la escala efectiva puede ser menor en una cadena especialmente larga.
 - No cambia muestras, traza, planner, barrera Z ni llamadas de dibujo.
+
+### Reorganización de lectura en móvil (v0.10.9-beta.1)
+
+- Divide las métricas en tres filas cortas: FPS/frame/objetos/pico; B/CORE/SAVE/Q/TEX; coste V/M/R y partículas.
+- Mantiene los diez bloqueos, los contadores de orden Z, hasta 16 entradas A/B y el inventario de capacidades GLES.
+- Panel: 92% del ancho y 94% del alto disponible.
+- Mueve el gráfico de tiempo por frame y reduce la altura vertical de ambas curvas para dejar un espacio claro antes de los diagnósticos.
+- No cambia cómo se miden los frames, el planner, la barrera Z ni las llamadas de dibujo nativas.

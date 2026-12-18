@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.10.9-beta.1 — perfilador móvil reorganizado
+
+- Divide las lecturas principales en tres filas: FPS/frame/objetos/pico, lotes/CORE/SAVE/Q/TEX y costes V/M/R/partículas.
+- Acorta las cadenas de bloqueos, resumen Z, secuencia A/B e inventario GLES sin retirar sus contadores.
+- Amplía el panel a 92% del ancho y 94% del alto disponible.
+- Separa verticalmente las dos gráficas y desplaza el renglón de tiempo por frame para que no comparta zona con los diagnósticos.
+- No cambia la captura de muestras, el planner, la barrera Z ni el renderer nativo.
+- Build y auditoría del artefacto pendientes; la prueba en el Xiaomi requiere confirmación.
+
 ## v0.10.8-beta.1 — corrección de tamaño y desbordamiento de etiquetas
 
 - Añade setPerformanceGraphLabel: después de actualizar texto, mide el ancho de la etiqueta y calcula la escala que cabe en el panel con un margen interior.

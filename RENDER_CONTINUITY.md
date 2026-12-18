@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-18 (America/Bogota) — version/encoding audit v0.10.8-beta.1
+Last updated: 2026-12-18 (America/Bogota) — profiler layout revision v0.10.9-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -122,7 +122,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 ## 10. RenderCore development state
 
-- Last device-observed build: `v0.10.7-beta.1`; user screenshot confirms separated rows but the diagnostic text remains too small. Current candidate `v0.10.8-beta.1` uses larger preferred font scales and auto-fits each live label to the panel's inner width; the Z barrier stays active.
+- Last device-observed build: `v0.10.7-beta.1`; user screenshot confirms separated rows but the diagnostic text remains too small. Current candidate `v0.10.9-beta.1` splits long metric strings across short rows, gives the frame-time graph more vertical separation, and widens/tallens the panel; the Z barrier stays active.
 - v0.10.4: state-aware contiguous planner, camera eye/center/up signature, blocker diagnostics, read-only GLES inventory and host tests. The on-device test confirms `CA:0`; `Z:16` is now the visible barrier.
 - Tests cover state equality, transform/program/parent/camera/grid barriers, signed Z, blend, six-texture boundary, preserved A-B-A order, invalid inputs, 64-bit totals, clear/reset, extension tokens, and equivalent/different/unknown camera states.
 - The v0.10.4 screenshot reports `B:16 CORE:16 SAVE:0`, `CA:0` and `Z:16`; other blocker counters are zero. Render reports 81.2 FPS / 90 Hz and 12.0 ms for the captured frame, with a session peak of 1618.6 ms. GLES identifies OpenGL ES 3.2 / Adreno 642L. This confirms the new camera signature on-device, not a renderer backend or performance gain.
@@ -133,7 +133,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 Read `RENDER_AUDIT_2026-12-18.md` before packaging or reinstalling Render. Do not reuse Actions artifact `50218606732`: it compiled, but independent CRC validation rejected its PNG.
 
 Hard stops for every future release:
-- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.8-beta.1`.
+- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.9-beta.1`.
 - Keep `mod.json.geode` exactly `6.1.0` without `v` for this pinned build. Runtime parser allowance does not override the CMake comparison.
 - Validate every PNG chunk CRC and decode the logo; visual appearance alone does not detect a corrupt PLTE.
 - Confirm all 20 setting IDs exactly match code, validate types/defaults/ranges/one-of, and keep the display names ASCII for the current game font.
@@ -347,3 +347,21 @@ Resultado: v0.10.7-beta.1 (source commit `09f958999cba18a16164426c2b83924f9c4ca8
 - No se hallaron faltas de ortografía o codificación que impidan cargar el mod. Los acentos omitidos en nombres son una decisión visual, no una incompatibilidad.
 
 **Artefacto auditado:** wrapper SHA-256 fef3ff9331b06f52f99feecaf35e42cde232c7083dea02fdc3eaaaa318bd3a71; paquete interno SHA-256 28eb5e3c9dfdfdf8b0def6958115a3a38800313bbc1655298c4e124c43582f7f. Device test pendiente.
+
+## 20. Continuidad — redistribución visual del perfilador (v0.10.9-beta.1)
+
+**Captura aportada por el usuario — 2026-12-18:**
+- Render aparece abierto en pantalla horizontal y el contador FPS está activo.
+- La línea larga de FPS/frame/objetos/peak pasa por la zona inferior de la gráfica de tiempo por frame; las gráficas y la zona de texto quedan visualmente demasiado próximas.
+- Las cadenas extensas de diagnóstico se encogen para caber en una sola línea, por lo que los valores son difíciles de leer aunque el ajuste evite el recorte.
+- La traza, contadores y GPU sí están presentes en la captura; no se deben eliminar al mejorar el diseño.
+
+**Cambios de v0.10.9-beta.1:**
+- Divide la lectura principal en tres filas: FPS/frame/objetos/pico; B/CORE/SAVE/Q/TEX; y costes V/M/R con actividad de partículas.
+- Acorta el texto de BLOQ, resumen Z, secuencia A/B y capacidades GLES conservando todos sus valores.
+- Aumenta el panel a 92% del ancho y 94% del alto disponible.
+- Ajusta las líneas base de las gráficas a height - 100 y height - 164, con altura máxima 30; los títulos quedan 22 unidades por encima del máximo de cada curva.
+- Coloca las ocho filas de datos entre y=118 y y=6, con separación uniforme de 16 unidades.
+- No modifica el muestreo, la planificación sombra, m_batchNodes, la barrera Z, las métricas recogidas ni el renderer nativo.
+
+**Estado:** cambios fuente/documentación preparados; validación CI, build Android64, auditoría del .geode y prueba física quedan pendientes. No afirmar que el texto ya se vea correctamente en el Xiaomi hasta recibir otra captura.
