@@ -228,3 +228,12 @@ No se cambia el código de captura de frames, el planificador sombra, el orden Z
 - PNG logo 128×128, 2,528 bytes, SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`; chunks IHDR/PLTE/tRNS/IDAT/IEND con CRC correcto e IDAT descomprimible.
 - Biblioteca `damian.render.android64.so`: 369,984 bytes; ELF64, Machine AArch64, SONAME exacto `damian.render.android64.so`; SHA-256 `0e6873e5d441f80ac9a67a095cf6a7e079e508cb3998b59a64a1861386328f2a`.
 - Esta auditoría valida el artefacto generado; no sustituye la instalación ni la revisión visual en el Xiaomi. La prueba física y la confirmación de legibilidad siguen pendientes.
+
+
+## Cambio de interfaz — inspector de extremos FPS v0.10.10-beta.1
+
+El usuario solicita consultar la muestra de FPS mínimo y la muestra de FPS máximo, incluyendo FPS, objetos cargados y porcentaje del nivel. La implementación añade `levelPercent` a `PerformanceSample`, usando `PlayLayer::getCurrentPercent()` al registrar la misma muestra de 0.5 s. El botón EXTREMOS abre dos tarjetas, cada una con FPS, objetos, porcentaje y frame time del mismo punto histórico. Las muestras proceden del búfer circular de hasta 48 puntos (aprox. 24 s); el selector ignora valores FPS no finitos y conserva la primera ocurrencia de cada extremo.
+
+Se añade una cabecera pura `PerformanceExtremes.hpp` con pruebas host para extremos, empates, ventanas vacías y valores NaN/infinito. No se modifica la ruta de dibujo ni se añade trabajo al ciclo de cada frame aparte de capturar un float de porcentaje al mismo ritmo de 0.5 s.
+
+**Validaciones pendientes al registrar:** versión v0.10.10-beta.1, CMake 0.10.10, 16 pruebas host, build Android64, ZIP/manifest/settings/PNG/ELF/SONAME, hashes del artefacto y prueba física del botón en Xiaomi.

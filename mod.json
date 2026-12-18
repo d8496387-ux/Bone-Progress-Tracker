@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.10.9-beta.1",
+  "version": "v0.10.10-beta.1",
   "developer": "Damian",
-  "description": "RenderCore Android: perfilador móvil reorganizado con métricas separadas y gráficas despejadas; render nativo conservado.",
+  "description": "RenderCore Android: análisis de FPS mínimo/máximo con objetos y progreso muestreados; render nativo conservado.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },

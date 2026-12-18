@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.10.10-beta.1 — análisis de los extremos de FPS
+
+- Añade el botón EXTREMOS al perfilador; abre un panel comparativo MINIMO/MAXIMO.
+- Busca ambos extremos en las últimas 48 muestras (hasta 24 segundos), ignorando FPS no finitos y conservando la primera muestra en caso de empate.
+- Cada muestra ahora guarda el porcentaje del nivel obtenido mediante PlayLayer::getCurrentPercent junto con FPS, objetos y frame time.
+- Las tarjetas muestran FPS, objetos cargados, porcentaje y milisegundos del mismo punto histórico.
+- Añade dos pruebas host para extremos, empates, ventanas vacías y valores no finitos.
+- No cambia la captura de FPS, el planificador sombra ni el renderer nativo.
+- Build, auditoría del paquete y prueba en Xiaomi pendientes.
+
 ## v0.10.9-beta.1 — perfilador móvil reorganizado
 
 - Divide las lecturas principales en tres filas: FPS/frame/objetos/pico, lotes/CORE/SAVE/Q/TEX/GLOW y costes V/M/R/partículas.

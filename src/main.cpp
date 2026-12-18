@@ -21,6 +21,7 @@
 #include <unistd.h>
 #include <utility>
 #include "renderer/RenderCore.hpp"
+#include "renderer/PerformanceExtremes.hpp"
 #include "renderer/RenderCapabilities.hpp"
 #include <vector>
 
@@ -105,6 +106,7 @@ struct PerformanceSample {
     double fps = 0.0;
     double frameMs = 0.0;
     std::uint32_t objectCount = 0;
+    double levelPercent = -1.0;
     double visibilityMs = 0.0;
     double moveActionsMs = 0.0;
     double rotationActionsMs = 0.0;
@@ -127,6 +129,7 @@ std::size_t g_performanceSampleCount = 0;
 
 bool g_performanceGraphVisible = false;
 CCDrawNode* g_performanceGraphPanel = nullptr;
+CCDrawNode* g_fpsExtremesOverlay = nullptr;
 CCDrawNode* g_fpsGraphNode = nullptr;
 CCDrawNode* g_frameTimeGraphNode = nullptr;
 CCLabelBMFont* g_performanceGraphPrimary = nullptr;
@@ -141,6 +144,7 @@ CCNode* g_performanceGraphOwner = nullptr;
 std::vector<std::pair<GameObject*, bool>> g_originalObjectGlowVisibility;
 std::uint32_t g_optimizedObjectGlowCount = 0;
 void updatePerformanceGraph();
+void dismissFpsExtremesOverlay();
 
 std::string readAndroidBuildString(JNIEnv* env, jclass buildClass, char const* fieldName) {
     auto const field = env->GetStaticFieldID(
@@ -831,14 +835,24 @@ void captureNativeRenderStats(PlayLayer* layer) {
 void recordPerformanceSample() {
     auto* layer = PlayLayer::get();
     std::uint32_t objectCount = 0;
+    double levelPercent = -1.0;
     if (layer && layer->m_objects) {
         objectCount = static_cast<std::uint32_t>(layer->m_objects->count());
+    }
+    if (layer && layer->m_level) {
+        auto const currentPercent = layer->getCurrentPercent();
+        if (std::isfinite(currentPercent)) {
+            levelPercent = std::clamp(
+                static_cast<double>(currentPercent), 0.0, 100.0
+            );
+        }
     }
 
     g_performanceSamples[g_performanceSampleWrite] = PerformanceSample{
         g_measuredFps,
         g_lastFrameMs,
         objectCount,
+        levelPercent,
         g_visibilityMs,
         g_moveActionsMs,
         g_rotationActionsMs,
@@ -1020,6 +1034,7 @@ void addPauseDiagnostics(PauseLayer* layer) {
 
 
 void closePerformanceGraph() {
+    dismissFpsExtremesOverlay();
     if (g_performanceGraphPanel) {
         g_performanceGraphPanel->removeFromParentAndCleanup(true);
     }
@@ -1295,6 +1310,205 @@ void updatePerformanceGraph() {
 }
 
 
+void dismissFpsExtremesOverlay() {
+    if (g_fpsExtremesOverlay) {
+        g_fpsExtremesOverlay->removeFromParentAndCleanup(true);
+    }
+    g_fpsExtremesOverlay = nullptr;
+}
+
+void openFpsExtremesOverlay(
+    CCObject* closeTarget, SEL_MenuHandler closeHandler
+) {
+    if (!g_performanceGraphPanel || !closeTarget || !closeHandler) {
+        return;
+    }
+    dismissFpsExtremesOverlay();
+
+    auto const panelSize = g_performanceGraphPanel->getContentSize();
+    auto const overlay = CCDrawNode::create();
+    if (!overlay) {
+        return;
+    }
+    overlay->setContentSize(panelSize);
+    overlay->setAnchorPoint({0.f, 0.f});
+    overlay->setPosition({0.f, 0.f});
+    overlay->drawRect(
+        {0.f, 0.f}, {panelSize.width, panelSize.height},
+        ccColor4F{0.008f, 0.016f, 0.035f, 0.78f},
+        0.f, ccColor4F{0.f, 0.f, 0.f, 0.f}
+    );
+    g_performanceGraphPanel->addChild(overlay, 2000);
+    g_fpsExtremesOverlay = overlay;
+
+    auto const cardWidth = std::min(
+        panelSize.width - 20.f, std::max(180.f, panelSize.width * 0.82f)
+    );
+    auto const cardHeight = std::min(panelSize.height - 20.f, 182.f);
+    if (cardWidth < 160.f || cardHeight < 130.f) {
+        dismissFpsExtremesOverlay();
+        return;
+    }
+
+    auto* card = CCDrawNode::create();
+    if (!card) {
+        dismissFpsExtremesOverlay();
+        return;
+    }
+    card->setContentSize({cardWidth, cardHeight});
+    card->setAnchorPoint({0.f, 0.f});
+    card->setPosition({
+        (panelSize.width - cardWidth) * 0.5f,
+        (panelSize.height - cardHeight) * 0.5f
+    });
+    card->drawRect(
+        {0.f, 0.f}, {cardWidth, cardHeight},
+        ccColor4F{0.025f, 0.045f, 0.085f, 0.99f},
+        1.5f, ccColor4F{0.28f, 0.58f, 0.88f, 0.95f}
+    );
+    overlay->addChild(card, 10);
+
+    auto const count = std::min(
+        g_performanceSampleCount, kPerformanceSampleCapacity
+    );
+    auto const first = (
+        g_performanceSampleWrite + kPerformanceSampleCapacity - count
+    ) % kPerformanceSampleCapacity;
+    auto sampleAt = [&](std::size_t index) -> PerformanceSample const& {
+        return g_performanceSamples[
+            (first + index) % kPerformanceSampleCapacity
+        ];
+    };
+    auto const extremes = rendercore::findFpsExtremeIndices(count, sampleAt);
+    PerformanceSample const* minimum = nullptr;
+    PerformanceSample const* maximum = nullptr;
+    if (extremes.found) {
+        minimum = &sampleAt(extremes.minimumIndex);
+        maximum = &sampleAt(extremes.maximumIndex);
+    }
+
+    auto addLabel = [&](CCNode* parent, char const* value, CCPoint position,
+                        float preferredScale, ccColor3B color) {
+        auto* label = CCLabelBMFont::create(value, "chatFont.fnt");
+        if (!label) {
+            return static_cast<CCLabelBMFont*>(nullptr);
+        }
+        label->setAnchorPoint({0.f, 0.5f});
+        label->setPosition(position);
+        label->setColor(color);
+        parent->addChild(label, 20);
+        setPerformanceGraphLabel(label, value, preferredScale);
+        return label;
+    };
+
+    char title[96] = {};
+    std::snprintf(
+        title, sizeof(title), "EXTREMOS DE FPS | ULTIMOS 24 s | %zu PUNTOS",
+        count
+    );
+    addLabel(
+        card, title, {14.f, cardHeight - 19.f}, 0.46f,
+        ccColor3B{225, 237, 252}
+    );
+
+    auto* closeLabel = CCLabelBMFont::create("X", "chatFont.fnt");
+    if (closeLabel) {
+        closeLabel->setScale(0.62f);
+        closeLabel->setColor({255, 205, 135});
+        auto* closeItem = CCMenuItemLabel::create(
+            closeLabel, closeTarget, closeHandler
+        );
+        if (closeItem) {
+            auto* closeMenu = CCMenu::create(closeItem, nullptr);
+            if (closeMenu) {
+                closeMenu->setPosition({cardWidth - 21.f, cardHeight - 18.f});
+                card->addChild(closeMenu, 100);
+            }
+        }
+    }
+
+    auto const columnWidth = (cardWidth - 36.f) * 0.5f;
+    auto const columnHeight = cardHeight - 48.f;
+    auto createColumn = [&](float x, ccColor4F fill, ccColor4F border) {
+        auto* column = CCDrawNode::create();
+        if (!column) {
+            return static_cast<CCDrawNode*>(nullptr);
+        }
+        column->setContentSize({columnWidth, columnHeight});
+        column->setAnchorPoint({0.f, 0.f});
+        column->setPosition({x, 12.f});
+        column->drawRect(
+            {0.f, 0.f}, {columnWidth, columnHeight},
+            fill, 1.f, border
+        );
+        card->addChild(column, 5);
+        return column;
+    };
+
+    auto* minimumColumn = createColumn(
+        12.f,
+        ccColor4F{0.19f, 0.055f, 0.075f, 0.82f},
+        ccColor4F{0.88f, 0.25f, 0.32f, 0.90f}
+    );
+    auto* maximumColumn = createColumn(
+        cardWidth * 0.5f + 6.f,
+        ccColor4F{0.045f, 0.17f, 0.105f, 0.82f},
+        ccColor4F{0.28f, 0.82f, 0.50f, 0.90f}
+    );
+
+    auto addExtremeDetails = [&](CCDrawNode* column,
+                                 char const* heading,
+                                 ccColor3B accent,
+                                 PerformanceSample const* sample) {
+        if (!column) {
+            return;
+        }
+        auto const height = column->getContentSize().height;
+        addLabel(column, heading, {12.f, height - 17.f}, 0.48f, accent);
+
+        char fpsText[48] = "FPS: N/D";
+        char objectText[48] = "OBJETOS: N/D";
+        char percentText[48] = "NIVEL: N/D";
+        char frameText[48] = "FRAME: N/D";
+        if (sample) {
+            std::snprintf(fpsText, sizeof(fpsText), "FPS: %.1f", sample->fps);
+            std::snprintf(
+                objectText, sizeof(objectText), "OBJETOS: %u",
+                sample->objectCount
+            );
+            if (std::isfinite(sample->levelPercent)
+                && sample->levelPercent >= 0.0) {
+                std::snprintf(
+                    percentText, sizeof(percentText), "NIVEL: %.1f%%",
+                    sample->levelPercent
+                );
+            }
+            if (std::isfinite(sample->frameMs) && sample->frameMs >= 0.0) {
+                std::snprintf(
+                    frameText, sizeof(frameText), "FRAME: %.1f ms",
+                    sample->frameMs
+                );
+            }
+        }
+        else {
+            std::snprintf(fpsText, sizeof(fpsText), "SIN MUESTRAS");
+        }
+
+        addLabel(column, fpsText, {12.f, height - 43.f}, 0.52f, {245, 245, 250});
+        addLabel(column, objectText, {12.f, height - 66.f}, 0.40f, {215, 225, 240});
+        addLabel(column, percentText, {12.f, height - 88.f}, 0.42f, {215, 225, 240});
+        addLabel(column, frameText, {12.f, height - 109.f}, 0.40f, {185, 205, 230});
+    };
+
+    addExtremeDetails(
+        minimumColumn, "FPS MINIMO", ccColor3B{255, 125, 135}, minimum
+    );
+    addExtremeDetails(
+        maximumColumn, "FPS MAXIMO", ccColor3B{125, 245, 165}, maximum
+    );
+}
+
+
 void restoreObjectGlowReduction() {
     for (auto const& entry : g_originalObjectGlowVisibility) {
         auto* object = entry.first;
@@ -1507,8 +1721,15 @@ void installPauseGraphButton(
         root->getContentSize().width, root->getContentSize().height
     );
 }
-void openPerformanceGraph(CCNode* owner, CCObject* closeTarget, SEL_MenuHandler closeHandler) {
-    if (!owner || !closeTarget || !closeHandler) return;
+void openPerformanceGraph(
+    CCNode* owner,
+    CCObject* closeTarget,
+    SEL_MenuHandler closeHandler,
+    CCObject* extremesTarget,
+    SEL_MenuHandler extremesHandler
+) {
+    if (!owner || !closeTarget || !closeHandler
+        || !extremesTarget || !extremesHandler) return;
     if (g_performanceGraphVisible && g_performanceGraphPanel) {
         if (g_performanceGraphOwner == owner) {
             updatePerformanceGraph();
@@ -1567,6 +1788,26 @@ void openPerformanceGraph(CCNode* owner, CCObject* closeTarget, SEL_MenuHandler 
     );
     addText("FPS (24 s)", {14.f, panelHeight - 48.f}, 0.44f, false);
     addText("FRAME TIME (ms)", {14.f, panelHeight - 112.f}, 0.44f, false);
+
+    auto* extremesLabel = CCLabelBMFont::create("EXTREMOS", "chatFont.fnt");
+    if (extremesLabel) {
+        extremesLabel->setScale(0.46f);
+        extremesLabel->setColor({145, 205, 255});
+        auto* extremesItem = CCMenuItemLabel::create(
+            extremesLabel, extremesTarget, extremesHandler
+        );
+        if (extremesItem) {
+            auto* extremesMenu = CCMenu::create(extremesItem, nullptr);
+            if (extremesMenu) {
+                extremesMenu->setPosition({
+                    panelWidth - 88.f, panelHeight - 48.f
+                });
+                extremesMenu->setID("render-fps-extremes-menu");
+                extremesItem->setID("render-fps-extremes-button");
+                panel->addChild(extremesMenu, 1001);
+            }
+        }
+    }
 
     g_performanceGraphPrimary = addText(
         "Esperando muestras...", {14.f, 118.f}, 0.54f, false
@@ -1667,9 +1908,20 @@ class $modify(RenderPauseLayer, PauseLayer) {
         }
         else {
             openPerformanceGraph(
-                this, this, menu_selector(RenderPauseLayer::togglePerformanceGraph)
+                this, this, menu_selector(RenderPauseLayer::togglePerformanceGraph),
+                this, menu_selector(RenderPauseLayer::showFpsExtremes)
             );
         }
+    }
+
+    void showFpsExtremes(CCObject*) {
+        openFpsExtremesOverlay(
+            this, menu_selector(RenderPauseLayer::closeFpsExtremes)
+        );
+    }
+
+    void closeFpsExtremes(CCObject*) {
+        dismissFpsExtremesOverlay();
     }
 
     void customSetup() {
@@ -2054,9 +2306,20 @@ class $modify(RenderPlayLayer, PlayLayer) {
         }
         else {
             openPerformanceGraph(
-                this, this, menu_selector(RenderPlayLayer::togglePerformanceGraph)
+                this, this, menu_selector(RenderPlayLayer::togglePerformanceGraph),
+                this, menu_selector(RenderPlayLayer::showFpsExtremes)
             );
         }
+    }
+
+    void showFpsExtremes(CCObject*) {
+        openFpsExtremesOverlay(
+            this, menu_selector(RenderPlayLayer::closeFpsExtremes)
+        );
+    }
+
+    void closeFpsExtremes(CCObject*) {
+        dismissFpsExtremesOverlay();
     }
 
     void postUpdate(float dt) {

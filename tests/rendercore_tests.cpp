@@ -1,6 +1,8 @@
 #include "RenderCore.hpp"
 #include "RenderCapabilities.hpp"
+#include "PerformanceExtremes.hpp"
 
+#include <array>
 #include <cassert>
 #include <cstdint>
 #include <iostream>
@@ -277,6 +279,41 @@ void testClearResetsCounters() {
     assert(p.inputQuadCount() == 0);
     assert(p.ranges().empty());
 }
+
+struct FpsSampleForTest {
+    double fps = 0.0;
+};
+
+void testFpsExtremesKeepFirstTiesAndIgnoreNonFinite() {
+    auto const nan = std::numeric_limits<double>::quiet_NaN();
+    std::array<FpsSampleForTest, 6> samples{{
+        {60.0}, {24.0}, {83.0}, {nan}, {24.0}, {90.0}
+    }};
+    auto const result = rendercore::findFpsExtremeIndices(
+        samples.size(),
+        [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; }
+    );
+    assert(result.found);
+    assert(result.minimumIndex == 1);
+    assert(result.maximumIndex == 5);
+}
+
+void testFpsExtremesHandleEmptyAndInvalidWindows() {
+    std::array<FpsSampleForTest, 2> samples{{
+        {std::numeric_limits<double>::quiet_NaN()},
+        {std::numeric_limits<double>::infinity()}
+    }};
+    auto const empty = rendercore::findFpsExtremeIndices(
+        0, [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; }
+    );
+    auto const invalid = rendercore::findFpsExtremeIndices(
+        samples.size(),
+        [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; }
+    );
+    assert(!empty.found);
+    assert(!invalid.found);
+}
+
 } // namespace
 
 int main() {
@@ -294,6 +331,8 @@ int main() {
     testBatchOrderTraceTruncatesOnlyDisplayedSequence();
     testBatchOrderTraceSignalsUniqueCapacity();
     testClearResetsCounters();
-    std::cout << "RenderCore planner/order-trace tests passed (14 cases).\n";
+    testFpsExtremesKeepFirstTiesAndIgnoreNonFinite();
+    testFpsExtremesHandleEmptyAndInvalidWindows();
+    std::cout << "RenderCore planner/order-trace tests passed (16 cases).\n";
     return 0;
 }

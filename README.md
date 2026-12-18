@@ -1,6 +1,6 @@
 # Render TESTER — Geometry Dash Android
 
-**Versión candidata actual: `v0.10.9-beta.1`**
+**Versión candidata actual: `v0.10.10-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash Android 2.2.1 (2.2091) · Android ARM64 (`arm64-v8a`).
 
@@ -18,7 +18,7 @@ La versión del HUD se obtiene de los metadatos del mod cargado por Geode; no es
 - Reduce la escala si no encuentra un área con tamaño completo.
 - Añade el menú directamente en `m_mainLayer`.
 
-RenderCore compara el estado de cámara mediante `eye/center/up` y ofrece una traza de solo lectura de `m_batchNodes`. En v0.10.9 el perfilador reorganiza las métricas en filas cortas, separa la gráfica de tiempo por frame de los diagnósticos y amplía el panel en móvil; conserva todos los contadores de bloqueo, resumen Z, secuencia A/B e inventario GLES. La secuencia sigue representando el orden de iteración de `m_batchNodes`, no el orden real de visita de Cocos. `B`, `CORE` y `SAVE` siguen siendo análisis sombra; `SAVE` no es FPS ni llamadas GLES reales ahorradas. El motor nativo sigue dibujando el nivel. Consulta [RENDER_CORE_ROADMAP.md](RENDER_CORE_ROADMAP.md).
+RenderCore compara el estado de cámara mediante `eye/center/up` y ofrece una traza de solo lectura de `m_batchNodes`. En v0.10.10 el botón EXTREMOS abre dos tarjetas con la muestra de menor y mayor FPS de los últimos 24 segundos. Cada tarjeta muestra FPS, objetos cargados, porcentaje del nivel y tiempo por frame; los cuatro datos proceden de la misma muestra histórica. La secuencia sigue representando el orden de iteración de `m_batchNodes`, no el orden real de visita de Cocos. `B`, `CORE` y `SAVE` siguen siendo análisis sombra; `SAVE` no es FPS ni llamadas GLES reales ahorradas. El motor nativo sigue dibujando el nivel. Consulta [RENDER_CORE_ROADMAP.md](RENDER_CORE_ROADMAP.md).
 
 ## Reglas de mantenimiento
 

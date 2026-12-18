@@ -85,3 +85,12 @@ Nunca interceptar o saltar `CCSpriteBatchNode::draw` ni emitir un draw alternati
 - Panel: 92% del ancho y 94% del alto disponible.
 - Mueve el gráfico de tiempo por frame y reduce la altura vertical de ambas curvas para dejar un espacio claro antes de los diagnósticos.
 - No cambia cómo se miden los frames, el planner, la barrera Z ni las llamadas de dibujo nativas.
+
+
+### Consulta de extremos FPS con contexto de muestra (v0.10.10-beta.1)
+
+- El botón EXTREMOS del perfilador abre tarjetas para el FPS mínimo y máximo dentro de las últimas 48 muestras (hasta 24 segundos).
+- Cada muestra conserva FPS, frame time, objetos cargados y porcentaje del nivel medido en el mismo ciclo.
+- Usa PlayLayer::getCurrentPercent(), que contempla niveles normales y Platformer en GD 2.2091.
+- Los extremos ignoran valores no finitos, no asignan memoria dinámica y mantienen el primer punto ante empates.
+- El panel es solo de lectura; no modifica el juego ni el renderer.

@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-18 (America/Bogota) — profiler layout revision v0.10.9-beta.1
+Last updated: 2026-12-18 (America/Bogota) — FPS extremes inspector v0.10.10-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -39,7 +39,7 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "android": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.8-beta.1"
+  "version": "v0.10.10-beta.1"
 }
 ```
 
@@ -122,7 +122,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 ## 10. RenderCore development state
 
-- Last device-observed build: `v0.10.7-beta.1`; user screenshot confirms separated rows but the diagnostic text remains too small. Current candidate `v0.10.9-beta.1` splits long metric strings across short rows, gives the frame-time graph more vertical separation, and widens/tallens the panel; the Z barrier stays active.
+- Last device-observed build: `v0.10.7-beta.1`; user screenshot confirms separated rows but the diagnostic text remains too small. Current candidate `v0.10.10-beta.1` adds an FPS-extremes button with historical object count and level progress; the v0.10.9 mobile profiler layout and Z barrier stay active.
 - v0.10.4: state-aware contiguous planner, camera eye/center/up signature, blocker diagnostics, read-only GLES inventory and host tests. The on-device test confirms `CA:0`; `Z:16` is now the visible barrier.
 - Tests cover state equality, transform/program/parent/camera/grid barriers, signed Z, blend, six-texture boundary, preserved A-B-A order, invalid inputs, 64-bit totals, clear/reset, extension tokens, and equivalent/different/unknown camera states.
 - The v0.10.4 screenshot reports `B:16 CORE:16 SAVE:0`, `CA:0` and `Z:16`; other blocker counters are zero. Render reports 81.2 FPS / 90 Hz and 12.0 ms for the captured frame, with a session peak of 1618.6 ms. GLES identifies OpenGL ES 3.2 / Adreno 642L. This confirms the new camera signature on-device, not a renderer backend or performance gain.
@@ -133,7 +133,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 Read `RENDER_AUDIT_2026-12-18.md` before packaging or reinstalling Render. Do not reuse Actions artifact `50218606732`: it compiled, but independent CRC validation rejected its PNG.
 
 Hard stops for every future release:
-- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.9-beta.1`.
+- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.10-beta.1`.
 - Keep `mod.json.geode` exactly `6.1.0` without `v` for this pinned build. Runtime parser allowance does not override the CMake comparison.
 - Validate every PNG chunk CRC and decode the logo; visual appearance alone does not detect a corrupt PLTE.
 - Confirm all 20 setting IDs exactly match code, validate types/defaults/ranges/one-of, and keep the display names ASCII for the current game font.
@@ -377,3 +377,19 @@ Resultado: v0.10.7-beta.1 (source commit `09f958999cba18a16164426c2b83924f9c4ca8
 - Biblioteca `damian.render.android64.so`: 369,984 bytes, ELF64 AArch64, SONAME `damian.render.android64.so`; SHA-256 `0e6873e5d441f80ac9a67a095cf6a7e079e508cb3998b59a64a1861386328f2a`.
 - La revisión del paquete se hizo independientemente después de descargar el artefacto ligado al commit y al run indicados.
 - La prueba física de v0.10.9-beta.1 en el Xiaomi sigue pendiente. No afirmar todavía que la legibilidad se haya validado en dispositivo.
+
+
+## 21. Continuidad — inspector de extremos FPS (v0.10.10-beta.1)
+
+**Solicitud del usuario:** añadir un botón que muestre información del punto de FPS mínimo y del punto de FPS máximo: FPS, cantidad de objetos y porcentaje del nivel, con una interfaz cómoda.
+
+**Implementación:**
+- PerformanceSample incorpora `levelPercent` junto a FPS, frame time y objectCount. Se registra con la misma muestra de 0.5 s mediante `PlayLayer::getCurrentPercent()`; los valores válidos se limitan a 0–100 y los ausentes permanecen como N/D.
+- Nuevo botón EXTREMOS dentro del perfilador. Abre dos tarjetas comparativas con FPS MINIMO y FPS MAXIMO.
+- Las tarjetas muestran FPS, OBJETOS, NIVEL y FRAME del mismo registro, calculando los extremos sobre el búfer circular de hasta 48 muestras (aprox. 24 s).
+- La selección ignora FPS no finitos y conserva el primer punto en caso de empate. No copia el búfer ni asigna memoria dinámica; usa índices de la ventana circular.
+- La misma entrada está disponible desde el perfilador abierto en gameplay o pausa. El botón X cierra la tarjeta y cerrar la gráfica limpia la tarjeta si permanece abierta.
+- Se añade `PerformanceExtremes.hpp` y dos pruebas host para mínimos/máximos, empates, muestras vacías e infinitos/NaN.
+- No se modifica la captura de FPS, el planificador sombra ni el renderer nativo.
+
+**Estado al crear este commit:** cambios fuente/documentación preparados; validación CI, 16 pruebas host, build Android64, auditoría del paquete y prueba física en Xiaomi pendientes. No afirmar que el botón se ha probado en dispositivo hasta recibir una captura.
