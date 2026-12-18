@@ -20,10 +20,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          jq -e '.geode == "v6.1.0" and .id == "damian.render" and .gd.android == "2.2091" and (.version | startswith("v"))' mod.json >/dev/null
+          jq -e '.geode == "6.1.0" and .id == "damian.render" and .gd.android == "2.2091" and (.version | startswith("v"))' mod.json >/dev/null
           VERSION="$(jq -er '.version' mod.json)"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Building Render $VERSION for Geode v6.1.0"
+          echo "Building Render $VERSION for Geode 6.1.0"
 
       - name: Build Geode mod for Android64
         id: build
@@ -54,7 +54,7 @@ jobs:
           jq -e --arg version "$VERSION" '
             .id == "damian.render" and
             .version == $version and
-            .geode == "v6.1.0" and
+            .geode == "6.1.0" and
             .gd.android == "2.2091"
           ' /tmp/render-mod.json >/dev/null
 
@@ -67,9 +67,9 @@ jobs:
           cp "$PACKAGE" "release/$GEODE_NAME"
           cat > release/README.txt <<EOF
           Render ${VERSION} - TESTER build - Android ARM64
-          Geometry Dash 2.2091 / Geode v6.1.0
+          Geometry Dash 2.2091 / Geode 6.1.0
           This is a prerelease for testing, not a stable release.
-          v0.10.1 positions the pause graph button after scanning all existing menu-item hitboxes to avoid overlap.
+          v0.10.1-test.2 includes the pause-menu graph button placement fix for device testing.
           Install the .geode file itself with Geode. Do not install a ZIP wrapper.
           Performance gains vary by device and level; no fixed FPS increase is promised.
           EOF
