@@ -437,7 +437,13 @@ Resultado: v0.10.7-beta.1 (source commit `09f958999cba18a16164426c2b83924f9c4ca8
 
 **Limitaciones de validación:** un build Android64 no confirma que el bypass del juego invoque drawScene con mayor frecuencia que el panel en todos los dispositivos. Draw Divide permanece desactivado por defecto hasta prueba física en el Xiaomi. Requiere comparar FPS visual vs TPS y revisar controles/física antes de recomendarlo.
 
-**Estado de este commit:** fuente y documentos sincronizados; CI, build Android64, auditoría del `.geode` y prueba física pendientes. No afirmar que el rendimiento mejore hasta medirlo en el teléfono.
+**Resultado de CI y paquete — commit `c1710fae17812c17e72f28c0df4413c6f98bb943`:** Actions run `50382333016` terminó `completed / success`. Pasaron metadata, recursos/21 ajustes, 22 pruebas host, compilación Android64, verificación y subida.
+- Artifact ID `17262784871`, nombre `Render-v0.10.12-beta.1-Android64`; wrapper 116,455 bytes; SHA-256 `491525d68a9f4be939988aee75164f6274d3db30265a4423da1b09259f7be41e`.
+- Paquete interno `damian.render.geode`: 117,094 bytes; SHA-256 `5114bfdfe4c6702c5a9c52005f63bbd6a44d69a7525a5d9d2dbb078ea5594f20`.
+- Manifiesto: `damian.render`, `v0.10.12-beta.1`, Geode `6.1.0`, GD Android `2.2091`, 21 settings. Las claves C++ y el manifiesto coinciden.
+- Logo PNG 128×128, 2,528 bytes, CRC correctos e IDAT válido; SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
+- Biblioteca `damian.render.android64.so`: 381,976 bytes, ELF64 AArch64, SONAME exacto; SHA-256 `27a25ae2118341bf749b2a382e50369ea0b281b7737e328094516c7aa345725e`.
+- Prueba física del Draw Divide y de la selección top-20 en el Xiaomi todavía pendiente; la build no demuestra una mejora de rendimiento real.
 
 
-**Ajuste de pacing tras CI inicial:** la primera ejecución host de v0.10.12 detectó que la tolerancia epsilon anterior podía marcar un dibujo cuando el acumulador todavía estaba por debajo del intervalo; como no se descontaba ese intervalo, repetía el dibujo. Se eliminó la tolerancia: el render ahora ocurre solo si el acumulador alcanzó el intervalo y entonces se conserva el residuo con `fmod`. El test simulado de 240 ciclos/s a 90 Hz acepta 89–91 renders por precisión de coma flotante. Nueva CI pendiente.
+**Ajuste de pacing tras CI inicial:** la primera ejecución host de v0.10.12 detectó que la tolerancia epsilon anterior podía marcar un dibujo cuando el acumulador todavía estaba por debajo del intervalo; como no se descontaba ese intervalo, repetía el dibujo. Se eliminó la tolerancia: el render ahora ocurre solo si el acumulador alcanzó el intervalo y entonces se conserva el residuo con `fmod`. El test simulado de 240 ciclos/s a 90 Hz acepta 89–91 renders. La ejecución final `50382333016` superó los 22 casos host, compilación y paquete Android64.

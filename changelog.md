@@ -7,7 +7,7 @@
 - Añade TPS del bucle de gameplay separado del FPS visual para medir el efecto real.
 - La opción de glow ahora selecciona hasta 20 objetos visibles con mayor área de brillo y oculta solo sus sprites glow.
 - No se altera la ruta de draw nativa, los sprites principales, colisiones ni físicas.
-- Añade 4 pruebas host para pacing y selección top-20. Build, auditoría y prueba física pendientes.
+- Añade 4 pruebas host para pacing y selección top-20. Actions run `50382333016` terminó `success` con 22 pruebas host, Android64, verificación interna y upload. Artifact `17262784871`: wrapper 116,455 bytes (SHA-256 `491525d68a9f4be939988aee75164f6274d3db30265a4423da1b09259f7be41e`); `.geode` 117,094 bytes (SHA-256 `5114bfdfe4c6702c5a9c52005f63bbd6a44d69a7525a5d9d2dbb078ea5594f20`). ZIP, manifest/21 ajustes, PNG CRC/IDAT y ELF64 AArch64/SONAME verificados. Prueba física Xiaomi pendiente.
 
 ## v0.10.11-beta.1 — extremos de FPS solo durante gameplay
 

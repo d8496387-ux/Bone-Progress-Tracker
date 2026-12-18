@@ -273,7 +273,13 @@ Se añaden dos pruebas host para un máximo más alto que pertenezca a pausa y p
 
 **Riesgo restante:** el comportamiento de FPS bypass depende del ritmo de llamadas real de Geometry Dash Android. Es necesario comprobar el pacing en Xiaomi; la opción queda desactivada por defecto y el fallback es el director original.
 
-**Validación pendiente:** CMake 0.10.12, manifest v0.10.12-beta.1, 21 IDs/lecturas, 22 pruebas host, build Android64, package ZIP, PNG CRC/IDAT, ELF64 AArch64/SONAME, hashes y prueba física.
+**Build y auditoría completados:** commit `c1710fae17812c17e72f28c0df4413c6f98bb943`; Actions run `50382333016` terminó `completed / success`. Pasaron metadatos, 21 ajustes, 22 pruebas host, build Android64, verificación interna y upload.
+- Artifact ID `17262784871`; wrapper ZIP 116,455 bytes; SHA-256 `491525d68a9f4be939988aee75164f6274d3db30265a4423da1b09259f7be41e`.
+- Inner `damian.render.geode`: 117,094 bytes; SHA-256 `5114bfdfe4c6702c5a9c52005f63bbd6a44d69a7525a5d9d2dbb078ea5594f20`; `testzip` válido.
+- Manifiesto: `damian.render`, `v0.10.12-beta.1`, Geode `6.1.0`, GD Android `2.2091`; 21 settings y todas las claves coinciden con C++.
+- PNG 128×128, 2,528 bytes, chunks IHDR/PLTE/tRNS/IDAT/IEND con CRC válidos e IDAT descomprimible; SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
+- SO 381,976 bytes, ELF64 AArch64, SONAME `damian.render.android64.so`; SHA-256 `27a25ae2118341bf749b2a382e50369ea0b281b7737e328094516c7aa345725e`.
+- La instalación y prueba física del pacing y del top-20 en Xiaomi siguen pendientes.
 
 
 ### Corrección del acumulador Draw Divide — primera ejecución host
