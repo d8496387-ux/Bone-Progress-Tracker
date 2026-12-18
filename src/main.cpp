@@ -65,6 +65,7 @@ bool g_autoPauseTriggered = false;
 double g_autoPauseFrameMs = 0.0;
 std::chrono::steady_clock::time_point g_levelStartedAt{};
 std::chrono::steady_clock::time_point g_lastDrawStart{};
+std::chrono::steady_clock::time_point g_lastGameplayPostUpdate{};
 std::chrono::steady_clock::time_point g_autoPauseCooldownUntil{};
 
 double g_measuredFps = 0.0;
@@ -618,36 +619,6 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
     }
 }
 
-void checkCriticalLag(
-    std::chrono::steady_clock::time_point now,
-    double frameMs
-) {
-    if (!g_autoPauseOnCriticalLag
-        || g_autoPauseTriggered
-        || !std::isfinite(frameMs)
-        || frameMs < static_cast<double>(g_criticalLagThresholdMs)
-        || g_levelStartedAt.time_since_epoch().count() == 0
-        || now - g_levelStartedAt < std::chrono::seconds(3)
-        || (g_autoPauseCooldownUntil.time_since_epoch().count() != 0
-            && now < g_autoPauseCooldownUntil)) {
-        return;
-    }
-
-    auto* layer = PlayLayer::get();
-    if (!layer || layer->m_hasCompletedLevel || layer->m_levelEndAnimationStarted) {
-        return;
-    }
-
-    g_autoPauseTriggered = true;
-    g_autoPauseFrameMs = frameMs;
-    log::warn(
-        "Render critical-lag auto-pause: frame interval {:.1f} ms "
-        "(threshold {} ms, display {:.1f} Hz)",
-        frameMs, g_criticalLagThresholdMs, g_displayRefreshHz
-    );
-    layer->pauseGame(false);
-}
-
 void updateFpsCounter(
     CCDirector* director,
     std::chrono::steady_clock::time_point now,
@@ -719,7 +690,7 @@ void updateFpsCounter(
             char deviceText[224] = {};
             std::snprintf(
                 deviceText, sizeof(deviceText),
-                "TESTER 0.8.0 | %s | %s | %s | ULDM %s",
+                "TESTER 0.8.1 | %s | %s | %s | ULDM %s",
                 deviceName.c_str(), tierName.c_str(), modeName.c_str(),
                 g_ultraLowDetailActive ? "ON" : "OFF"
             );
@@ -731,7 +702,6 @@ void updateFpsCounter(
         g_worstFrameMs = 0.0;
     }
 
-    checkCriticalLag(now, frameMs);
 }
 
 bool finiteSize(CCSize const& size) {
@@ -747,10 +717,13 @@ void addPauseDiagnostics(PauseLayer* layer) {
     auto* director = CCDirector::sharedDirector();
     if (!director) return;
 
+    // Avoid duplicate panels if the pause layer receives another enter event.
+    if (layer->getChildByID("render-pause-diagnostics")) return;
+
     auto const size = director->getWinSize();
     char text[640] = {};
     auto const pauseState = g_autoPauseTriggered
-        ? "LAG DETECTED - AUTO PAUSED"
+        ? "LAG CRITICAL - AUTO PAUSED"
         : (g_autoPauseOnCriticalLag ? "ARMED" : "OFF");
     auto const uldmState = g_ultraLowDetailActive
         ? "ON (native High Detail)"
@@ -761,12 +734,12 @@ void addPauseDiagnostics(PauseLayer* layer) {
         std::snprintf(
             text, sizeof(text),
             "RENDER DEBUG | %s\n"
-            "FPS %.1f | DISPLAY %.1f Hz | LAST FRAME %.1f ms\n"
-            "AVG %.1f ms | PEAK %.1f ms | AUTO-PAUSE %.0f ms\n"
+            "FPS %.1f | DISPLAY %.1f Hz | LAST %.1f ms\n"
+            "AVG %.1f ms | PEAK %.1f ms | DROP %.0f ms (LIMIT %d ms)\n"
             "ULDM %s | PARTICLES U:%u/s D:%u/s | SHADER RT %s",
             pauseState, g_measuredFps, g_displayRefreshHz, g_lastFrameMs,
-            g_averageFrameMs, g_autoPauseFrameMs,
-            static_cast<double>(g_criticalLagThresholdMs),
+            g_averageFrameMs, g_worstFrameMs, g_autoPauseFrameMs,
+            g_criticalLagThresholdMs,
             uldmState, g_particleUpdatesPerSecond,
             g_particleDrawsPerSecond, shaderState
         );
@@ -775,12 +748,12 @@ void addPauseDiagnostics(PauseLayer* layer) {
         std::snprintf(
             text, sizeof(text),
             "RENDER DEBUG | %s\n"
-            "FPS %.1f | DISPLAY -- | LAST FRAME %.1f ms\n"
-            "AVG %.1f ms | PEAK %.1f ms | AUTO-PAUSE %.0f ms\n"
+            "FPS %.1f | DISPLAY -- | LAST %.1f ms\n"
+            "AVG %.1f ms | PEAK %.1f ms | DROP %.0f ms (LIMIT %d ms)\n"
             "ULDM %s | PARTICLES U:%u/s D:%u/s | SHADER RT %s",
             pauseState, g_measuredFps, g_lastFrameMs,
-            g_averageFrameMs, g_autoPauseFrameMs,
-            static_cast<double>(g_criticalLagThresholdMs),
+            g_averageFrameMs, g_worstFrameMs, g_autoPauseFrameMs,
+            g_criticalLagThresholdMs,
             uldmState, g_particleUpdatesPerSecond,
             g_particleDrawsPerSecond, shaderState
         );
@@ -788,16 +761,13 @@ void addPauseDiagnostics(PauseLayer* layer) {
 
     auto label = CCLabelBMFont::create(text, "chatFont.fnt");
     if (!label) return;
-    auto* parent = layer->m_mainLayer
-        ? static_cast<CCNode*>(layer->m_mainLayer)
-        : static_cast<CCNode*>(layer);
     label->setAnchorPoint({0.5f, 0.f});
-    label->setPosition({size.width * 0.5f, 12.f});
-    label->setScale(0.24f);
-    label->setOpacity(235);
+    label->setPosition({size.width * 0.5f, size.height * 0.06f});
+    label->setScale(0.22f);
+    label->setOpacity(245);
     label->setColor({175, 215, 255});
     label->setID("render-pause-diagnostics");
-    parent->addChild(label, 100000);
+    layer->addChild(label, 100000);
 }
 
 } // namespace
@@ -818,8 +788,8 @@ class $modify(RenderDirector, CCDirector) {
 };
 
 class $modify(RenderPauseLayer, PauseLayer) {
-    void customSetup() {
-        PauseLayer::customSetup();
+    void onEnter() {
+        PauseLayer::onEnter();
         addPauseDiagnostics(this);
     }
 
@@ -1160,6 +1130,60 @@ class $modify(RenderPlayLayer, PlayLayer) {
         bool changedLevelLdmToggle = false;
     };
 
+    void onEnterTransitionDidFinish() {
+        PlayLayer::onEnterTransitionDidFinish();
+        auto const now = std::chrono::steady_clock::now();
+        g_levelStartedAt = now;
+        g_lastGameplayPostUpdate = now;
+        g_autoPauseCooldownUntil = now + std::chrono::seconds(3);
+        log::info("Render critical-lag watchdog armed after level transition");
+    }
+
+    void postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
+
+        auto const now = std::chrono::steady_clock::now();
+        if (g_lastGameplayPostUpdate.time_since_epoch().count() == 0) {
+            g_lastGameplayPostUpdate = now;
+            return;
+        }
+
+        auto const elapsedMs = std::chrono::duration<double, std::milli>(
+            now - g_lastGameplayPostUpdate
+        ).count();
+        g_lastGameplayPostUpdate = now;
+
+        if (!g_autoPauseOnCriticalLag
+            || g_autoPauseTriggered
+            || !std::isfinite(elapsedMs)
+            || elapsedMs < static_cast<double>(g_criticalLagThresholdMs)
+            || g_levelStartedAt.time_since_epoch().count() == 0
+            || now - g_levelStartedAt < std::chrono::seconds(3)
+            || (g_autoPauseCooldownUntil.time_since_epoch().count() != 0
+                && now < g_autoPauseCooldownUntil)) {
+            return;
+        }
+
+        // Pause after the gameplay update lifecycle, not while the renderer
+        // is executing CCDirector::drawScene().
+        if (PlayLayer::get() != this
+            || this->m_hasCompletedLevel
+            || this->m_levelEndAnimationStarted) {
+            return;
+        }
+
+        g_autoPauseTriggered = true;
+        g_autoPauseFrameMs = elapsedMs;
+        g_lastFrameMs = elapsedMs;
+        g_worstFrameMs = std::max(g_worstFrameMs, elapsedMs);
+        log::warn(
+            "Render critical-lag watchdog: {:.1f} ms between PlayLayer updates "
+            "(threshold {} ms, FPS {:.1f}, display {:.1f} Hz)",
+            elapsedMs, g_criticalLagThresholdMs, g_measuredFps, g_displayRefreshHz
+        );
+        this->pauseGame(false);
+    }
+
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         detectAndroidDevice();
         m_fields->ldmLevel = nullptr;
@@ -1235,6 +1259,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         auto const now = std::chrono::steady_clock::now();
         g_levelStartedAt = now;
         g_lastDrawStart = now;
+        g_lastGameplayPostUpdate = now;
         g_autoPauseCooldownUntil = now + std::chrono::seconds(3);
         g_lastDirectorFrame = CCDirector::sharedDirector()->getTotalFrames();
         g_lastFpsSample = now;
@@ -1302,6 +1327,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_autoPauseFrameMs = 0.0;
         g_levelStartedAt = {};
         g_lastDrawStart = {};
+        g_lastGameplayPostUpdate = {};
         g_autoPauseCooldownUntil = {};
         g_autoParticleInterval = 1;
         g_lowFpsSamples = 0;

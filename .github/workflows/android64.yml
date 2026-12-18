@@ -69,7 +69,7 @@ jobs:
           Render ${VERSION} - TESTER build - Android ARM64
           Geometry Dash 2.2091 / Geode v6.0.0
           This is a prerelease for testing, not a stable release.
-          ULDM uses Geometry Dash native Low Detail Mode, Extra LDM and disables particle rendering.
+          v0.8.1 uses a PlayLayer update watchdog and attaches diagnostics on PauseLayer::onEnter.
           Install the .geode file itself with Geode. Do not install a ZIP wrapper.
           Performance gains vary by device and level; no fixed FPS increase is promised.
           EOF

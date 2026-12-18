@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.8.0-test.1",
+  "version": "v0.8.1-test.1",
   "developer": "Damian",
-  "description": "Build tester para Geometry Dash Android 2.2.1 con ULDM nativo, diagnóstico de fotogramas y pausa automática ante bloqueos graves.",
+  "description": "Build tester de corrección: watchdog de lag crítico en PlayLayer::postUpdate y panel de diagnóstico visible en PauseLayer::onEnter.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -131,7 +131,7 @@
     },
     "auto-pause-critical-lag": {
       "name": "Pausa automática por lag crítico",
-      "description": "Pausa la partida en el primer fotograma que supere el umbral, después de 3 segundos de margen al iniciar el nivel. No puede interrumpir un fotograma mientras el motor está bloqueado; actúa cuando el juego recupera el control.",
+      "description": "Pausa al detectar un intervalo crítico entre actualizaciones del nivel, desde el ciclo de PlayLayer. Tiene 3 segundos de margen inicial; no puede interrumpir un bloqueo total del hilo principal.",
       "type": "bool",
       "default": true
     },
