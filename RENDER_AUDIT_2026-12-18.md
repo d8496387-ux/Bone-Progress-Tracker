@@ -214,3 +214,17 @@ La corrección fuente:
 No se cambia el código de captura de frames, el planificador sombra, el orden Z ni el renderer nativo.
 
 **Validaciones pendientes al registrar esta revisión:** comprobar manifiesto v0.10.9-beta.1, CMake 0.10.9, Geode 6.1.0, GD Android 2.2091, parity de los 20 ajustes, PNG CRC/IDAT, 14 pruebas host, build Android64, paquete interno, ELF64 AArch64 y SONAME. No hay todavía resultado CI ni confirmación física de legibilidad en el Xiaomi.
+
+
+## Resultado de build y auditoría independiente — v0.10.9-beta.1
+
+- Commit fuente: `78c080fa9be599f7f2a9892daf8c0ca92f87e116`.
+- GitHub Actions run `50363044692`: conclusión `success`; todos los pasos terminaron correctamente: metadata, PNG/ajustes, 14 pruebas host, compilación Android64, verificación interna y upload.
+- Artifact ID `17257180897`, nombre `Render-v0.10.9-beta.1-Android64`.
+- Wrapper: 108,756 bytes; SHA-256 `aac433029d3ee07cf09a4c6fddf226d768135b23a4203c5e2c8584d73617b599`.
+- Inner `damian.render.geode`: 109,227 bytes; SHA-256 `e3b4837f7fcb31f7c03a31f20ab7200b1861947e52bf1846b2705d2709657f3a`.
+- ZIP wrapper y paquete interno superan `testzip`; el paquete incluye changelog, about, manifiesto, logo, cache y biblioteca AArch64.
+- Manifiesto interno: ID `damian.render`, versión `v0.10.9-beta.1`, Geode `6.1.0`, GD Android `2.2091`; 20 claves de ajustes. Las 20 claves C++ son únicas y coinciden exactamente con las del manifiesto.
+- PNG logo 128×128, 2,528 bytes, SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`; chunks IHDR/PLTE/tRNS/IDAT/IEND con CRC correcto e IDAT descomprimible.
+- Biblioteca `damian.render.android64.so`: 369,984 bytes; ELF64, Machine AArch64, SONAME exacto `damian.render.android64.so`; SHA-256 `0e6873e5d441f80ac9a67a095cf6a7e079e508cb3998b59a64a1861386328f2a`.
+- Esta auditoría valida el artefacto generado; no sustituye la instalación ni la revisión visual en el Xiaomi. La prueba física y la confirmación de legibilidad siguen pendientes.

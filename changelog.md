@@ -7,7 +7,7 @@
 - Amplía el panel a 92% del ancho y 94% del alto disponible.
 - Separa verticalmente las dos gráficas y desplaza el renglón de tiempo por frame para que no comparta zona con los diagnósticos.
 - No cambia la captura de muestras, el planner, la barrera Z ni el renderer nativo.
-- Build y auditoría del artefacto pendientes; la prueba en el Xiaomi requiere confirmación.
+- Actions run 50363044692 pasó los 14 tests host, build Android64, verificación interna y upload. Artifact 17257180897: wrapper 108,756 bytes (SHA-256 aac433029d3ee07cf09a4c6fddf226d768135b23a4203c5e2c8584d73617b599); paquete interno 109,227 bytes (SHA-256 e3b4837f7fcb31f7c03a31f20ab7200b1861947e52bf1846b2705d2709657f3a). ZIP, manifiesto, 20 ajustes, PNG CRC/IDAT y ELF64 AArch64/SONAME validados independientemente. Prueba en Xiaomi pendiente.
 
 ## v0.10.8-beta.1 — corrección de tamaño y desbordamiento de etiquetas
 
