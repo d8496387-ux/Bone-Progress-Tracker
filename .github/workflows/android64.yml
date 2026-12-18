@@ -48,7 +48,7 @@ jobs:
 
           # PNG: check signature, every chunk CRC, IHDR dimensions, and IDAT decompression.
           data = Path("logo.png").read_bytes()
-          if data[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+          if data[:8] != b"\x89PNG\r\n\x1a\n":
               raise SystemExit("logo.png has an invalid PNG signature")
           pos, idat, width, height, saw_end = 8, [], None, None, False
           while pos < len(data):
@@ -83,8 +83,8 @@ jobs:
           # Ensure manifest setting IDs match every C++ setting lookup, and validate visible names/defaults.
           meta = json.loads(Path("mod.json").read_text(encoding="utf-8"))
           settings = meta.get("settings", {})
-          source = "\\n".join(p.read_text(encoding="utf-8") for p in Path("src").rglob("*") if p.suffix in {".cpp", ".hpp", ".h"})
-          code_keys = set(re.findall(r'getSettingValue<[^>]+>\\(\\s*"([^"]+)"', source))
+          source = "\n".join(p.read_text(encoding="utf-8") for p in Path("src").rglob("*") if p.suffix in {".cpp", ".hpp", ".h"})
+          code_keys = set(re.findall(r'getSettingValue<[^>]+>\(\s*"([^"]+)"', source))
           if set(settings) != code_keys:
               raise SystemExit(f"Setting key mismatch: manifest-only={sorted(set(settings)-code_keys)}, code-only={sorted(code_keys-set(settings))}")
           for key, item in settings.items():

@@ -13,7 +13,7 @@
 3. **Versión CMake:** `CMakeLists.txt` guarda solo la base numérica `0.10.1`; debe coincidir con la base de `mod.json.version`.
 4. **Logo:** valida firma, dimensiones, decodificación y CRC de cada chunk PNG. Un logo que parece correcto puede tener un CRC PLTE corrupto.
 5. **Ajustes:** las 20 claves de `mod.json.settings` deben coincidir exactamente con el código; valida tipos, valores predeterminados, rangos y `one-of`. Mantén ASCII en nombres para evitar glifos ausentes en la fuente del juego.
-6. **Integridad de binarios y recursos:** no copies Base64 manualmente. Valida todos los CRC del PNG, descomprime IDAT y compara el logo del paquete con el archivo fuente byte por byte. Confirma ELF AArch64 y SONAME.
+6. **Integridad de binarios y recursos:** no copies Base64 manualmente. Valida todos los CRC del PNG, descomprime IDAT y compara el logo del paquete con el archivo fuente byte por byte. Confirma ELF AArch64 y SONAME. El artefacto `50218606732` fue rechazado por CRC de PLTE/IDAT pese a que Actions mostrara success; ese es el motivo de los nuevos controles.
 
 ## Flujo de compilación y entrega
 

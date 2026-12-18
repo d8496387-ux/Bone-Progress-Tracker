@@ -56,3 +56,20 @@ El artefacto de la ejecución Actions `50218606732` (commit fuente `dfdfed7b0abc
 Corrección: el logo fuente se reemplaza otra vez usando los bytes exactos extraídos del archivo original del usuario, no una cadena Base64 transcrita. El workflow incorpora validaciones obligatorias para PNG (todos los CRC, dimensiones 128×128 e IDAT descomprimible), comparación byte a byte entre el logo fuente y el empaquetado, coincidencia de las claves del manifiesto con el código, nombres ASCII, tipos/defaults/rangos/one-of de los ajustes y SONAME ELF.
 
 **Estado:** commit correctivo y nueva ejecución Actions pendientes de verificación. La prueba física en el Xiaomi sigue pendiente. No entregar ningún `.geode` de esta corrección hasta que el workflow completo y el artefacto descargado pasen toda la auditoría.
+
+
+## Reauditoría de la primera corrección de logo — 2026-12-18
+
+La primera transferencia del PNG al árbol fuente cambió accidentalmente tres bytes al transcribir Base64. La ejecución Actions `50218606732` compiló y empaquetó, pero una inspección independiente reveló que PLTE e IDAT tenían CRC inválido. Ese artefacto queda **rechazado**; una compilación exitosa no significa que el paquete esté íntegro.
+
+- PNG original extraído del adjunto del usuario: 4,360 bytes; SHA-256 `1097bf603aa742a17d9bd6da325daa6f5d9510e97e646d082d5c71ee2ccde145`.
+- PNG del artefacto CI rechazado: 4,360 bytes; SHA-256 `338f56a2ffa30af13f3a978c20f64591f185edc9acf778ab120bb6c2d31dd7eb`.
+- Diferencias en offsets 131, 1950 y 1951; CRC de PLTE e IDAT inválidos en el artefacto CI.
+
+La fuente `logo.png` se reemplazó con Base64 generado automáticamente desde los bytes originales. El workflow ahora:
+- valida firma, CRC de cada chunk, dimensiones 128×128 e IDAT descomprimible;
+- compara el logo del `.geode` con `logo.png` fuente byte a byte;
+- valida que las claves del manifiesto coincidan con las lecturas C++, nombres ASCII y tipos/defaults/rangos/one-of;
+- comprueba ELF AArch64 y SONAME exacto.
+
+También se corrigieron las secuencias de escape Python en el workflow antes de confiar en la nueva ejecución. El dry-run local del algoritmo PNG pasó. El build correctivo y la prueba física siguen pendientes.

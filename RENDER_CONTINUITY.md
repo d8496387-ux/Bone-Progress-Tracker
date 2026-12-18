@@ -95,7 +95,7 @@ Required checks:
 - Download the artifact belonging to the successful run and confirm its commit/run association.
 - Extract the workflow artifact wrapper and locate the actual `damian.render.geode`.
 - Test the inner `.geode` as an archive (all members readable).
-- Validate `logo.png` dimensions, decode IDAT, and verify CRC on every PNG chunk (including PLTE); compare its bytes with the packaged copy. Never transcribe binary Base64 manually.
+- Validate `logo.png` dimensions, decode IDAT, and verify CRC on every PNG chunk (including PLTE); compare its bytes with the packaged copy. Never transcribe binary Base64 manually. The exact original logo SHA-256 is `1097bf603aa742a17d9bd6da325daa6f5d9510e97e646d082d5c71ee2ccde145`.
 - Validate all setting IDs, types, defaults, ranges, and one-of values against the C++ code; check names are ASCII. CI must enforce this.
 - Read the inner `mod.json` and confirm ID `damian.render`, exact intended Render version, Geode `6.1.0`, and Geometry Dash Android `2.2091`.
 - Extract the native library and confirm ELF64 / AArch64 (`arm64-v8a`) and exact SONAME.
@@ -119,7 +119,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 ## 10. Mandatory audit record — 2026-12-18
 
-Read `RENDER_AUDIT_2026-12-18.md` before packaging or reinstalling Render.
+Read `RENDER_AUDIT_2026-12-18.md` before packaging or reinstalling Render. Do not reuse Actions artifact `50218606732`: it compiled, but independent CRC validation rejected its PNG.
 
 Hard stops for every future release:
 - Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; the current candidate is `v0.10.1-beta.3`.
@@ -137,3 +137,5 @@ Hard stops for every future release:
 
 
 - 2026-12-18: Reaudited artifact from Actions run `50218606732` and found the source logo transfer had changed three bytes; PLTE and IDAT CRCs failed despite the successful build/package steps. Rejected that artifact. Restored the logo using byte-exact Base64 generated from the original user-uploaded package and expanded CI to validate source PNG chunk CRCs/IDAT, setting IDs and metadata, packaged-logo byte equality, and ELF SONAME. Corrective commit/build and physical device test pending.
+
+- 2026-12-18: Reaudited Actions artifact `50218606732`: build/package steps completed, but independent inspection found PLTE/IDAT CRC failures caused by three altered logo bytes. Rejected the artifact. Restored exact 4,360-byte PNG from the user's original package (SHA-256 `1097bf603aa742a17d9bd6da325daa6f5d9510e97e646d082d5c71ee2ccde145`). Added CI checks for PNG CRC/decompression and package byte equality, settings/code parity and values, ASCII names, ELF AArch64 and SONAME. Corrected Python escape sequences; PNG validator dry-run passed. New Actions run and device test pending.
