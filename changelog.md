@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.9.0-test.1 — TESTER: gráfica de rendimiento y gobernador adaptativo
+- Añade botón GRAFICA dentro del nivel.
+- Muestra 24 segundos de FPS y frame-time en dos gráficas.
+- Registra cantidad total de objetos cargados, actividad de partículas y tiempo de las rutinas de visibilidad/movimiento/rotación.
+- Mejora el gobernador de estabilidad: responde a frames de 250 ms o más con alivio visual inmediato.
+- Recupera partículas de forma gradual tras cuatro segundos estables.
+- No instala un renderer alternativo ni cambia físicas, colisiones o entrada.
+
 ## v0.8.1-test.1 — TESTER: corrección del watchdog y diagnóstico
 - Mueve la detección de lag crítico a intervalos entre `PlayLayer::postUpdate`.
 - Solicita la pausa al final del ciclo de actualización, no desde `CCDirector::drawScene`.

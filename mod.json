@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.8.1-test.1",
+  "version": "v0.9.0-test.1",
   "developer": "Damian",
-  "description": "Build tester de corrección: watchdog de lag crítico en PlayLayer::postUpdate y panel de diagnóstico visible en PauseLayer::onEnter.",
+  "description": "Tester Android: gráfica de rendimiento en vivo, muestras de FPS/frame-time/objetos y gobernador de partículas con alivio de emergencia.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -152,6 +152,18 @@
     "show-pause-debug": {
       "name": "Diagnóstico en el menú de pausa",
       "description": "Muestra FPS medidos, Hz nominales de pantalla, tiempos de fotograma, pico observado, actividad de partículas y estado ULDM/ShaderLayer.",
+      "type": "bool",
+      "default": true
+    },
+    "automatic-emergency-relief": {
+      "name": "Alivio automático de partículas ante lag crítico",
+      "description": "En modo Estabilidad, cuando detecta un frame de al menos 250 ms o una caída extrema, omite temporalmente la simulación y dibujo de partículas y eleva su intervalo. Restaura los efectos tras 4 segundos estables. Solo cambia efectos visuales.",
+      "type": "bool",
+      "default": true
+    },
+    "performance-graph": {
+      "name": "Botón de gráfica de rendimiento",
+      "description": "Muestra un panel en el nivel con 24 segundos de FPS, tiempo por frame, objetos cargados, coste de visibilidad/movimientos/rotaciones y actividad de partículas.",
       "type": "bool",
       "default": true
     }

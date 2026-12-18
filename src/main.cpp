@@ -1,5 +1,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/GJBaseGameLayer.hpp>
+#include <Geode/cocos/draw_nodes/CCDrawNode.h>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/CCDirector.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
@@ -9,6 +11,7 @@
 #include <jni.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -57,6 +60,9 @@ bool g_cachedLimitParticles = true;
 unsigned int g_cachedParticleCap = 64;
 std::uint8_t g_cachedParticleInterval = 1;
 bool g_cachedShaderRtEnabled = false;
+bool g_emergencyParticleReliefEnabled = true;
+bool g_governorParticleRelief = false;
+std::uint8_t g_severeFpsSamples = 0;
 
 bool g_autoPauseOnCriticalLag = true;
 bool g_showPauseDiagnostics = true;
@@ -76,6 +82,34 @@ std::uint32_t g_particleUpdateCalls = 0;
 std::uint32_t g_particleDrawCalls = 0;
 std::uint32_t g_particleUpdatesPerSecond = 0;
 std::uint32_t g_particleDrawsPerSecond = 0;
+double g_visibilityMs = 0.0;
+double g_moveActionsMs = 0.0;
+double g_rotationActionsMs = 0.0;
+double g_sessionPeakFrameMs = 0.0;
+
+struct PerformanceSample {
+    double fps = 0.0;
+    double frameMs = 0.0;
+    std::uint32_t objectCount = 0;
+    double visibilityMs = 0.0;
+    double moveActionsMs = 0.0;
+    double rotationActionsMs = 0.0;
+    std::uint32_t particleUpdates = 0;
+    std::uint32_t particleDraws = 0;
+};
+
+constexpr std::size_t kPerformanceSampleCapacity = 48;
+std::array<PerformanceSample, kPerformanceSampleCapacity> g_performanceSamples{};
+std::size_t g_performanceSampleWrite = 0;
+std::size_t g_performanceSampleCount = 0;
+
+bool g_performanceGraphVisible = false;
+CCDrawNode* g_performanceGraphPanel = nullptr;
+CCDrawNode* g_fpsGraphNode = nullptr;
+CCDrawNode* g_frameTimeGraphNode = nullptr;
+CCLabelBMFont* g_performanceGraphPrimary = nullptr;
+CCLabelBMFont* g_performanceGraphSecondary = nullptr;
+void updatePerformanceGraph();
 
 std::string readAndroidBuildString(JNIEnv* env, jclass buildClass, char const* fieldName) {
     auto const field = env->GetStaticFieldID(
@@ -305,6 +339,7 @@ void refreshRuntimeSettings() {
     auto const mod = Mod::get();
     if (!mod) {
         g_cachedParticlesDisabled = g_ultraLowDetailActive;
+        g_emergencyParticleReliefEnabled = false;
         g_cachedLimitParticles = g_ultraLowDetailActive;
         g_cachedParticleCap = g_ultraLowDetailActive ? 8u : 64u;
         g_cachedParticleInterval = g_ultraLowDetailActive ? 4u : 1u;
@@ -314,6 +349,8 @@ void refreshRuntimeSettings() {
 
     g_cachedParticlesDisabled =
         g_ultraLowDetailActive || mod->getSettingValue<bool>("disable-particles");
+    g_emergencyParticleReliefEnabled =
+        mod->getSettingValue<bool>("automatic-emergency-relief");
     g_cachedLimitParticles =
         g_ultraLowDetailActive || mod->getSettingValue<bool>("limit-particles");
     g_cachedParticleCap = g_ultraLowDetailActive ? 8u : effectiveParticleCap();
@@ -360,7 +397,7 @@ std::string performanceModeDisplayName() {
 }
 
 bool particlesDisabled() {
-    return g_cachedParticlesDisabled;
+    return g_cachedParticlesDisabled || g_governorParticleRelief;
 }
 
 bool shaderRtEnabled() {
@@ -558,48 +595,69 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
         && mod->getSettingValue<bool>("adaptive-particles");
     bool const enabled = presetStability || manualAdaptive;
 
-    auto const baseline = static_cast<unsigned int>(
-        baseParticleUpdateInterval()
-    );
-    auto const maximumInterval = std::min(4u, baseline + 2u);
+    auto const baseline = static_cast<unsigned int>(baseParticleUpdateInterval());
+    auto const maximumInterval = 4u;
 
     if (g_ultraLowDetailActive) {
         g_autoParticleInterval = 4;
+        g_governorParticleRelief = false;
         g_lowFpsSamples = 0;
         g_stableFpsSamples = 0;
+        g_severeFpsSamples = 0;
         return;
     }
 
     if (!enabled || g_displayRefreshHz < 30.0 || !PlayLayer::get()) {
         g_autoParticleInterval = baseline;
+        g_governorParticleRelief = false;
         g_lowFpsSamples = 0;
         g_stableFpsSamples = 0;
+        g_severeFpsSamples = 0;
         return;
     }
 
     auto const target = g_displayRefreshHz;
     auto const oldInterval = g_autoParticleInterval;
+    bool const severeFrame = g_lastFrameMs >= 250.0
+        || static_cast<double>(fps) < target * 0.60;
 
-    // Stability mode reacts to sustained drops, not a single bad frame.
-    // It can add at most two update-interval steps above the selected preset.
-    if (static_cast<double>(fps) < target * 0.90) {
-        if (g_lowFpsSamples < 255) {
-            ++g_lowFpsSamples;
+    // React quickly to long stalls, but recover only after sustained stability.
+    if (severeFrame) {
+        if (g_severeFpsSamples < 255) ++g_severeFpsSamples;
+        g_lowFpsSamples = 0;
+        g_stableFpsSamples = 0;
+        g_autoParticleInterval = maximumInterval;
+
+        if (g_emergencyParticleReliefEnabled && !g_governorParticleRelief) {
+            g_governorParticleRelief = true;
+            log::warn(
+                "Render emergency particle relief enabled ({:.1f} ms, {} FPS)",
+                g_lastFrameMs, fps
+            );
         }
+    }
+    else if (static_cast<double>(fps) < target * 0.90) {
+        g_severeFpsSamples = 0;
+        if (g_lowFpsSamples < 255) ++g_lowFpsSamples;
         g_stableFpsSamples = 0;
         if (g_lowFpsSamples >= 3) {
             g_autoParticleInterval = std::min(
-                maximumInterval, std::max(baseline, g_autoParticleInterval) + 1u
+                maximumInterval,
+                std::max(baseline, g_autoParticleInterval) + 1u
             );
             g_lowFpsSamples = 0;
         }
     }
     else if (static_cast<double>(fps) >= target * 0.97) {
-        if (g_stableFpsSamples < 255) {
-            ++g_stableFpsSamples;
-        }
         g_lowFpsSamples = 0;
-        if (g_stableFpsSamples >= 6) {
+        g_severeFpsSamples = 0;
+        if (g_stableFpsSamples < 255) ++g_stableFpsSamples;
+
+        if (g_stableFpsSamples >= 8) {
+            if (g_governorParticleRelief) {
+                g_governorParticleRelief = false;
+                log::info("Render emergency particle relief disabled after recovery");
+            }
             if (g_autoParticleInterval > baseline) {
                 --g_autoParticleInterval;
             }
@@ -608,6 +666,7 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
     }
     else {
         g_lowFpsSamples = 0;
+        g_severeFpsSamples = 0;
         g_stableFpsSamples = 0;
     }
 
@@ -619,6 +678,29 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
     }
 }
 
+void recordPerformanceSample() {
+    auto* layer = PlayLayer::get();
+    std::uint32_t objectCount = 0;
+    if (layer && layer->m_objects) {
+        objectCount = static_cast<std::uint32_t>(layer->m_objects->count());
+    }
+
+    g_performanceSamples[g_performanceSampleWrite] = PerformanceSample{
+        g_measuredFps,
+        g_lastFrameMs,
+        objectCount,
+        g_visibilityMs,
+        g_moveActionsMs,
+        g_rotationActionsMs,
+        g_particleUpdatesPerSecond,
+        g_particleDrawsPerSecond
+    };
+    g_performanceSampleWrite =
+        (g_performanceSampleWrite + 1) % kPerformanceSampleCapacity;
+    g_performanceSampleCount = std::min(
+        g_performanceSampleCount + 1, kPerformanceSampleCapacity
+    );
+}
 void updateFpsCounter(
     CCDirector* director,
     std::chrono::steady_clock::time_point now,
@@ -630,6 +712,7 @@ void updateFpsCounter(
     if (std::isfinite(frameMs) && frameMs > 0.0) {
         g_lastFrameMs = frameMs;
         g_worstFrameMs = std::max(g_worstFrameMs, frameMs);
+        g_sessionPeakFrameMs = std::max(g_sessionPeakFrameMs, frameMs);
     }
 
     auto const currentFrame = director->getTotalFrames();
@@ -663,6 +746,8 @@ void updateFpsCounter(
         updateAdaptiveParticleInterval(static_cast<unsigned int>(
             std::clamp(std::lround(g_measuredFps), 0L, 1000L)
         ));
+        recordPerformanceSample();
+        updatePerformanceGraph();
 
         if (g_fpsLabel) {
             char text[112] = {};
@@ -690,7 +775,7 @@ void updateFpsCounter(
             char deviceText[224] = {};
             std::snprintf(
                 deviceText, sizeof(deviceText),
-                "TESTER 0.8.1 | %s | %s | %s | ULDM %s",
+                "TESTER 0.9.0 | %s | %s | %s | ULDM %s",
                 deviceName.c_str(), tierName.c_str(), modeName.c_str(),
                 g_ultraLowDetailActive ? "ON" : "OFF"
             );
@@ -768,6 +853,210 @@ void addPauseDiagnostics(PauseLayer* layer) {
     label->setColor({175, 215, 255});
     label->setID("render-pause-diagnostics");
     layer->addChild(label, 100000);
+}
+
+
+
+void closePerformanceGraph() {
+    if (g_performanceGraphPanel) {
+        g_performanceGraphPanel->removeFromParentAndCleanup(true);
+    }
+    g_performanceGraphPanel = nullptr;
+    g_fpsGraphNode = nullptr;
+    g_frameTimeGraphNode = nullptr;
+    g_performanceGraphPrimary = nullptr;
+    g_performanceGraphSecondary = nullptr;
+    g_performanceGraphVisible = false;
+}
+
+void updatePerformanceGraph() {
+    if (!g_performanceGraphVisible || !g_performanceGraphPanel
+        || !g_fpsGraphNode || !g_frameTimeGraphNode) return;
+
+    auto const targetHz = g_displayRefreshHz >= 30.0
+        ? g_displayRefreshHz : 60.0;
+    auto const count = std::min(
+        g_performanceSampleCount, kPerformanceSampleCapacity
+    );
+    auto const first = (
+        g_performanceSampleWrite + kPerformanceSampleCapacity - count
+    ) % kPerformanceSampleCapacity;
+
+    char primary[256] = {};
+    char secondary[256] = {};
+    PerformanceSample latest{};
+    if (count > 0) {
+        latest = g_performanceSamples[
+            (g_performanceSampleWrite + kPerformanceSampleCapacity - 1)
+                % kPerformanceSampleCapacity
+        ];
+    }
+
+    std::snprintf(
+        primary, sizeof(primary),
+        "FPS %.1f / %.0f Hz   FRAME %.1f ms   OBJ CARGADOS %u   PEAK %.1f ms",
+        latest.fps, targetHz, latest.frameMs, latest.objectCount,
+        g_sessionPeakFrameMs
+    );
+    std::snprintf(
+        secondary, sizeof(secondary),
+        "VIS %.2f ms   MOVE %.2f ms   ROT %.2f ms   PARTICULAS U:%u D:%u   ULDM %s",
+        latest.visibilityMs, latest.moveActionsMs, latest.rotationActionsMs,
+        latest.particleUpdates, latest.particleDraws,
+        g_ultraLowDetailActive ? "ON" : "OFF"
+    );
+
+    if (g_performanceGraphPrimary) {
+        g_performanceGraphPrimary->setString(primary);
+    }
+    if (g_performanceGraphSecondary) {
+        g_performanceGraphSecondary->setString(secondary);
+    }
+
+    g_fpsGraphNode->clear();
+    g_frameTimeGraphNode->clear();
+
+    auto const panelSize = g_performanceGraphPanel->getContentSize();
+    auto const chartLeft = 62.f;
+    auto const chartWidth = std::max(80.f, panelSize.width - chartLeft - 14.f);
+    auto const fpsBaseY = panelSize.height - 106.f;
+    auto const frameBaseY = panelSize.height - 190.f;
+    auto const maxGraphHeight = 34.f;
+    auto const gray = ccColor4F{0.35f, 0.42f, 0.52f, 0.8f};
+
+    g_fpsGraphNode->drawSegment(
+        {chartLeft, fpsBaseY}, {chartLeft + chartWidth, fpsBaseY}, 0.7f, gray
+    );
+    g_frameTimeGraphNode->drawSegment(
+        {chartLeft, frameBaseY}, {chartLeft + chartWidth, frameBaseY}, 0.7f, gray
+    );
+
+    if (count < 2) return;
+
+    for (std::size_t i = 1; i < count; ++i) {
+        auto const& previous = g_performanceSamples[
+            (first + i - 1) % kPerformanceSampleCapacity
+        ];
+        auto const& current = g_performanceSamples[
+            (first + i) % kPerformanceSampleCapacity
+        ];
+
+        auto const x0 = chartLeft + chartWidth
+            * static_cast<float>(i - 1) / static_cast<float>(count - 1);
+        auto const x1 = chartLeft + chartWidth
+            * static_cast<float>(i) / static_cast<float>(count - 1);
+
+        auto const fpsY0 = fpsBaseY + static_cast<float>(std::clamp(
+            previous.fps / std::max(30.0, targetHz), 0.0, 1.0
+        )) * maxGraphHeight;
+        auto const fpsY1 = fpsBaseY + static_cast<float>(std::clamp(
+            current.fps / std::max(30.0, targetHz), 0.0, 1.0
+        )) * maxGraphHeight;
+
+        auto const frameY0 = frameBaseY + static_cast<float>(std::clamp(
+            previous.frameMs / 60.0, 0.0, 1.0
+        )) * maxGraphHeight;
+        auto const frameY1 = frameBaseY + static_cast<float>(std::clamp(
+            current.frameMs / 60.0, 0.0, 1.0
+        )) * maxGraphHeight;
+
+        auto const fpsColor = current.fps < targetHz * 0.60
+            ? ccColor4F{0.94f, 0.25f, 0.28f, 1.f}
+            : (current.fps < targetHz * 0.90
+                ? ccColor4F{0.95f, 0.72f, 0.25f, 1.f}
+                : ccColor4F{0.28f, 0.82f, 0.48f, 1.f});
+
+        auto const frameColor = current.frameMs >= 50.0
+            ? ccColor4F{0.94f, 0.25f, 0.28f, 1.f}
+            : (current.frameMs >= 22.0
+                ? ccColor4F{0.95f, 0.72f, 0.25f, 1.f}
+                : ccColor4F{0.30f, 0.68f, 0.98f, 1.f});
+
+        g_fpsGraphNode->drawSegment(
+            {x0, fpsY0}, {x1, fpsY1}, 2.f, fpsColor
+        );
+        g_frameTimeGraphNode->drawSegment(
+            {x0, frameY0}, {x1, frameY1}, 2.f, frameColor
+        );
+    }
+}
+
+void openPerformanceGraph(PlayLayer* owner) {
+    if (!owner) return;
+    if (g_performanceGraphVisible && g_performanceGraphPanel) {
+        updatePerformanceGraph();
+        return;
+    }
+
+    auto* director = CCDirector::sharedDirector();
+    if (!director) return;
+    auto const screen = director->getWinSize();
+
+    auto const panelWidth = std::min(
+        screen.width - 16.f, std::max(220.f, screen.width * 0.88f)
+    );
+    auto const panelHeight = std::min(
+        screen.height - 16.f, std::max(210.f, screen.height * 0.72f)
+    );
+    auto* panel = CCDrawNode::create();
+    if (!panel) return;
+
+    panel->setContentSize({panelWidth, panelHeight});
+    panel->setAnchorPoint({0.f, 0.f});
+    panel->setPosition({
+        (screen.width - panelWidth) * 0.5f,
+        (screen.height - panelHeight) * 0.5f
+    });
+    panel->setID("render-performance-graph");
+    panel->drawRect(
+        {0.f, 0.f}, {panelWidth, panelHeight},
+        ccColor4F{0.025f, 0.045f, 0.085f, 0.96f},
+        0.f, ccColor4F{0.f, 0.f, 0.f, 0.f}
+    );
+    owner->addChild(panel, 100000);
+
+    g_performanceGraphPanel = panel;
+    g_performanceGraphVisible = true;
+
+    auto addText = [&](char const* value, CCPoint position, float scale, bool large) {
+        auto* label = CCLabelBMFont::create(
+            value, large ? "bigFont.fnt" : "chatFont.fnt"
+        );
+        if (!label) return static_cast<CCLabelBMFont*>(nullptr);
+        label->setAnchorPoint({0.f, 0.5f});
+        label->setPosition(position);
+        label->setScale(scale);
+        label->setColor({225, 235, 250});
+        panel->addChild(label, 10);
+        return label;
+    };
+
+    addText(
+        "RENDER  |  PERFILADOR EN VIVO",
+        {14.f, panelHeight - 20.f}, 0.34f, true
+    );
+    addText("FPS (ultimos 24 s)", {14.f, panelHeight - 52.f}, 0.28f, false);
+    addText("TIEMPO POR FRAME (ms)", {14.f, panelHeight - 137.f}, 0.28f, false);
+
+    g_performanceGraphPrimary = addText(
+        "Esperando muestras...", {14.f, 39.f}, 0.25f, false
+    );
+    g_performanceGraphSecondary = addText(
+        "Muestras cada 0.5 s", {14.f, 18.f}, 0.24f, false
+    );
+
+    g_fpsGraphNode = CCDrawNode::create();
+    g_frameTimeGraphNode = CCDrawNode::create();
+    if (g_fpsGraphNode && g_frameTimeGraphNode) {
+        panel->addChild(g_fpsGraphNode, 5);
+        panel->addChild(g_frameTimeGraphNode, 5);
+    }
+    else {
+        closePerformanceGraph();
+        return;
+    }
+
+    updatePerformanceGraph();
 }
 
 } // namespace
@@ -1125,6 +1414,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
     struct Fields {
         CCLabelBMFont* fpsLabel = nullptr;
         CCLabelBMFont* deviceLabel = nullptr;
+        CCMenu* graphMenu = nullptr;
         GJGameLevel* ldmLevel = nullptr;
         bool originalLevelLdmToggle = false;
         bool changedLevelLdmToggle = false;
@@ -1137,6 +1427,23 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_lastGameplayPostUpdate = now;
         g_autoPauseCooldownUntil = now + std::chrono::seconds(3);
         log::info("Render critical-lag watchdog armed after level transition");
+    }
+
+    void updateVisibility(float dt) {
+        auto const started = std::chrono::steady_clock::now();
+        PlayLayer::updateVisibility(dt);
+        g_visibilityMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - started
+        ).count();
+    }
+
+    void togglePerformanceGraph(CCObject*) {
+        if (g_performanceGraphVisible) {
+            closePerformanceGraph();
+        }
+        else {
+            openPerformanceGraph(this);
+        }
     }
 
     void postUpdate(float dt) {
@@ -1255,6 +1562,16 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_particleDrawsPerSecond = 0;
         g_autoPauseTriggered = false;
         g_autoPauseFrameMs = 0.0;
+        g_governorParticleRelief = false;
+        g_severeFpsSamples = 0;
+        g_sessionPeakFrameMs = 0.0;
+        g_visibilityMs = 0.0;
+        g_moveActionsMs = 0.0;
+        g_rotationActionsMs = 0.0;
+        g_performanceSamples.fill(PerformanceSample{});
+        g_performanceSampleWrite = 0;
+        g_performanceSampleCount = 0;
+        closePerformanceGraph();
 
         auto const now = std::chrono::steady_clock::now();
         g_levelStartedAt = now;
@@ -1300,10 +1617,34 @@ class $modify(RenderPlayLayer, PlayLayer) {
             }
         }
 
+        if (Mod::get()->getSettingValue<bool>("performance-graph")) {
+            auto* graphLabel = CCLabelBMFont::create("GRAFICA", "chatFont.fnt");
+            if (graphLabel) {
+                graphLabel->setScale(0.78f);
+                auto* graphItem = CCMenuItemLabel::create(
+                    graphLabel, this,
+                    menu_selector(RenderPlayLayer::togglePerformanceGraph)
+                );
+                if (graphItem) {
+                    auto* graphMenu = CCMenu::create(graphItem, nullptr);
+                    if (graphMenu) {
+                        auto const graphScreenSize =
+                            CCDirector::sharedDirector()->getWinSize();
+                        graphMenu->setPosition({
+                            54.f, graphScreenSize.height - 28.f
+                        });
+                        this->addChild(graphMenu, 100001);
+                        m_fields->graphMenu = graphMenu;
+                    }
+                }
+            }
+        }
+
         return true;
     }
 
     void onExit() {
+        closePerformanceGraph();
         if (m_fields->fpsLabel && g_fpsLabel == m_fields->fpsLabel) {
             g_fpsLabel = nullptr;
         }
@@ -1325,6 +1666,8 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_fpsSampleReady = false;
         g_autoPauseTriggered = false;
         g_autoPauseFrameMs = 0.0;
+        g_governorParticleRelief = false;
+        g_severeFpsSamples = 0;
         g_levelStartedAt = {};
         g_lastDrawStart = {};
         g_lastGameplayPostUpdate = {};
@@ -1338,3 +1681,21 @@ class $modify(RenderPlayLayer, PlayLayer) {
 
         PlayLayer::onExit();
     }};
+
+class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
+    void processMoveActions() {
+        auto const started = std::chrono::steady_clock::now();
+        GJBaseGameLayer::processMoveActions();
+        g_moveActionsMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - started
+        ).count();
+    }
+
+    void processRotationActions() {
+        auto const started = std::chrono::steady_clock::now();
+        GJBaseGameLayer::processRotationActions();
+        g_rotationActionsMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - started
+        ).count();
+    }
+};
