@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.10.11-beta.1 — extremos de FPS solo durante gameplay
+
+- Marca cada muestra con el estado de pausa usando el ciclo de vida de PauseLayer.
+- Excluye las muestras de pausa al seleccionar FPS mínimo y máximo; la gráfica histórica general no se filtra.
+- El encabezado de las tarjetas indica SOLO JUEGO y el número real de puntos elegibles.
+- Añade dos pruebas host: máximo de pausa ignorado y ventana formada solo por muestras de pausa.
+- No modifica la frecuencia de muestreo, los datos por muestra, el planner ni el renderer nativo.
+- Build, auditoría del artefacto y prueba física en Xiaomi pendientes.
+
 ## v0.10.10-beta.1 — análisis de los extremos de FPS
 
 - Añade el botón EXTREMOS al perfilador; abre un panel comparativo MINIMO/MAXIMO.

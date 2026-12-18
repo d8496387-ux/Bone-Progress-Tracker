@@ -251,3 +251,12 @@ Se añade una cabecera pura `PerformanceExtremes.hpp` con pruebas host para extr
 - Logo PNG 128×128, 2,528 bytes, SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`; chunks IHDR/PLTE/tRNS/IDAT/IEND pasan CRC e IDAT se descomprime.
 - `damian.render.android64.so`: 378,656 bytes; ELF64 AArch64; SONAME exacto `damian.render.android64.so`; SHA-256 `08e5c6221c2ec5f5867c2b0d21ee0d8ab3a206dffd80bf069009bc69ceb727f0`.
 - La build no prueba todavía la interacción física del botón ni la legibilidad del panel en el Xiaomi. Esa confirmación requiere la captura del usuario.
+
+
+## Corrección de extremos contaminados por la pausa — v0.10.11-beta.1
+
+**Evidencia de usuario:** screenshot de v0.10.10-beta.1 con FPS mínimo 0.8 / frame 547.3 ms y FPS máximo 93.1 / frame 10.8 ms; el usuario confirma que el punto máximo se tomó mientras el juego estaba pausado. El medidor de director sigue dibujando frames al mostrar PauseLayer, por lo que el selector de extremos no debe tratar esas muestras como gameplay.
+
+**Cambio propuesto:** marcar cada `PerformanceSample` con `paused`; actualizar `g_gameplayPaused` por el ciclo de vida `PauseLayer::onEnter/onResume/onExit` y reiniciarlo con PlayLayer. El selector de extremos acepta un predicado de elegibilidad y solo compara muestras no pausadas; contabiliza los puntos considerados y el título de la tarjeta indica `SOLO JUEGO`. La serie principal de la gráfica mantiene todas las muestras, para seguir representando el comportamiento de la pantalla en todo momento.
+
+Se añaden dos pruebas host para un máximo más alto que pertenezca a pausa y para una ventana compuesta íntegramente por muestras pausadas. Versionado: `v0.10.11-beta.1`, CMake `0.10.11`. Build y auditoría del artefacto pendientes al registrar esta nota.

@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-18 (America/Bogota) — FPS extremes inspector v0.10.10-beta.1
+Last updated: 2026-12-18 (America/Bogota) — gameplay-only FPS extrema v0.10.11-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -39,7 +39,7 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "android": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.10-beta.1"
+  "version": "v0.10.11-beta.1"
 }
 ```
 
@@ -122,7 +122,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 ## 10. RenderCore development state
 
-- Last device-observed build: `v0.10.7-beta.1`; user screenshot confirms separated rows but the diagnostic text remains too small. Current candidate `v0.10.10-beta.1` adds an FPS-extremes button with historical object count and level progress; the v0.10.9 mobile profiler layout and Z barrier stay active.
+- Last device-observed build: `v0.10.7-beta.1`; user screenshot confirms separated rows but the diagnostic text remains too small. Current candidate `v0.10.11-beta.1` keeps the FPS-extremes inspector but filters pause-screen samples from the min/max calculation; the v0.10.9 mobile profiler layout and Z barrier stay active.
 - v0.10.4: state-aware contiguous planner, camera eye/center/up signature, blocker diagnostics, read-only GLES inventory and host tests. The on-device test confirms `CA:0`; `Z:16` is now the visible barrier.
 - Tests cover state equality, transform/program/parent/camera/grid barriers, signed Z, blend, six-texture boundary, preserved A-B-A order, invalid inputs, 64-bit totals, clear/reset, extension tokens, and equivalent/different/unknown camera states.
 - The v0.10.4 screenshot reports `B:16 CORE:16 SAVE:0`, `CA:0` and `Z:16`; other blocker counters are zero. Render reports 81.2 FPS / 90 Hz and 12.0 ms for the captured frame, with a session peak of 1618.6 ms. GLES identifies OpenGL ES 3.2 / Adreno 642L. This confirms the new camera signature on-device, not a renderer backend or performance gain.
@@ -133,7 +133,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 Read `RENDER_AUDIT_2026-12-18.md` before packaging or reinstalling Render. Do not reuse Actions artifact `50218606732`: it compiled, but independent CRC validation rejected its PNG.
 
 Hard stops for every future release:
-- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.10-beta.1`.
+- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.11-beta.1`.
 - Keep `mod.json.geode` exactly `6.1.0` without `v` for this pinned build. Runtime parser allowance does not override the CMake comparison.
 - Validate every PNG chunk CRC and decode the logo; visual appearance alone does not detect a corrupt PLTE.
 - Confirm all 20 setting IDs exactly match code, validate types/defaults/ranges/one-of, and keep the display names ASCII for the current game font.
@@ -396,3 +396,22 @@ Resultado: v0.10.7-beta.1 (source commit `09f958999cba18a16164426c2b83924f9c4ca8
 
 
 **Revisión física posterior:** pendiente de captura del usuario con el botón EXTREMOS abierto. La compilación y auditoría del paquete no prueban por sí solas que la interfaz se vea correctamente en el Xiaomi.
+
+
+## 22. Continuidad — excluir muestras de la pantalla de pausa (v0.10.11-beta.1)
+
+**Captura del usuario — 2026-12-18:** la tarjeta de extremos de v0.10.10-beta.1 mostró FPS máximo de 93.1 y frame de 10.8 ms, y el usuario confirmó que ese punto fue tomado en pausa. La tarjeta estaba mezclando el rendimiento del nivel con el ritmo de dibujo del menú.
+
+**Corrección:**
+- La muestra `PerformanceSample` incorpora el indicador `paused`.
+- `g_gameplayPaused` pasa a true en `RenderPauseLayer::onEnter` y vuelve a false en `onResume`, `onExit`, el inicio y el cierre del nivel.
+- `recordPerformanceSample` guarda el estado con el mismo intervalo de 0.5 s que FPS, objetos, porcentaje y frame time.
+- `findFpsExtremeIndices` recibe un predicado de elegibilidad, cuenta puntos finitos elegibles e ignora los pausados. Las tarjetas seleccionan solo `!sample.paused`.
+- El título de las tarjetas ahora indica `SOLO JUEGO` y el número de muestras válidas. Si todas están pausadas/no hay muestras válidas, se muestra SIN MUESTRAS.
+- La gráfica principal continúa mostrando FPS del juego y del menú; solo las tarjetas de extremos excluyen pausa.
+- Se añaden dos pruebas host: un máximo pausado se ignora y una ventana totalmente pausada no produce extremos.
+- No se modifica el intervalo de medición, el planner, el shader, el renderer nativo ni los valores de muestra históricos.
+
+**Validación pendiente en este commit:** 18 pruebas host, Actions Android64, verificación ZIP/PNG/settings/ELF/SONAME, hashes del artefacto y nueva captura física del botón en Xiaomi.
+
+**Entrada de change log:** 2026-12-18 — corregido el cálculo de extremos para no confundir los FPS de la pantalla de pausa con los de gameplay, a partir de la captura real del usuario. v0.10.11-beta.1.

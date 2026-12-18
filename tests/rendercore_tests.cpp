@@ -282,6 +282,7 @@ void testClearResetsCounters() {
 
 struct FpsSampleForTest {
     double fps = 0.0;
+    bool paused = false;
 };
 
 void testFpsExtremesKeepFirstTiesAndIgnoreNonFinite() {
@@ -291,7 +292,8 @@ void testFpsExtremesKeepFirstTiesAndIgnoreNonFinite() {
     }};
     auto const result = rendercore::findFpsExtremeIndices(
         samples.size(),
-        [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; }
+        [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; },
+        [](FpsSampleForTest const& sample) { return !sample.paused; }
     );
     assert(result.found);
     assert(result.minimumIndex == 1);
@@ -304,14 +306,45 @@ void testFpsExtremesHandleEmptyAndInvalidWindows() {
         {std::numeric_limits<double>::infinity()}
     }};
     auto const empty = rendercore::findFpsExtremeIndices(
-        0, [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; }
+        0, [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; },
+        [](FpsSampleForTest const& sample) { return !sample.paused; }
     );
     auto const invalid = rendercore::findFpsExtremeIndices(
         samples.size(),
-        [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; }
+        [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; },
+        [](FpsSampleForTest const& sample) { return !sample.paused; }
     );
     assert(!empty.found);
     assert(!invalid.found);
+}
+
+
+void testFpsExtremesExcludePausedSamples() {
+    std::array<FpsSampleForTest, 5> samples{{
+        {93.1, true}, {42.0, false}, {120.0, true}, {58.5, false}, {0.8, true}
+    }};
+    auto const result = rendercore::findFpsExtremeIndices(
+        samples.size(),
+        [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; },
+        [](FpsSampleForTest const& sample) { return !sample.paused; }
+    );
+    assert(result.found);
+    assert(result.minimumIndex == 1);
+    assert(result.maximumIndex == 3);
+    assert(result.eligibleCount == 2);
+}
+
+void testFpsExtremesHaveNoResultWhenAllSamplesArePaused() {
+    std::array<FpsSampleForTest, 2> samples{{
+        {93.1, true}, {90.0, true}
+    }};
+    auto const result = rendercore::findFpsExtremeIndices(
+        samples.size(),
+        [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; },
+        [](FpsSampleForTest const& sample) { return !sample.paused; }
+    );
+    assert(!result.found);
+    assert(result.eligibleCount == 0);
 }
 
 } // namespace
@@ -333,6 +366,8 @@ int main() {
     testClearResetsCounters();
     testFpsExtremesKeepFirstTiesAndIgnoreNonFinite();
     testFpsExtremesHandleEmptyAndInvalidWindows();
-    std::cout << "RenderCore planner/order-trace tests passed (16 cases).\n";
+    testFpsExtremesExcludePausedSamples();
+    testFpsExtremesHaveNoResultWhenAllSamplesArePaused();
+    std::cout << "RenderCore planner/order-trace tests passed (18 cases).\n";
     return 0;
 }

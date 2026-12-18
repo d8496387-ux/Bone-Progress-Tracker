@@ -1,5 +1,12 @@
 # Render
 
+## v0.10.11-beta.1
+
+- Excluye los intervalos muestreados en la pantalla de pausa al elegir FPS mínimo y máximo.
+- La gráfica de historial sigue mostrando el FPS real del juego y de sus menús; solo las tarjetas EXTREMOS filtran la pausa.
+- Cada muestra guarda si se tomó durante gameplay o pausa; la etiqueta indica `SOLO JUEGO` y muestra el número de puntos válidos.
+- Añade dos pruebas host para confirmar que los extremos ignoran la pausa y que una ventana sin muestras de gameplay no inventa resultados.
+
 Mod experimental de rendimiento y diagnóstico para Geometry Dash Android 2.2.1 (2.2091) / Geode 6.1.0.
 
 ## v0.10.10-beta.1

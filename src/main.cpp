@@ -120,12 +120,14 @@ struct PerformanceSample {
     std::uint32_t renderCoreMergeSavings = 0;
     std::array<std::uint32_t, rendercore::kMergeBlockerCount> renderCoreBlockers{};
     rendercore::BatchOrderDiagnostics batchOrder{};
+    bool paused = false;
 };
 
 constexpr std::size_t kPerformanceSampleCapacity = 48;
 std::array<PerformanceSample, kPerformanceSampleCapacity> g_performanceSamples{};
 std::size_t g_performanceSampleWrite = 0;
 std::size_t g_performanceSampleCount = 0;
+bool g_gameplayPaused = false;
 
 bool g_performanceGraphVisible = false;
 CCDrawNode* g_performanceGraphPanel = nullptr;
@@ -867,6 +869,7 @@ void recordPerformanceSample() {
         g_renderCoreBlockers,
         g_batchOrderDiagnostics
     };
+    g_performanceSamples[g_performanceSampleWrite].paused = g_gameplayPaused;
     g_performanceSampleWrite =
         (g_performanceSampleWrite + 1) % kPerformanceSampleCapacity;
     g_performanceSampleCount = std::min(
@@ -1379,7 +1382,10 @@ void openFpsExtremesOverlay(
             (first + index) % kPerformanceSampleCapacity
         ];
     };
-    auto const extremes = rendercore::findFpsExtremeIndices(count, sampleAt);
+    auto const extremes = rendercore::findFpsExtremeIndices(
+        count, sampleAt,
+        [](PerformanceSample const& sample) { return !sample.paused; }
+    );
     PerformanceSample const* minimum = nullptr;
     PerformanceSample const* maximum = nullptr;
     if (extremes.found) {
@@ -1403,8 +1409,8 @@ void openFpsExtremesOverlay(
 
     char title[96] = {};
     std::snprintf(
-        title, sizeof(title), "EXTREMOS DE FPS | ULTIMOS 24 s | %zu PUNTOS",
-        count
+        title, sizeof(title), "EXTREMOS FPS | SOLO JUEGO | %zu PUNTOS",
+        extremes.eligibleCount
     );
     addLabel(
         card, title, {14.f, cardHeight - 19.f}, 0.46f,
@@ -1933,6 +1939,7 @@ class $modify(RenderPauseLayer, PauseLayer) {
 
     void onEnter() {
         PauseLayer::onEnter();
+        g_gameplayPaused = true;
         closePerformanceGraph();
         addPauseDiagnostics(this);
         // The graph button was installed after native pause controls were built
@@ -1940,11 +1947,13 @@ class $modify(RenderPauseLayer, PauseLayer) {
     }
 
     void onExit() {
+        g_gameplayPaused = false;
         if (g_performanceGraphOwner == this) closePerformanceGraph();
         PauseLayer::onExit();
     }
 
     void onResume(CCObject* sender) {
+        g_gameplayPaused = false;
         if (g_performanceGraphOwner == this) closePerformanceGraph();
         g_autoPauseCooldownUntil =
             std::chrono::steady_clock::now() + std::chrono::seconds(5);
@@ -2422,6 +2431,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
 
         g_fpsLabel = nullptr;
         g_deviceLabel = nullptr;
+        g_gameplayPaused = false;
         g_fpsSampleReady = true;
         g_displayRefreshHz = 0.0;
         g_lastRefreshProbe = {};
@@ -2553,6 +2563,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_ultraLowDetailRequested = false;
         g_ultraLowDetailSkippedPlatformer = false;
         g_fpsSampleReady = false;
+        g_gameplayPaused = false;
         g_autoPauseTriggered = false;
         g_autoPauseFrameMs = 0.0;
         g_governorParticleRelief = false;

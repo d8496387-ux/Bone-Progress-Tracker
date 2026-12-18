@@ -94,3 +94,12 @@ Nunca interceptar o saltar `CCSpriteBatchNode::draw` ni emitir un draw alternati
 - Usa PlayLayer::getCurrentPercent(), que contempla niveles normales y Platformer en GD 2.2091.
 - Los extremos ignoran valores no finitos, no asignan memoria dinámica y mantienen el primer punto ante empates.
 - El panel es solo de lectura; no modifica el juego ni el renderer.
+
+
+### Filtro de pausas en los extremos FPS (v0.10.11-beta.1)
+
+- Cada muestra del búfer circular conserva un bit `paused`, actualizado en `PauseLayer::onEnter/onResume/onExit` y reiniciado con el ciclo de vida del nivel.
+- El selector EXTREMOS ignora muestras con `paused == true`; la gráfica de historial general sigue mostrando todo el tiempo de pantalla.
+- El encabezado indica `SOLO JUEGO` y el número de muestras válidas que entraron en el cálculo.
+- Si todas las muestras del intervalo se capturaron en pausa, las tarjetas muestran SIN MUESTRAS en vez de tratar el menú como gameplay.
+- El cambio es de clasificación de muestras; no altera el medidor de FPS ni la ruta nativa de renderizado.
