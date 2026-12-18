@@ -1265,9 +1265,9 @@ void installPauseGraphButton(
     root->addChild(menu, 100001);
 
     log::info(
-        "Render pause graph button installed: {} interactive controls inspected, "
-        "position ({:.1f}, {:.1f}), root {}x{}",
-        occupied.size(), buttonPosition.x, buttonPosition.y,
+        "Render pause graph button installed at ({:.1f}, {:.1f}), "
+        "pause root {}x{}",
+        buttonPosition.x, buttonPosition.y,
         root->getContentSize().width, root->getContentSize().height
     );
 }
