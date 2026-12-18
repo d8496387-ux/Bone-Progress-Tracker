@@ -294,3 +294,8 @@ El usuario reportó estática tipo TV al pulsar durante gameplay y al interactua
 La corrección usa getActualDeltaTime(), añade el gate puro drawDivideMaySkip, marca PauseLayer en customSetup y fuerza dibujos completos tras GJBaseGameLayer::handleButton (80 ms), CCMenuItem::selected/unselected (80 ms), activate (250 ms) y eventos de pausa (500 ms). Conserva el scheduler update + setNextScene() del upstream, y fuerza un dibujo completo tras una transición.
 
 Se añade un test host del safety gate. CI, Android64, auditoría del paquete y confirmación física quedan pendientes.
+
+
+### Fix de include Geode para el hook CCMenuItem
+
+El primer build de v0.10.13 completó metadatos, recursos y 23 tests host, pero compilación Android64 falló con la aserción Geode "Modified class not recognized" para RenderMenuItem. El error requiere incluir explícitamente Geode/modify/CCMenuItem.hpp. Se añadió ese include y se debe repetir la build; el paquete no está listo mientras Android64 no termine correctamente.

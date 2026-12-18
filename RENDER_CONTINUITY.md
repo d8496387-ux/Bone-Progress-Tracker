@@ -469,3 +469,6 @@ Resultado: v0.10.7-beta.1 (source commit `09f958999cba18a16164426c2b83924f9c4ca8
 - Nuevo test host para los estados de seguridad.
 
 **Pendiente:** 23 pruebas host, compilación Android64, auditoría del paquete .geode y prueba física en Xiaomi. No marcar la estática como resuelta hasta confirmar gameplay, taps, menú de pausa, reanudar, reiniciar y salir.
+
+
+**Corrección de build v0.10.13:** la primera CI pasó los 23 tests host, pero C++ Android falló porque Geode requiere un include explícito de modificación para cada clase de $modify. Se agregó <Geode/modify/CCMenuItem.hpp> para el nuevo hook RenderMenuItem. Repetir Android64 y validar otras firmas antes de entregar.
