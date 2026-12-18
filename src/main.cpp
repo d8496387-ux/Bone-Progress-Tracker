@@ -851,7 +851,7 @@ void updateFpsCounter(
             char deviceText[224] = {};
             std::snprintf(
                 deviceText, sizeof(deviceText),
-                "TESTER 0.10.0 | %s | %s | %s | ULDM %s",
+                "TESTER 0.10.1 | %s | %s | %s | ULDM %s",
                 deviceName.c_str(), tierName.c_str(), modeName.c_str(),
                 g_ultraLowDetailActive ? "ON" : "OFF"
             );
