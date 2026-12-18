@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.10.5-beta.1",
+  "version": "v0.10.6-beta.1",
   "developer": "Damian",
-  "description": "RenderCore Android: traza de zOrder, grupos de padre y vertexZ en m_batchNodes; diagnostico GLES; el render nativo sigue activo.",
+  "description": "RenderCore Android: perfilador reorganizado con traza Z en lineas legibles; el render nativo sigue activo.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -175,7 +175,7 @@
     },
     "renderer-shadow-analysis": {
       "name": "RenderCore - analisis de lotes GLES 2.0",
-      "description": "Analiza lotes nativos y registra una traza de indice, zOrder, grupo de padre y vertexZ en el recorrido de m_batchNodes. No afirma el orden real de visita ni sustituye el render nativo.",
+      "description": "Analiza lotes nativos y muestra bloqueos, resumen Z y secuencia de mBatchNodes en lineas separadas. La traza no afirma el orden real de visita ni sustituye el render nativo.",
       "type": "bool",
       "default": true
     }

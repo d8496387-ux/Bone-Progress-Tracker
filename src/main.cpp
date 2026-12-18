@@ -132,6 +132,9 @@ CCDrawNode* g_frameTimeGraphNode = nullptr;
 CCLabelBMFont* g_performanceGraphPrimary = nullptr;
 CCLabelBMFont* g_performanceGraphSecondary = nullptr;
 CCLabelBMFont* g_performanceGraphBlockers = nullptr;
+CCLabelBMFont* g_performanceGraphOrderSummary = nullptr;
+CCLabelBMFont* g_performanceGraphOrderFirst = nullptr;
+CCLabelBMFont* g_performanceGraphOrderSecond = nullptr;
 CCLabelBMFont* g_performanceGraphGles = nullptr;
 CCNode* g_performanceGraphOwner = nullptr;
 std::vector<std::pair<GameObject*, bool>> g_originalObjectGlowVisibility;
@@ -1025,6 +1028,9 @@ void closePerformanceGraph() {
     g_performanceGraphPrimary = nullptr;
     g_performanceGraphSecondary = nullptr;
     g_performanceGraphBlockers = nullptr;
+    g_performanceGraphOrderSummary = nullptr;
+    g_performanceGraphOrderFirst = nullptr;
+    g_performanceGraphOrderSecond = nullptr;
     g_performanceGraphGles = nullptr;
     g_performanceGraphVisible = false;
     g_performanceGraphOwner = nullptr;
@@ -1076,10 +1082,10 @@ void updatePerformanceGraph() {
     }
     if (g_performanceGraphBlockers) {
         auto const& b = latest.renderCoreBlockers;
-        char blockers[768] = {};
-        int written = std::snprintf(
+        char blockers[192] = {};
+        std::snprintf(
             blockers, sizeof(blockers),
-            "BLOQ U:%u P:%u SH:%u CA:%u G:%u T:%u VZ:%u Z:%u BL:%u TX6:%u | LISTA %u/%u UZ:%u ZT:%u PC:%u PU:%u NVZ:%u IVZ:%u M:%c UC:%c | ",
+            "BLOQ U:%u P:%u SH:%u CA:%u G:%u T:%u VZ:%u Z:%u BL:%u TX6:%u",
             b[static_cast<std::size_t>(rendercore::MergeBlocker::UnknownState)],
             b[static_cast<std::size_t>(rendercore::MergeBlocker::Parent)],
             b[static_cast<std::size_t>(rendercore::MergeBlocker::Shader)],
@@ -1089,46 +1095,73 @@ void updatePerformanceGraph() {
             b[static_cast<std::size_t>(rendercore::MergeBlocker::VertexZ)],
             b[static_cast<std::size_t>(rendercore::MergeBlocker::ZOrder)],
             b[static_cast<std::size_t>(rendercore::MergeBlocker::Blend)],
-            b[static_cast<std::size_t>(rendercore::MergeBlocker::TextureLimit)],
-            latest.batchOrder.sequenceCount,
-            latest.batchOrder.batchCount,
-            latest.batchOrder.distinctZOrderCount,
-            latest.batchOrder.zOrderTransitions,
-            latest.batchOrder.parentTransitions,
-            latest.batchOrder.distinctParentCount,
-            latest.batchOrder.nonZeroVertexZCount,
-            latest.batchOrder.invalidVertexZCount,
-            latest.batchOrder.zOrderNondecreasing ? 'Y' : 'N',
-            latest.batchOrder.uniqueCountsTruncated ? 'Y' : 'N'
+            b[static_cast<std::size_t>(rendercore::MergeBlocker::TextureLimit)]
         );
-        if (written > 0) {
-            std::size_t used = std::min(
-                static_cast<std::size_t>(written), sizeof(blockers) - 1
-            );
-            for (std::size_t i = 0;
-                 i < latest.batchOrder.sequenceCount && used < sizeof(blockers) - 1;
-                 ++i) {
-                auto const& entry = latest.batchOrder.sequence[i];
-                int const added = std::snprintf(
-                    blockers + used, sizeof(blockers) - used,
-                    "%s%u:%d/P%u",
-                    i == 0 ? "" : ",",
-                    entry.sourceIndex, entry.zOrder, entry.parentGroup
-                );
-                if (added < 0 || static_cast<std::size_t>(added) >= sizeof(blockers) - used) {
-                    break;
-                }
-                used += static_cast<std::size_t>(added);
-            }
-            if (latest.batchOrder.sequenceTruncated && used < sizeof(blockers) - 1) {
-                std::snprintf(
-                    blockers + used, sizeof(blockers) - used,
-                    ",+%u",
-                    latest.batchOrder.batchCount - latest.batchOrder.sequenceCount
-                );
-            }
-        }
         g_performanceGraphBlockers->setString(blockers);
+    }
+
+    if (g_performanceGraphOrderSummary) {
+        char summary[224] = {};
+        auto const& d = latest.batchOrder;
+        std::snprintf(
+            summary, sizeof(summary),
+            "ZTRACE %u/%u UZ:%u ZT:%u PT:%u PU:%u NVZ:%u IVZ:%u ORD:%c TR:%c UC:%c",
+            d.sequenceCount, d.batchCount, d.distinctZOrderCount,
+            d.zOrderTransitions, d.parentTransitions, d.distinctParentCount,
+            d.nonZeroVertexZCount, d.invalidVertexZCount,
+            d.zOrderNondecreasing ? 'Y' : 'N',
+            d.sequenceTruncated ? 'Y' : 'N',
+            d.uniqueCountsTruncated ? 'Y' : 'N'
+        );
+        g_performanceGraphOrderSummary->setString(summary);
+    }
+
+    auto formatOrderSequence = [&](char* output, std::size_t outputSize,
+                                   std::size_t first, char const* prefix) {
+        int const initial = std::snprintf(output, outputSize, "%s", prefix);
+        if (initial < 0 || static_cast<std::size_t>(initial) >= outputSize) return;
+        std::size_t used = static_cast<std::size_t>(initial);
+        auto const finish = std::min(
+            first + rendercore::kOrderTraceSequenceCapacity / 2,
+            static_cast<std::size_t>(latest.batchOrder.sequenceCount)
+        );
+        if (first >= finish) {
+            std::snprintf(output + used, outputSize - used, " --");
+            return;
+        }
+        for (std::size_t i = first; i < finish && used < outputSize - 1; ++i) {
+            auto const& entry = latest.batchOrder.sequence[i];
+            int const added = std::snprintf(
+                output + used, outputSize - used,
+                " %u=%d@%u",
+                entry.sourceIndex, entry.zOrder, entry.parentGroup
+            );
+            if (added < 0 || static_cast<std::size_t>(added) >= outputSize - used) {
+                break;
+            }
+            used += static_cast<std::size_t>(added);
+        }
+        if (first == rendercore::kOrderTraceSequenceCapacity / 2
+            && latest.batchOrder.sequenceTruncated && used < outputSize - 1) {
+            std::snprintf(
+                output + used, outputSize - used, " +%u",
+                latest.batchOrder.batchCount - latest.batchOrder.sequenceCount
+            );
+        }
+    };
+
+    if (g_performanceGraphOrderFirst) {
+        char orderFirst[256] = {};
+        formatOrderSequence(orderFirst, sizeof(orderFirst), 0, "ORD A");
+        g_performanceGraphOrderFirst->setString(orderFirst);
+    }
+    if (g_performanceGraphOrderSecond) {
+        char orderSecond[256] = {};
+        formatOrderSequence(
+            orderSecond, sizeof(orderSecond),
+            rendercore::kOrderTraceSequenceCapacity / 2, "ORD B"
+        );
+        g_performanceGraphOrderSecond->setString(orderSecond);
     }
     if (g_performanceGraphGles) {
         char gles[256] = {};
@@ -1452,7 +1485,7 @@ void openPerformanceGraph(CCNode* owner, CCObject* closeTarget, SEL_MenuHandler 
         screen.width - 16.f, std::max(220.f, screen.width * 0.88f)
     );
     auto const panelHeight = std::min(
-        screen.height - 16.f, std::max(210.f, screen.height * 0.72f)
+        screen.height - 16.f, std::max(210.f, screen.height * 0.82f)
     );
     auto* panel = CCDrawNode::create();
     if (!panel) return;
@@ -1496,17 +1529,27 @@ void openPerformanceGraph(CCNode* owner, CCObject* closeTarget, SEL_MenuHandler 
     addText("TIEMPO POR FRAME (ms)", {14.f, panelHeight - 137.f}, 0.28f, false);
 
     g_performanceGraphPrimary = addText(
-        "Esperando muestras...", {14.f, 39.f}, 0.25f, false
+        "Esperando muestras...", {14.f, 84.f}, 0.22f, false
     );
     g_performanceGraphSecondary = addText(
-        "Muestras cada 0.5 s", {14.f, 29.f}, 0.24f, false
+        "Muestras cada 0.5 s", {14.f, 70.f}, 0.20f, false
     );
     g_performanceGraphBlockers = addText(
         "BLOQ U:0 P:0 SH:0 CA:0 G:0 T:0 VZ:0 Z:0 BL:0 TX6:0",
-        {14.f, 17.f}, 0.14f, false
+        {14.f, 56.f}, 0.17f, false
+    );
+    g_performanceGraphOrderSummary = addText(
+        "ZTRACE 0/0 UZ:0 ZT:0 PT:0 PU:0 NVZ:0 IVZ:0 ORD:Y TR:N UC:N",
+        {14.f, 42.f}, 0.16f, false
+    );
+    g_performanceGraphOrderFirst = addText(
+        "ORD A --", {14.f, 28.f}, 0.15f, false
+    );
+    g_performanceGraphOrderSecond = addText(
+        "ORD B --", {14.f, 15.f}, 0.15f, false
     );
     g_performanceGraphGles = addText(
-        "GL: esperando contexto GLES activo", {14.f, 5.f}, 0.19f, false
+        "GL: esperando contexto GLES activo", {14.f, 3.f}, 0.15f, false
     );
 
     g_fpsGraphNode = CCDrawNode::create();

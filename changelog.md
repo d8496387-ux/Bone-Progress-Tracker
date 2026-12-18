@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.10.6-beta.1 — perfilador móvil legible
+
+- Separa el renglón de bloqueos del resumen Z y de la secuencia de lotes.
+- Divide las primeras 16 entradas en dos filas de hasta ocho entradas cada una.
+- Muestra los contadores de secuencia y truncamiento en el resumen independiente.
+- Aumenta el alto del panel al 82% de pantalla para alojar las filas con mayor legibilidad.
+- No cambia la lógica de planificación, la barrera Z, el orden de lotes ni el renderer nativo.
+- Requiere confirmación en el Xiaomi después de la instalación.
+
 ## v0.10.5-beta.1 — diagnóstico de secuencia Z y jerarquía
 
 - Añade `BatchOrderTrace`, una traza fija y sin asignaciones dinámicas para lotes válidos iterados desde `m_batchNodes`.

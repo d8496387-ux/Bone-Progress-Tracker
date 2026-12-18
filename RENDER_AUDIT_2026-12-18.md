@@ -162,3 +162,7 @@ Límite clave: `m_batchNodes` iteration order no se presenta como Cocos visit or
 - ZIP interno sin miembros dañados. PNG 128×128; CRC todos válidos; IDAT descomprimible; SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
 - `damian.render.android64.so`: ELF64 AArch64 y SONAME exacto `damian.render.android64.so`.
 - Prueba física de v0.10.5-beta.1 sigue pendiente. No afirmar que esta traza optimiza ni reduce draw calls reales.
+
+## Revisión v0.10.6-beta.1 — legibilidad de perfilador
+
+La captura del usuario de v0.10.5-beta.1 confirmó que la traza se actualiza, pero todas sus métricas y entradas se concatenaron en una sola línea pequeña. v0.10.6 divide bloqueos, resumen Z, secuencia A/B y GLES en filas independientes y amplía el panel verticalmente. No cambia captura, planner, barrera Z ni renderer. Build y prueba de dispositivo pendientes.

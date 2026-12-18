@@ -39,7 +39,7 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "android": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.5-beta.1"
+  "version": "v0.10.6-beta.1"
 }
 ```
 
@@ -122,7 +122,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 ## 10. RenderCore development state
 
-- Installed and device-tested baseline: `v0.10.4-beta.1`; user screenshot confirms camera blocker zero and Z-order blocker 16. Current candidate `v0.10.5-beta.1` adds an order/parent trace to diagnose the list without relaxing the Z barrier.
+- Installed and device-tested baseline: `v0.10.5-beta.1`; user screenshot confirms the trace appears but is visually compressed into one tiny line. Current candidate `v0.10.6-beta.1` splits the data over separate readable rows; the Z barrier stays active.
 - v0.10.4: state-aware contiguous planner, camera eye/center/up signature, blocker diagnostics, read-only GLES inventory and host tests. The on-device test confirms `CA:0`; `Z:16` is now the visible barrier.
 - Tests cover state equality, transform/program/parent/camera/grid barriers, signed Z, blend, six-texture boundary, preserved A-B-A order, invalid inputs, 64-bit totals, clear/reset, extension tokens, and equivalent/different/unknown camera states.
 - The v0.10.4 screenshot reports `B:16 CORE:16 SAVE:0`, `CA:0` and `Z:16`; other blocker counters are zero. Render reports 81.2 FPS / 90 Hz and 12.0 ms for the captured frame, with a session peak of 1618.6 ms. GLES identifies OpenGL ES 3.2 / Adreno 642L. This confirms the new camera signature on-device, not a renderer backend or performance gain.
@@ -269,3 +269,18 @@ La primera ejecución `50306545574` falló únicamente por el manifiesto seriali
 - ZIP interno íntegro; logo 128×128; CRC válidos en IHDR/PLTE/tRNS/IDAT/IEND e IDAT descomprimible; SHA-256 del PNG `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
 - Biblioteca `damian.render.android64.so`: ELF64 AArch64, SONAME exacto `damian.render.android64.so`.
 - La auditoría independiente del artefacto de esta ejecución pasó. La prueba física de v0.10.5-beta.1 en el Xiaomi sigue pendiente; la traza no supone fusión de draw calls ni mejora de FPS.
+
+
+## 16. Continuidad — legibilidad de la traza en móvil (v0.10.6-beta.1)
+
+**Observación de la captura de usuario (Xiaomi 11 Lite 5G NE):**
+- v0.10.5-beta.1 muestra la traza, pero el resumen completo y las 16 entradas quedaron concatenados en un único renglón a escala 0.14 y no se leen con claridad.
+- En la captura se distinguen las estadísticas habituales, aproximadamente 91.3 FPS / 90 Hz y 11.5 ms en el frame mostrado, pero no es un benchmark. No inferir mejora por Render.
+
+**Cambio de presentación:**
+- Aumenta el alto del panel del 72% al 82% de pantalla (respetando el margen).
+- Separa el renglón de bloqueos, resumen Z, secuencia y GLES.
+- Divide la secuencia en dos renglones, ocho entradas cada uno, con fuente más grande.
+- Mantiene el mismo origen de datos y los mismos contadores; no cambia planner ni barrera Z.
+
+**Estado:** versión y documentación preparadas; build host CI (14 pruebas), Android64, auditoría del paquete y prueba física v0.10.6-beta.1 pendientes.

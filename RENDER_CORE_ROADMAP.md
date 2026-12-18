@@ -24,7 +24,7 @@ La ruta de dibujo nativa de Geometry Dash continúa siendo la única que dibuja 
 - En esta captura Render informa 81.2 FPS / 90 Hz y frame 12.0 ms; no es un benchmark y no demuestra mejora de rendimiento.
 
 
-### Diagnóstico de orden Z y jerarquía (v0.10.5-beta.1)
+### Diagnóstico de orden Z y jerarquía (v0.10.5-beta.1; perfilador reorganizado en v0.10.6-beta.1)
 
 - `BatchOrderTrace` registra, sin asignaciones dinámicas, los lotes válidos/visibles aceptados por el planner al iterar `m_batchNodes`.
 - Mide recuento, valores Z distintos, transiciones Z adyacentes, cambios de padre, padres distintos, vertexZ no cero/inválido y monotonicidad no decreciente de la lista.
@@ -53,3 +53,11 @@ La ruta de dibujo nativa de Geometry Dash continúa siendo la única que dibuja 
 ## Regla de seguridad del renderer
 
 Nunca interceptar o saltar `CCSpriteBatchNode::draw` ni emitir un draw alternativo hasta que la captura de geometría, el inventario de estado, la comparación visual y el rollback estén completos y comprobados. La planificación sombra no autoriza por sí sola a fusionar llamadas reales.
+
+
+### Legibilidad del perfilador móvil (v0.10.6-beta.1)
+
+- Aumenta el alto del panel al 82% de la pantalla.
+- Separa bloqueos, resumen Z, secuencia y GLES en filas independientes.
+- Divide las 16 entradas de la traza en dos filas de hasta ocho elementos.
+- No altera los datos capturados, la barrera Z ni la ruta de dibujo.
