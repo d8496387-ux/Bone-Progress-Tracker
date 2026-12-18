@@ -144,3 +144,10 @@ El usuario instaló v0.10.4-beta.1 y proporcionó una nueva captura del Xiaomi 1
 - GLES: OpenGL ES 3.2 / Adreno 642L.
 
 Conclusión: firma de cámara compilada y probada en dispositivo; diagnóstico de Z-order validado como siguiente barrera. No hay todavía draw calls reducidas ni backend alternativo probado.
+
+
+## Nueva revisión v0.10.5-beta.1 — traza diagnóstica Z-order
+
+El siguiente trabajo se limita a una traza de solo lectura de la lista `PlayLayer::m_batchNodes`. Registra índices originales, `zOrder`, grupo ordinal del padre, transiciones, valores distintos y `vertexZ`; conserva hasta 16 entradas y marca truncamiento. Los contadores globales cubren todos los lotes aceptados.
+
+Límite clave: `m_batchNodes` iteration order no se presenta como Cocos visit order ni como draw-call order. No se modifica la jerarquía, no se cambia `setZOrder`, no se relaja la barrera Z y no se sustituye el renderer nativo. Se añaden tres casos host, incluido vertexZ no finito y saturación de únicos. Versión, build y prueba en dispositivo pendientes.

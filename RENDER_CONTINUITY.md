@@ -39,7 +39,7 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "android": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.4-beta.1"
+  "version": "v0.10.5-beta.1"
 }
 ```
 
@@ -122,7 +122,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 ## 10. RenderCore development state
 
-- Installed and device-tested baseline: `v0.10.4-beta.1`; user screenshot confirms the camera blocker is now zero. The remaining observed blocker is Z-order (`Z:16`), so no planned savings are yet reported.
+- Installed and device-tested baseline: `v0.10.4-beta.1`; user screenshot confirms camera blocker zero and Z-order blocker 16. Current candidate `v0.10.5-beta.1` adds an order/parent trace to diagnose the list without relaxing the Z barrier.
 - v0.10.4: state-aware contiguous planner, camera eye/center/up signature, blocker diagnostics, read-only GLES inventory and host tests. The on-device test confirms `CA:0`; `Z:16` is now the visible barrier.
 - Tests cover state equality, transform/program/parent/camera/grid barriers, signed Z, blend, six-texture boundary, preserved A-B-A order, invalid inputs, 64-bit totals, clear/reset, extension tokens, and equivalent/different/unknown camera states.
 - The v0.10.4 screenshot reports `B:16 CORE:16 SAVE:0`, `CA:0` and `Z:16`; other blocker counters are zero. Render reports 81.2 FPS / 90 Hz and 12.0 ms for the captured frame, with a session peak of 1618.6 ms. GLES identifies OpenGL ES 3.2 / Adreno 642L. This confirms the new camera signature on-device, not a renderer backend or performance gain.
@@ -133,7 +133,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 Read `RENDER_AUDIT_2026-12-18.md` before packaging or reinstalling Render. Do not reuse Actions artifact `50218606732`: it compiled, but independent CRC validation rejected its PNG.
 
 Hard stops for every future release:
-- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.4-beta.1`.
+- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.5-beta.1`.
 - Keep `mod.json.geode` exactly `6.1.0` without `v` for this pinned build. Runtime parser allowance does not override the CMake comparison.
 - Validate every PNG chunk CRC and decode the logo; visual appearance alone does not detect a corrupt PLTE.
 - Confirm all 20 setting IDs exactly match code, validate types/defaults/ranges/one-of, and keep the display names ASCII for the current game font.
@@ -246,3 +246,19 @@ La primera ejecución `50306545574` falló únicamente por el manifiesto seriali
 - Próxima investigación: registrar, en modo diagnóstico de solo lectura, el índice de cada lote, parent, zOrder, vertexZ y orden de visita; comprobar si las diferencias se pueden conservar dentro de una secuencia de geometría combinada. Hasta entonces, mantener la barrera y el render nativo.
 
 **Estado:** v0.10.4-beta.1 está compilada, verificada y probada en el Xiaomi. La captura confirma CA:0 y deja Z como siguiente limitación a investigar. No se ha implementado ni probado todavía un backend de dibujo alternativo.
+
+
+## 15. Continuidad — traza diagnóstica Z-order (v0.10.5-beta.1)
+
+**Objetivo:** investigar el bloqueo `Z:16` observado en la prueba del Xiaomi de v0.10.4-beta.1 sin relajar ni eliminar la barrera que protege el orden de dibujo.
+
+**Cambios de código:**
+- `RenderCore.hpp/.cpp` incorpora `BatchOrderTrace` y `BatchOrderDiagnostics`, con arrays fijos (sin heap allocation) y saturación de contadores.
+- Al aceptar cada lote visible/utilizable de `m_batchNodes`, `main.cpp` añade índice original, zOrder, identidad de padre (reducida a ordinal de primera aparición) y vertexZ.
+- Calcula lotes totales, Z distintos, transiciones Z adyacentes, transiciones de padre, padres únicos, vertexZ no cero/inválido, monotonicidad no decreciente y secuencia de hasta 16 entradas.
+- El perfilador anexa la secuencia `índice:zOrder/Pgrupo` a la línea BLOQ y muestra cuántas entradas se omitieron si supera 16.
+- La etiqueta y README aclaran que la secuencia es el orden de iteración de `m_batchNodes`, NO el orden de visita de Cocos ni el orden real de draw calls.
+- Se añaden tres pruebas host: estadísticas de Z/padres/vertexZ con índices filtrados y NaN, truncamiento de secuencia y truncamiento de valores únicos sin perder los contadores globales.
+- La barrera Z, la jerarquía nativa y la ruta de dibujo se conservan intactas.
+
+**Estado de entrega:** código, versión y documentación preparados; 14 pruebas host, Actions Android64, inspección del artefacto interno y prueba física de v0.10.5-beta.1 pendientes. No describir esto como fusión real ni mejora de FPS.

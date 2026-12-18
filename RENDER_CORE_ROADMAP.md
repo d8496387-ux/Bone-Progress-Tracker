@@ -24,6 +24,15 @@ La ruta de dibujo nativa de Geometry Dash continúa siendo la única que dibuja 
 - En esta captura Render informa 81.2 FPS / 90 Hz y frame 12.0 ms; no es un benchmark y no demuestra mejora de rendimiento.
 
 
+### Diagnóstico de orden Z y jerarquía (v0.10.5-beta.1)
+
+- `BatchOrderTrace` registra, sin asignaciones dinámicas, los lotes válidos/visibles aceptados por el planner al iterar `m_batchNodes`.
+- Mide recuento, valores Z distintos, transiciones Z adyacentes, cambios de padre, padres distintos, vertexZ no cero/inválido y monotonicidad no decreciente de la lista.
+- Guarda las primeras 16 entradas como índice original, zOrder y ordinal del grupo padre; los contadores cubren toda la lista y el panel marca truncamiento.
+- **Límite semántico:** esto es el orden de iteración de `m_batchNodes`, no una captura del orden real de visita de Cocos, la lista interna de hijos ni el orden de draw calls.
+- No modifica la jerarquía, no cambia `setZOrder`, no elimina la barrera Z y no altera el renderer nativo.
+- La traza sirve para decidir qué inspeccionar después: jerarquía real, recorrido de visita y preservación del orden visual.
+
 ## Fase 2 — inventario GLES por dispositivo (v0.10.3-beta.1, parcial implementada)
 
 - Consulta el contexto GLES en el hilo de dibujo, después de que Geometry Dash haya renderizado el frame.

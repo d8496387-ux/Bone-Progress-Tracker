@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.10.5-beta.1 — diagnóstico de secuencia Z y jerarquía
+
+- Añade `BatchOrderTrace`, una traza fija y sin asignaciones dinámicas para lotes válidos iterados desde `m_batchNodes`.
+- Cuenta valores `zOrder` distintos, transiciones Z adyacentes, cambios de padre, padres distintos y `vertexZ` no cero o inválido.
+- El perfilador muestra las primeras 16 entradas como `índice:zOrder/grupoPadre` y marca las entradas omitidas si hay más.
+- Añade pruebas host para orden de índices filtrados, transiciones, padres, vertexZ y truncamiento de secuencia.
+- No elimina la barrera Z, no reordena lotes y no intercepta el renderer. La secuencia es el recorrido de `m_batchNodes`, no el orden real de visita de Cocos.
+- Compilación y prueba en Xiaomi pendientes hasta terminar Actions y auditar el paquete `.geode`.
+
 ## v0.10.4-beta.1 — firma real de cámara para RenderCore
 
 - Reemplaza la comparación por dirección de `CCCamera*` por una firma basada en los nueve componentes eye, center y up.

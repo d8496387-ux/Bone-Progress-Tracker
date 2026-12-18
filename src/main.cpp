@@ -97,6 +97,7 @@ std::uint32_t g_nativeTextureCount = 0;
 std::uint32_t g_renderCoreCandidateDraws = 0;
 std::uint32_t g_renderCoreMergeSavings = 0;
 std::array<std::uint32_t, rendercore::kMergeBlockerCount> g_renderCoreBlockers{};
+rendercore::BatchOrderDiagnostics g_batchOrderDiagnostics{};
 rendercore::GlesCapabilities g_glesCapabilities{};
 std::chrono::steady_clock::time_point g_nextGlesProbe{};
 
@@ -116,6 +117,7 @@ struct PerformanceSample {
     std::uint32_t renderCoreCandidateDraws = 0;
     std::uint32_t renderCoreMergeSavings = 0;
     std::array<std::uint32_t, rendercore::kMergeBlockerCount> renderCoreBlockers{};
+    rendercore::BatchOrderDiagnostics batchOrder{};
 };
 
 constexpr std::size_t kPerformanceSampleCapacity = 48;
@@ -710,9 +712,11 @@ void captureNativeRenderStats(PlayLayer* layer) {
     g_renderCoreCandidateDraws = 0;
     g_renderCoreMergeSavings = 0;
     g_renderCoreBlockers = {};
+    g_batchOrderDiagnostics = {};
     if (!layer || !layer->m_batchNodes) return;
 
     rendercore::BatchPlanner planner;
+    rendercore::BatchOrderTrace orderTrace;
     std::array<std::uint32_t, 32> seenTextures{};
     std::size_t seenTextureCount = 0;
 
@@ -792,6 +796,10 @@ void captureNativeRenderStats(PlayLayer* layer) {
             state
         };
         if (!planner.append(input)) continue;
+        orderTrace.append(
+            static_cast<std::uint32_t>(i), input.zOrder,
+            state.parentIdentity, state.vertexZ
+        );
 
         ++g_nativeBatchCount;
         g_nativeQuadCount += quads;
@@ -813,6 +821,7 @@ void captureNativeRenderStats(PlayLayer* layer) {
         static_cast<std::uint32_t>(planner.ranges().size());
     g_renderCoreMergeSavings = planner.mergeSavings();
     g_renderCoreBlockers = planner.blockerCounts();
+    g_batchOrderDiagnostics = orderTrace.diagnostics();
 }
 
 void recordPerformanceSample() {
@@ -837,7 +846,8 @@ void recordPerformanceSample() {
         g_nativeTextureCount,
         g_renderCoreCandidateDraws,
         g_renderCoreMergeSavings,
-        g_renderCoreBlockers
+        g_renderCoreBlockers,
+        g_batchOrderDiagnostics
     };
     g_performanceSampleWrite =
         (g_performanceSampleWrite + 1) % kPerformanceSampleCapacity;
@@ -1066,10 +1076,10 @@ void updatePerformanceGraph() {
     }
     if (g_performanceGraphBlockers) {
         auto const& b = latest.renderCoreBlockers;
-        char blockers[224] = {};
-        std::snprintf(
+        char blockers[768] = {};
+        int written = std::snprintf(
             blockers, sizeof(blockers),
-            "BLOQ U:%u P:%u SH:%u CA:%u G:%u T:%u VZ:%u Z:%u BL:%u TX6:%u",
+            "BLOQ U:%u P:%u SH:%u CA:%u G:%u T:%u VZ:%u Z:%u BL:%u TX6:%u | LISTA %u/%u UZ:%u ZT:%u PC:%u PU:%u NVZ:%u IVZ:%u M:%c UC:%c | ",
             b[static_cast<std::size_t>(rendercore::MergeBlocker::UnknownState)],
             b[static_cast<std::size_t>(rendercore::MergeBlocker::Parent)],
             b[static_cast<std::size_t>(rendercore::MergeBlocker::Shader)],
@@ -1079,8 +1089,45 @@ void updatePerformanceGraph() {
             b[static_cast<std::size_t>(rendercore::MergeBlocker::VertexZ)],
             b[static_cast<std::size_t>(rendercore::MergeBlocker::ZOrder)],
             b[static_cast<std::size_t>(rendercore::MergeBlocker::Blend)],
-            b[static_cast<std::size_t>(rendercore::MergeBlocker::TextureLimit)]
+            b[static_cast<std::size_t>(rendercore::MergeBlocker::TextureLimit)],
+            latest.batchOrder.sequenceCount,
+            latest.batchOrder.batchCount,
+            latest.batchOrder.distinctZOrderCount,
+            latest.batchOrder.zOrderTransitions,
+            latest.batchOrder.parentTransitions,
+            latest.batchOrder.distinctParentCount,
+            latest.batchOrder.nonZeroVertexZCount,
+            latest.batchOrder.invalidVertexZCount,
+            latest.batchOrder.zOrderNondecreasing ? 'Y' : 'N',
+            latest.batchOrder.uniqueCountsTruncated ? 'Y' : 'N'
         );
+        if (written > 0) {
+            std::size_t used = std::min(
+                static_cast<std::size_t>(written), sizeof(blockers) - 1
+            );
+            for (std::size_t i = 0;
+                 i < latest.batchOrder.sequenceCount && used < sizeof(blockers) - 1;
+                 ++i) {
+                auto const& entry = latest.batchOrder.sequence[i];
+                int const added = std::snprintf(
+                    blockers + used, sizeof(blockers) - used,
+                    "%s%u:%d/P%u",
+                    i == 0 ? "" : ",",
+                    entry.sourceIndex, entry.zOrder, entry.parentGroup
+                );
+                if (added < 0 || static_cast<std::size_t>(added) >= sizeof(blockers) - used) {
+                    break;
+                }
+                used += static_cast<std::size_t>(added);
+            }
+            if (latest.batchOrder.sequenceTruncated && used < sizeof(blockers) - 1) {
+                std::snprintf(
+                    blockers + used, sizeof(blockers) - used,
+                    ",+%u",
+                    latest.batchOrder.batchCount - latest.batchOrder.sequenceCount
+                );
+            }
+        }
         g_performanceGraphBlockers->setString(blockers);
     }
     if (g_performanceGraphGles) {
@@ -1456,7 +1503,7 @@ void openPerformanceGraph(CCNode* owner, CCObject* closeTarget, SEL_MenuHandler 
     );
     g_performanceGraphBlockers = addText(
         "BLOQ U:0 P:0 SH:0 CA:0 G:0 T:0 VZ:0 Z:0 BL:0 TX6:0",
-        {14.f, 17.f}, 0.20f, false
+        {14.f, 17.f}, 0.14f, false
     );
     g_performanceGraphGles = addText(
         "GL: esperando contexto GLES activo", {14.f, 5.f}, 0.19f, false
@@ -2058,6 +2105,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_renderCoreCandidateDraws = 0;
         g_renderCoreMergeSavings = 0;
         g_renderCoreBlockers = {};
+        g_batchOrderDiagnostics = {};
         closePerformanceGraph();
 
         if (Mod::get()->getSettingValue<bool>("reduce-object-glow")) {

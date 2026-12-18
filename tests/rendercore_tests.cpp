@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 
 using rendercore::BatchPlanner;
 using rendercore::NativeBatchInput;
@@ -204,6 +205,69 @@ void testExtensionParsingUsesWholeTokens() {
     ));
 }
 
+void testBatchOrderTraceSummarizesZAndParents() {
+    rendercore::BatchOrderTrace trace;
+    trace.append(0, 0, 100, 0.f);
+    trace.append(3, 2, 100, 0.f);
+    trace.append(5, 2, 200, 1.f);
+    trace.append(9, -1, 200, 0.f);
+    trace.append(11, -1, 200, std::numeric_limits<float>::quiet_NaN());
+
+    auto const& d = trace.diagnostics();
+    assert(d.batchCount == 5);
+    assert(d.sequenceCount == 5);
+    assert(d.distinctZOrderCount == 3);
+    assert(d.zOrderTransitions == 2);
+    assert(d.parentTransitions == 1);
+    assert(d.distinctParentCount == 2);
+    assert(d.nonZeroVertexZCount == 1);
+    assert(d.invalidVertexZCount == 1);
+    assert(!d.zOrderNondecreasing);
+    assert(!d.sequenceTruncated);
+    assert(d.sequence[0].sourceIndex == 0);
+    assert(d.sequence[1].sourceIndex == 3);
+    assert(d.sequence[2].sourceIndex == 5);
+    assert(d.sequence[3].sourceIndex == 9);
+    assert(d.sequence[4].sourceIndex == 11);
+    assert(d.sequence[0].parentGroup == 0);
+    assert(d.sequence[2].parentGroup == 1);
+    assert(d.sequence[2].vertexZ == 1.f);
+}
+
+void testBatchOrderTraceTruncatesOnlyDisplayedSequence() {
+    rendercore::BatchOrderTrace trace;
+    for (std::uint32_t i = 0; i < 20; ++i) {
+        trace.append(i, static_cast<std::int32_t>(i % 3), 100, 0.f);
+    }
+    auto const& d = trace.diagnostics();
+    assert(d.batchCount == 20);
+    assert(d.sequenceCount == rendercore::kOrderTraceSequenceCapacity);
+    assert(d.sequenceTruncated);
+    assert(d.distinctZOrderCount == 3);
+    assert(d.distinctParentCount == 1);
+    assert(d.zOrderTransitions > 0);
+}
+
+void testBatchOrderTraceSignalsUniqueCapacity() {
+    rendercore::BatchOrderTrace trace;
+    for (std::uint32_t i = 0; i < 70; ++i) {
+        trace.append(
+            i,
+            static_cast<std::int32_t>(i),
+            static_cast<std::uintptr_t>(i + 1),
+            0.f
+        );
+    }
+    auto const& d = trace.diagnostics();
+    assert(d.batchCount == 70);
+    assert(d.distinctZOrderCount == rendercore::kOrderTraceUniqueCapacity);
+    assert(d.distinctParentCount == rendercore::kOrderTraceUniqueCapacity);
+    assert(d.uniqueCountsTruncated);
+    assert(d.sequenceTruncated);
+    assert(d.zOrderTransitions == 69);
+    assert(d.parentTransitions == 69);
+}
+
 void testClearResetsCounters() {
     BatchPlanner p;
     assert(!p.append(batch(0, 0, 1, 771, 1, safeState())));
@@ -226,7 +290,10 @@ int main() {
     testInvalidInputsAreRejected();
     testQuadTotalsUse64Bits();
     testExtensionParsingUsesWholeTokens();
+    testBatchOrderTraceSummarizesZAndParents();
+    testBatchOrderTraceTruncatesOnlyDisplayedSequence();
+    testBatchOrderTraceSignalsUniqueCapacity();
     testClearResetsCounters();
-    std::cout << "RenderCore planner/capability tests passed (11 cases).\n";
+    std::cout << "RenderCore planner/order-trace tests passed (14 cases).\n";
     return 0;
 }
