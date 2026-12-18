@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.10.13-beta.1 — corrección de artefactos visuales al interactuar
+
+- El pacing usa CCDirector::getActualDeltaTime(), igual que el Draw Divide original.
+- Los botones del jugador y los eventos CCMenuItem::selected/unselected/activate fuerzan dibujos nativos completos durante una ventana corta.
+- PauseLayer se marca activo antes de construir su interfaz y permanece fuera de Draw Divide hasta salir o reanudar.
+- Se conserva la secuencia original scheduler update + setNextScene(); cualquier transición fuerza un dibujo completo en el siguiente ciclo.
+- Añade prueba host para input, pausa, escena pendiente y render forzado.
+- Build, auditoría del paquete y prueba física pendientes.
+
 ## v0.10.12-beta.1 — Draw Divide Android y selección de 20 glows
 
 - Porta el comportamiento Draw Divide al hook Android de CCDirector usando el Hz de pantalla detectado por JNI; desactivado por defecto y solo gameplay.

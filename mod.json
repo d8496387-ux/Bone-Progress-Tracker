@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.10.12-beta.1",
+  "version": "v0.10.13-beta.1",
   "developer": "Damian",
-  "description": "RenderCore Android: Draw Divide por Hz de pantalla y optimización de hasta 20 glows de mayor área.",
+  "description": "RenderCore Android: Draw Divide con refresco completo protegido ante toques, pausa y transiciones.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -181,7 +181,7 @@
     },
     "draw-divide": {
       "name": "Draw Divide Android",
-      "description": "Limita los dibujos completos al Hz real de la pantalla mientras conserva las actualizaciones del juego entre dibujos. Requiere FPS bypass por encima de los Hz de pantalla. Solo gameplay; desactivado por defecto y puede afectar a la latencia visual.",
+      "description": "Limita los dibujos completos al Hz de pantalla en gameplay estable. Las entradas táctiles, botones, pausa y cambios de escena fuerzan dibujos nativos completos. Requiere FPS bypass superior al refresco. Desactivado por defecto.",
       "type": "bool",
       "default": false
     }

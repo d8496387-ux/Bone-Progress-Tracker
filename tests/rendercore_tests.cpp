@@ -392,6 +392,17 @@ void testDrawDividePacerTargetsNinetyHzFromTwoHundredFortyHz() {
     assert(rendered <= 91);
 }
 
+void testDrawDivideSafetyGateRequiresStableIdleGameplay() {
+    using rendercore::drawDivideMaySkip;
+    assert(drawDivideMaySkip(true, true, false, false, false, false));
+    assert(!drawDivideMaySkip(false, true, false, false, false, false));
+    assert(!drawDivideMaySkip(true, false, false, false, false, false));
+    assert(!drawDivideMaySkip(true, true, true, false, false, false));
+    assert(!drawDivideMaySkip(true, true, false, true, false, false));
+    assert(!drawDivideMaySkip(true, true, false, false, true, false));
+    assert(!drawDivideMaySkip(true, true, false, false, false, true));
+}
+
 void testDrawDividePacerFailsOpenAndResetsAfterHitch() {
     rendercore::DrawDividePacer pacer;
     assert(pacer.shouldRender(1.0 / 60.0, 90.0));
@@ -425,6 +436,7 @@ int main() {
     testTopScoreSelectorRejectsInvalidScoresAndOrdersLargestFirst();
     testDrawDividePacerTargetsNinetyHzFromTwoHundredFortyHz();
     testDrawDividePacerFailsOpenAndResetsAfterHitch();
-    std::cout << "Render mobile optimization tests passed (22 cases).\n";
+    testDrawDivideSafetyGateRequiresStableIdleGameplay();
+    std::cout << "Render mobile optimization tests passed (23 cases).\n";
     return 0;
 }

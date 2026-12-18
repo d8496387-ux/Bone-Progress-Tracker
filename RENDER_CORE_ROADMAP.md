@@ -113,3 +113,13 @@ Nunca interceptar o saltar `CCSpriteBatchNode::draw` ni emitir un draw alternati
 - La optimización de glow usa `TopScoreSelector<GameObject,20>` con tabla fija; el score es el área del sprite glow después de sus transformaciones de nodo. Oculta como máximo 20 glows; mantiene sprite principal, nodos, colisiones y física.
 - No se intercepta ni reemplaza `CCSpriteBatchNode::draw`; RenderCore sigue siendo diagnóstico sombra y la ruta nativa se ejecuta en cada frame visual.
 - Cuatro pruebas host nuevas validan top-20, estabilidad de empates, pacing 240→90Hz y fallback ante hitch/frecuencia inválida.
+
+
+### Draw Divide — protección de interacción y pausa (v0.10.13-beta.1)
+
+- El pacer usa CCDirector::getActualDeltaTime(), igual que el Draw Divide original; frameMs local queda para diagnóstico.
+- drawDivideMaySkip permite omitir dibujos solo en gameplay estable, sin pausa, escena pendiente, cooldown de input ni render completo forzado.
+- PauseLayer::customSetup activa el gate antes de construir controles; onResume/onExit lo liberan.
+- GJBaseGameLayer::handleButton y CCMenuItem::selected/unselected/activate fuerzan dibujos completos durante 80–250 ms; apertura y salida de pausa utiliza 500 ms.
+- Se conserva el ciclo original: CCScheduler::update() y setNextScene() en ciclos omitidos; una transición marca el siguiente ciclo como dibujo completo.
+- Añade un test host de safety gate para pausa, escena, input y render forzado.

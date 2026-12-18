@@ -285,3 +285,12 @@ Se añaden dos pruebas host para un máximo más alto que pertenezca a pausa y p
 ### Corrección del acumulador Draw Divide — primera ejecución host
 
 La primera CI de v0.10.12 pasó manifest, recursos y paridad de 21 ajustes, pero el host test del pacer falló: se renderizaban más de 91 frames en la simulación 240→90 Hz. La causa fue comparar `accumulator + epsilon >= interval` y después aplicar `fmod(accumulator, interval)`; cuando el acumulador aún era ligeramente menor que el intervalo, el render ocurría sin consumir la fase. Se eliminó la tolerancia epsilon y ahora el render solo sucede cuando `accumulator >= interval`, después de lo cual se conserva el residuo. Repetir todas las pruebas y build.
+
+
+## v0.10.13-beta.1 — mitigación de estática visual de Draw Divide
+
+El usuario reportó estática tipo TV al pulsar durante gameplay y al interactuar con el menú de pausa. La revisión encontró que el pacing v0.10.12 usa el tiempo local medido entre llamadas a drawScene, no el delta real del director usado por Draw Divide original; la pausa se marca en onEnter y no antes de construir el menú; tampoco hay guardas en CCMenuItem::selected/unselected/activate ni en el método de input de gameplay.
+
+La corrección usa getActualDeltaTime(), añade el gate puro drawDivideMaySkip, marca PauseLayer en customSetup y fuerza dibujos completos tras GJBaseGameLayer::handleButton (80 ms), CCMenuItem::selected/unselected (80 ms), activate (250 ms) y eventos de pausa (500 ms). Conserva el scheduler update + setNextScene() del upstream, y fuerza un dibujo completo tras una transición.
+
+Se añade un test host del safety gate. CI, Android64, auditoría del paquete y confirmación física quedan pendientes.

@@ -134,6 +134,9 @@ std::array<PerformanceSample, kPerformanceSampleCapacity> g_performanceSamples{}
 std::size_t g_performanceSampleWrite = 0;
 std::size_t g_performanceSampleCount = 0;
 bool g_gameplayPaused = false;
+bool g_pauseMenuActive = false;
+bool g_forceFullDrawNext = false;
+std::chrono::steady_clock::time_point g_drawDivideInteractionCooldownUntil{};
 
 bool g_performanceGraphVisible = false;
 CCDrawNode* g_performanceGraphPanel = nullptr;
@@ -153,6 +156,16 @@ std::vector<std::pair<GameObject*, bool>> g_originalObjectGlowVisibility;
 std::uint32_t g_optimizedObjectGlowCount = 0;
 void updatePerformanceGraph();
 void dismissFpsExtremesOverlay();
+
+void noteDrawDivideInteraction(
+    std::chrono::milliseconds cooldown = std::chrono::milliseconds(80)
+) {
+    auto const until = std::chrono::steady_clock::now() + cooldown;
+    if (until > g_drawDivideInteractionCooldownUntil) {
+        g_drawDivideInteractionCooldownUntil = until;
+    }
+    g_drawDividePacer.reset();
+}
 
 std::string readAndroidBuildString(JNIEnv* env, jclass buildClass, char const* fieldName) {
     auto const field = env->GetStaticFieldID(
@@ -1938,21 +1951,30 @@ class $modify(RenderDirector, CCDirector) {
 
         bool const inGameplay =
             PlayLayer::get() && !LevelEditorLayer::get()
-            && !g_gameplayPaused && !this->isPaused();
+            && !g_gameplayPaused && !g_pauseMenuActive && !this->isPaused();
         if (inGameplay) {
             ++g_gameplayLoopCalls;
         }
 
-        bool const canDivide =
-            g_cachedDrawDivideEnabled
-            && inGameplay
-            && g_displayRefreshHz >= 30.0
-            && this->getTotalFrames() >= 150;
+        bool const hasPendingScene = this->getNextScene() != nullptr;
+        bool const interactionCooldown =
+            now < g_drawDivideInteractionCooldownUntil;
+        bool const maySkipDraw = rendercore::drawDivideMaySkip(
+            g_cachedDrawDivideEnabled,
+            inGameplay,
+            g_pauseMenuActive || g_gameplayPaused,
+            hasPendingScene,
+            interactionCooldown,
+            g_forceFullDrawNext
+        );
 
         bool shouldRender = true;
-        if (canDivide) {
+        if (maySkipDraw && g_displayRefreshHz >= 30.0
+            && this->getTotalFrames() >= 150) {
+            // Match upstream Draw Divide: use the Director's actual clock.
+            // frameMs stays diagnostic-only and never drives the render phase.
             shouldRender = g_drawDividePacer.shouldRender(
-                frameMs / 1000.0, g_displayRefreshHz
+                this->getActualDeltaTime(), g_displayRefreshHz
             );
         }
         else {
@@ -1960,21 +1982,35 @@ class $modify(RenderDirector, CCDirector) {
         }
 
         if (!shouldRender) {
-            // Preserve each logic update while avoiding the full scene visit,
-            // clear and swap on intermediate director loops.
+            // Match original Draw Divide's logic-only cycle.
             if (!this->isPaused()) {
                 auto* scheduler = this->getScheduler();
                 if (scheduler) {
                     scheduler->CCScheduler::update(this->getDeltaTime());
                 }
             }
+
+            // Keep Cocos' native transition behavior, and force a complete
+            // Director draw on the following cycle after switching scenes.
             if (this->getNextScene()) {
                 this->setNextScene();
+                g_forceFullDrawNext = true;
+                g_drawDividePacer.reset();
             }
+
+            auto const updatedAt = std::chrono::steady_clock::now();
+            if (g_pauseMenuActive || g_gameplayPaused
+                || updatedAt < g_drawDivideInteractionCooldownUntil) {
+                g_forceFullDrawNext = true;
+                g_drawDividePacer.reset();
+            }
+
             updateFpsCounter(this, now, frameMs);
             return;
         }
 
+        // Full native visit/clear/swap after an interaction or scene transition.
+        g_forceFullDrawNext = false;
         CCDirector::drawScene();
         if (!g_glesCapabilities.ready && now >= g_nextGlesProbe) {
             g_nextGlesProbe = now + std::chrono::seconds(1);
@@ -1995,6 +2031,23 @@ class $modify(RenderDirector, CCDirector) {
             }
         }
         updateFpsCounter(this, now, frameMs);
+    }
+};
+
+class $modify(RenderMenuItem, CCMenuItem) {
+    void selected() {
+        noteDrawDivideInteraction();
+        CCMenuItem::selected();
+    }
+
+    void unselected() {
+        noteDrawDivideInteraction();
+        CCMenuItem::unselected();
+    }
+
+    void activate() {
+        noteDrawDivideInteraction(std::chrono::milliseconds(250));
+        CCMenuItem::activate();
     }
 };
 
@@ -2022,6 +2075,9 @@ class $modify(RenderPauseLayer, PauseLayer) {
     }
 
     void customSetup() {
+        g_pauseMenuActive = true;
+        g_gameplayPaused = true;
+        noteDrawDivideInteraction(std::chrono::milliseconds(500));
         PauseLayer::customSetup();
         installPauseGraphButton(
             this, this, menu_selector(RenderPauseLayer::togglePerformanceGraph)
@@ -2029,8 +2085,10 @@ class $modify(RenderPauseLayer, PauseLayer) {
     }
 
     void onEnter() {
-        PauseLayer::onEnter();
+        g_pauseMenuActive = true;
         g_gameplayPaused = true;
+        noteDrawDivideInteraction(std::chrono::milliseconds(500));
+        PauseLayer::onEnter();
         closePerformanceGraph();
         addPauseDiagnostics(this);
         // The graph button was installed after native pause controls were built
@@ -2038,13 +2096,17 @@ class $modify(RenderPauseLayer, PauseLayer) {
     }
 
     void onExit() {
+        g_pauseMenuActive = false;
         g_gameplayPaused = false;
+        noteDrawDivideInteraction(std::chrono::milliseconds(500));
         if (g_performanceGraphOwner == this) closePerformanceGraph();
         PauseLayer::onExit();
     }
 
     void onResume(CCObject* sender) {
+        g_pauseMenuActive = false;
         g_gameplayPaused = false;
+        noteDrawDivideInteraction(std::chrono::milliseconds(500));
         if (g_performanceGraphOwner == this) closePerformanceGraph();
         g_autoPauseCooldownUntil =
             std::chrono::steady_clock::now() + std::chrono::seconds(5);
@@ -2523,6 +2585,9 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_fpsLabel = nullptr;
         g_deviceLabel = nullptr;
         g_gameplayPaused = false;
+        g_pauseMenuActive = false;
+        g_forceFullDrawNext = false;
+        g_drawDivideInteractionCooldownUntil = {};
         g_gameplayLoopCalls = 0;
         g_lastGameplayLoopCalls = 0;
         g_measuredTps = 0.0;
@@ -2659,6 +2724,9 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_ultraLowDetailSkippedPlatformer = false;
         g_fpsSampleReady = false;
         g_gameplayPaused = false;
+        g_pauseMenuActive = false;
+        g_forceFullDrawNext = false;
+        g_drawDivideInteractionCooldownUntil = {};
         g_drawDividePacer.reset();
         g_autoPauseTriggered = false;
         g_autoPauseFrameMs = 0.0;
@@ -2679,6 +2747,11 @@ class $modify(RenderPlayLayer, PlayLayer) {
     }};
 
 class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
+    void handleButton(bool down, int button, bool isPlayer1) {
+        noteDrawDivideInteraction(std::chrono::milliseconds(80));
+        GJBaseGameLayer::handleButton(down, button, isPlayer1);
+    }
+
     void processMoveActions() {
         auto const started = std::chrono::steady_clock::now();
         GJBaseGameLayer::processMoveActions();

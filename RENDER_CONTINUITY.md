@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-18 (America/Bogota) — Android Draw Divide + top-20 glow v0.10.12-beta.1
+Last updated: 2026-12-18 (America/Bogota) — Draw Divide input/pause artifact fix v0.10.13-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -39,7 +39,7 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "android": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.12-beta.1"
+  "version": "v0.10.13-beta.1"
 }
 ```
 
@@ -122,7 +122,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 ## 10. RenderCore development state
 
-- Last device-observed build: `v0.10.7-beta.1`; user screenshot confirms separated rows but the diagnostic text remains too small. Current candidate `v0.10.12-beta.1` adds opt-in Android Draw Divide and selects at most 20 largest visible glow sprites; the FPS-extremes pause filter and v0.10.9 mobile profiler layout stay active.
+- Last device-observed build: `v0.10.7-beta.1`; user screenshot confirms separated rows but the diagnostic text remains too small. Current candidate `v0.10.13-beta.1` protects Draw Divide from tap/pause/scene artifacts; top-20 glow, FPS/TPS and pause-filtered extrema remain active.
 - v0.10.4: state-aware contiguous planner, camera eye/center/up signature, blocker diagnostics, read-only GLES inventory and host tests. The on-device test confirms `CA:0`; `Z:16` is now the visible barrier.
 - Tests cover state equality, transform/program/parent/camera/grid barriers, signed Z, blend, six-texture boundary, preserved A-B-A order, invalid inputs, 64-bit totals, clear/reset, extension tokens, and equivalent/different/unknown camera states.
 - The v0.10.4 screenshot reports `B:16 CORE:16 SAVE:0`, `CA:0` and `Z:16`; other blocker counters are zero. Render reports 81.2 FPS / 90 Hz and 12.0 ms for the captured frame, with a session peak of 1618.6 ms. GLES identifies OpenGL ES 3.2 / Adreno 642L. This confirms the new camera signature on-device, not a renderer backend or performance gain.
@@ -133,7 +133,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 Read `RENDER_AUDIT_2026-12-18.md` before packaging or reinstalling Render. Do not reuse Actions artifact `50218606732`: it compiled, but independent CRC validation rejected its PNG.
 
 Hard stops for every future release:
-- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.12-beta.1`.
+- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.13-beta.1`.
 - Keep `mod.json.geode` exactly `6.1.0` without `v` for this pinned build. Runtime parser allowance does not override the CMake comparison.
 - Validate every PNG chunk CRC and decode the logo; visual appearance alone does not detect a corrupt PLTE.
 - Confirm all 20 setting IDs exactly match code, validate types/defaults/ranges/one-of, and keep the display names ASCII for the current game font.
@@ -447,3 +447,25 @@ Resultado: v0.10.7-beta.1 (source commit `09f958999cba18a16164426c2b83924f9c4ca8
 
 
 **Ajuste de pacing tras CI inicial:** la primera ejecución host de v0.10.12 detectó que la tolerancia epsilon anterior podía marcar un dibujo cuando el acumulador todavía estaba por debajo del intervalo; como no se descontaba ese intervalo, repetía el dibujo. Se eliminó la tolerancia: el render ahora ocurre solo si el acumulador alcanzó el intervalo y entonces se conserva el residuo con `fmod`. El test simulado de 240 ciclos/s a 90 Hz acepta 89–91 renders. La ejecución final `50382333016` superó los 22 casos host, compilación y paquete Android64.
+
+
+## 24. Continuidad — corregir estática visual al interactuar (v0.10.13-beta.1)
+
+**Reporte:** estática visual tipo TV al tocar durante gameplay y al interactuar con el menú de pausa, con Draw Divide activado.
+
+**Identificación por revisión del port:**
+- v0.10.12 medía el pacing con el tiempo de pared local entre entradas al hook, en vez de sincronizarlo con CCDirector::getActualDeltaTime() como Draw Divide original.
+- El estado de pausa se activaba en PauseLayer::onEnter, después del inicio de customSetup; tampoco existían hooks para la selección/activación de botones Cocos ni protección explícita para press/release de gameplay.
+- Las interacciones cambian estados visuales mientras el director puede estar en fase de omisión. Esto encaja con la estática reportada, pero se considera causa probable hasta una prueba física repetible.
+
+**Corrección:**
+- Pacer sincronizado con getActualDeltaTime().
+- Helper drawDivideMaySkip bloquea skipping si no hay gameplay estable, hay pausa, escena pendiente, cooldown o dibujo completo forzado.
+- Pausa marcada antes de PauseLayer::customSetup y mantenida hasta onResume/onExit.
+- GJBaseGameLayer::handleButton aplica cooldown de 80 ms después de press/release.
+- CCMenuItem::selected/unselected aplica 80 ms y activate 250 ms de dibujo completo; apertura/salida del menú pausa utiliza 500 ms.
+- Se conserva el ciclo original: CCScheduler::update() seguido por setNextScene() en loops omitidos; si se cambia de escena, el siguiente ciclo debe ejecutar un dibujo completo.
+- La lógica de cooldown y pacing se reinicia al iniciar/cerrar el nivel.
+- Nuevo test host para los estados de seguridad.
+
+**Pendiente:** 23 pruebas host, compilación Android64, auditoría del paquete .geode y prueba física en Xiaomi. No marcar la estática como resuelta hasta confirmar gameplay, taps, menú de pausa, reanudar, reiniciar y salir.

@@ -1,5 +1,15 @@
 # Render
 
+## v0.10.13-beta.1
+
+- Corrige artefactos visuales al interactuar con Draw Divide.
+- Usa CCDirector::getActualDeltaTime(), igual que el Draw Divide original.
+- Fuerza dibujos nativos completos al seleccionar, deseleccionar o activar botones de menú.
+- Fuerza dibujos completos tras press/release de botones de gameplay.
+- PauseLayer se marca activo antes de construir el menú y permanece excluido de Draw Divide durante la pausa.
+- Mantiene scheduler update y setNextScene() del ciclo original; una transición fuerza el siguiente dibujo completo.
+- Añade una prueba host para el gate de seguridad de input, pausa, escena y render forzado.
+
 ## v0.10.12-beta.1
 
 - Adapta Draw Divide a Android mediante la frecuencia de pantalla detectada por JNI.

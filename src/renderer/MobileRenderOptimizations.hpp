@@ -8,6 +8,25 @@
 
 namespace rendercore {
 
+// Frame skipping is allowed only in stable, idle gameplay. A pause UI, scene
+// transition, active input cooldown, or deferred full draw always fails open.
+inline bool drawDivideMaySkip(
+    bool enabled,
+    bool inGameplay,
+    bool pauseMenuVisible,
+    bool sceneTransitionPending,
+    bool interactionCooldown,
+    bool forceFullDraw
+) noexcept {
+    return enabled
+        && inGameplay
+        && !pauseMenuVisible
+        && !sceneTransitionPending
+        && !interactionCooldown
+        && !forceFullDraw;
+}
+
+
 // Keeps the highest-scoring Capacity entries in descending order.
 // Equal scores preserve input order; invalid/non-positive scores are ignored.
 template <typename Value, std::size_t Capacity>
