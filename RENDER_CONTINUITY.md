@@ -283,4 +283,11 @@ La primera ejecución `50306545574` falló únicamente por el manifiesto seriali
 - Divide la secuencia en dos renglones, ocho entradas cada uno, con fuente más grande.
 - Mantiene el mismo origen de datos y los mismos contadores; no cambia planner ni barrera Z.
 
-**Estado:** versión y documentación preparadas; build host CI (14 pruebas), Android64, auditoría del paquete y prueba física v0.10.6-beta.1 pendientes.
+**Resultado del commit de código `2336e4944d69827d3dd5a19a08c541f03bfdde52`:** Actions run `50337699742` terminó con `success`. Pasaron validación de metadatos, validación de PNG/ajustes, 14 pruebas host, Android64, verificación interna y subida.
+
+- Artifact ID `17245905160`, `Render-v0.10.6-beta.1-Android64`; wrapper 107,184 bytes; SHA-256 `5f291f963ba2357214fee943a1950b73db05d80ece6f3015de5a4a4b94ca704c`.
+- Inner `damian.render.geode`: 107,847 bytes; SHA-256 `71f090f612093bd0dda2d105b776712d2c33b05994760d3373425e8ba799a433`.
+- Manifiesto: `damian.render`, `v0.10.6-beta.1`, Geode `6.1.0`, GD Android `2.2091`; 20 ajustes con nombres ASCII.
+- ZIP interno íntegro; logo PNG 128×128, CRC válidos en todos los chunks, IDAT descomprimible, SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
+- Biblioteca `damian.render.android64.so`: ELF64 AArch64, SONAME exacto `damian.render.android64.so`.
+- La inspección del artefacto descargado coincide con el manifiesto, la imagen y el binario esperados. La prueba física de v0.10.6-beta.1 en Xiaomi sigue pendiente.

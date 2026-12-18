@@ -166,3 +166,15 @@ Límite clave: `m_batchNodes` iteration order no se presenta como Cocos visit or
 ## Revisión v0.10.6-beta.1 — legibilidad de perfilador
 
 La captura del usuario de v0.10.5-beta.1 confirmó que la traza se actualiza, pero todas sus métricas y entradas se concatenaron en una sola línea pequeña. v0.10.6 divide bloqueos, resumen Z, secuencia A/B y GLES en filas independientes y amplía el panel verticalmente. No cambia captura, planner, barrera Z ni renderer. Build y prueba de dispositivo pendientes.
+
+
+## Auditoría independiente de v0.10.6-beta.1 — 2026-12-18
+
+- Commit fuente: `2336e4944d69827d3dd5a19a08c541f03bfdde52`.
+- Actions run `50337699742`, conclusión success; 14 pruebas host, build Android64, verificación interna y upload aprobados.
+- Artifact ID `17245905160`; wrapper 107,184 bytes; SHA-256 `5f291f963ba2357214fee943a1950b73db05d80ece6f3015de5a4a4b94ca704c`.
+- Inner `damian.render.geode`: 107,847 bytes; SHA-256 `71f090f612093bd0dda2d105b776712d2c33b05994760d3373425e8ba799a433`.
+- Manifiesto: ID `damian.render`, versión `v0.10.6-beta.1`, Geode `6.1.0`, GD Android `2.2091`; 20 ajustes.
+- ZIP interno íntegro. Logo 128×128, CRC válidos en todos los chunks, IDAT descomprimible; SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`.
+- Biblioteca `damian.render.android64.so`: ELF64 AArch64, SONAME exacto.
+- La prueba física en Xiaomi sigue pendiente. La revisión solo mejora la legibilidad; no cambia el planner ni implica mejora de FPS.
