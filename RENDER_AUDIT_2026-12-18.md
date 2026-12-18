@@ -114,3 +114,8 @@ RenderCore sigue en planificación sombra. Los valores `CORE` y `SAVE` son candi
 El usuario aportó una captura desde Geometry Dash en el Xiaomi 11 Lite 5G NE donde el HUD muestra v0.10.3-beta.1, el perfilador Render está abierto y el inventario informa OpenGL ES 3.2 / Adreno 642L. La fila de planificación muestra 16 lotes y 16 rangos (SAVE:0); el bloqueador de cámara (CA) es el único motivo no cero visible. Esto valida el funcionamiento en dispositivo del HUD, perfilador e inventario GLES, pero no un renderer propio ni mejoras de FPS.
 
 Seguimiento de código: el planner usaba la dirección de CCCamera* como firma. Cocos documenta una cámara en cada CCNode; la cabecera incluida de Geode expone los vectores eye/center/up. La siguiente revisión cambia la comparación a esos valores, sin permitir cámaras distintas ni desconocidas. Build y prueba de v0.10.4-beta.1 pendientes.
+
+
+## Fallo de validación de manifiesto — v0.10.4-beta.1
+
+La ejecución Actions `50306545574` se detuvo antes de pruebas/build porque `mod.json` era una cadena JSON, no un objeto. `jq` informó `Cannot index string with string "geode"`. No se produjo ningún paquete. Se reconstruye el manifiesto como objeto desde el archivo válido previo y se agrega una validación explícita de tipo de raíz. La lógica de código no se modifica en esta corrección.

@@ -1,1 +1,183 @@
-"{\n  \"geode\": \"6.1.0\",\n  \"gd\": {\n    \"android\": \"2.2091\"\n  },\n  \"id\": \"damian.render\",\n  \"name\": \"Render TESTER\",\n  \"version\": \"v0.10.4-beta.1\",\n  \"developer\": \"Damian\",\n  \"description\": \"RenderCore Android: firma de camara por vectores, diagnostico de bloqueos e inventario GLES; el render nativo sigue activo.\",\n  \"links\": {\n    \"source\": \"https://github.com/d8496387-ux/Bone-Progress-Tracker\"\n  },\n  \"tags\": [\n    \"performance\",\n    \"utility\"\n  ],\n  \"settings\": {\n    \"show-fps\": {\n      \"name\": \"Mostrar contador de FPS\",\n      \"description\": \"Muestra los fotogramas procesados por el motor por segundo durante una partida.\",\n      \"type\": \"bool\",\n      \"default\": true\n    },\n    \"limit-particles\": {\n      \"name\": \"Limitar particulas\",\n      \"description\": \"Reduce la cantidad máxima de partículas por sistema.\",\n      \"type\": \"bool\",\n      \"default\": true\n    },\n    \"particle-cap\": {\n      \"name\": \"Maximo de particulas por sistema\",\n      \"description\": \"Menos partículas puede reducir el trabajo de CPU y GPU, pero simplifica algunos efectos.\",\n      \"type\": \"int\",\n      \"default\": 64,\n      \"min\": 8,\n      \"max\": 512,\n      \"enable-if\": \"limit-particles\",\n      \"control\": {\n        \"slider\": true,\n        \"slider-step\": 8,\n        \"input\": true\n      }\n    },\n    \"particle-update-interval\": {\n      \"name\": \"Frecuencia de simulacion de particulas\",\n      \"description\": \"1 = normal; 2-4 = actualiza partículas cada N fotogramas y agrupa el tiempo transcurrido. Valores altos pueden hacer que los efectos se vean menos fluidos.\",\n      \"type\": \"int\",\n      \"default\": 1,\n      \"min\": 1,\n      \"max\": 4,\n      \"control\": {\n        \"slider\": true,\n        \"slider-step\": 1,\n        \"input\": true\n      }\n    },\n    \"disable-particles\": {\n      \"name\": \"Modo FPS extremo: desactivar particulas\",\n      \"description\": \"Omite la simulación y el dibujo de partículas. Desaparecen esos efectos visuales; no cambia físicas ni colisiones.\",\n      \"type\": \"bool\",\n      \"default\": false\n    },\n    \"shader-rt-cap\": {\n      \"name\": \"Render interno reducido (experimental)\",\n      \"description\": \"Reduce la textura intermedia de ShaderLayer y la amplía a pantalla completa. La imagen se verá pixelada. Se aplica al entrar a un nivel y solo en gameplay. Si falla una validación, Render restaura la textura original cuando es posible y desactiva automáticamente esta opción.\",\n      \"type\": \"bool\",\n      \"default\": false\n    },\n    \"shader-rt-scale\": {\n      \"name\": \"Resolucion interna\",\n      \"description\": \"Porcentaje del tamaño interno original. 0.50 usa aproximadamente el 25% de los píxeles del objetivo; valores bajos se ven más pixelados. Se aplica al entrar al siguiente nivel.\",\n      \"type\": \"float\",\n      \"default\": 0.5,\n      \"min\": 0.25,\n      \"max\": 0.75,\n      \"enable-if\": \"shader-rt-cap\",\n      \"control\": {\n        \"slider\": true,\n        \"slider-step\": 0.05,\n        \"input\": true\n      }\n    },\n    \"shader-rt-debug\": {\n      \"name\": \"Depurador de render interno\",\n      \"description\": \"Registra en el log de Geode las dimensiones originales, las nuevas, y los fallos que desactivan automáticamente el render interno reducido.\",\n      \"type\": \"bool\",\n      \"default\": true,\n      \"enable-if\": \"shader-rt-cap\"\n    },\n    \"adaptive-particles\": {\n      \"name\": \"Optimizacion adaptativa de particulas (experimental)\",\n      \"description\": \"Detecta los Hz activos de la pantalla. Si los FPS quedan por debajo del 90% durante 1.5 s, reduce a la mitad la frecuencia de simulación de partículas; la restaura después de 3 s estables. Puede hacer menos fluidos algunos efectos. No desbloquea FPS ni supera los Hz del teléfono.\",\n      \"type\": \"bool\",\n      \"default\": false\n    },\n    \"device-profile\": {\n      \"name\": \"Perfil del dispositivo\",\n      \"description\": \"Automático detecta fabricante, modelo, RAM y núcleos para elegir una gama. También puedes forzar una gama o usar ajustes manuales.\",\n      \"type\": \"string\",\n      \"default\": \"Automático\",\n      \"one-of\": [\n        \"Automático\",\n        \"Gama baja\",\n        \"Gama media\",\n        \"Gama alta\",\n        \"Manual\"\n      ]\n    },\n    \"performance-mode\": {\n      \"name\": \"Prioridad de rendimiento\",\n      \"description\": \"Estabilidad sin caídas conserva calidad y reduce gradualmente la carga si los FPS caen de forma sostenida. Máxima potencia usa ajustes más agresivos para priorizar FPS, con mayor pérdida visual.\",\n      \"type\": \"string\",\n      \"default\": \"Estabilidad sin caídas\",\n      \"one-of\": [\n        \"Estabilidad sin caídas\",\n        \"Máxima potencia\"\n      ]\n    },\n    \"show-device-info\": {\n      \"name\": \"Mostrar dispositivo y perfil\",\n      \"description\": \"Muestra marca, modelo, gama detectada y prioridad activa en el HUD durante una partida.\",\n      \"type\": \"bool\",\n      \"default\": true\n    },\n    \"ultra-low-detail\": {\n      \"name\": \"ULDM - sacrificar efectos por FPS\",\n      \"description\": \"En el siguiente nivel activa el LDM nativo de Geometry Dash: omite solo objetos marcados High Detail por el creador, activa Extra LDM y desactiva partículas. No oculta el cubo ni los objetos normales. No se activa en niveles Platformer para proteger checkpoints.\",\n      \"type\": \"bool\",\n      \"default\": false\n    },\n    \"auto-pause-critical-lag\": {\n      \"name\": \"Pausa automatica por lag critico\",\n      \"description\": \"Pausa al detectar un intervalo crítico entre actualizaciones del nivel, desde el ciclo de PlayLayer. Tiene 3 segundos de margen inicial; no puede interrumpir un bloqueo total del hilo principal.\",\n      \"type\": \"bool\",\n      \"default\": true\n    },\n    \"critical-lag-threshold-ms\": {\n      \"name\": \"Umbral de lag critico (ms)\",\n      \"description\": \"Duración entre fotogramas que activa la pausa automática. 750 ms equivale aproximadamente a menos de 1.4 FPS.\",\n      \"type\": \"int\",\n      \"default\": 750,\n      \"min\": 400,\n      \"max\": 1500,\n      \"enable-if\": \"auto-pause-critical-lag\",\n      \"control\": {\n        \"slider\": true,\n        \"slider-step\": 50,\n        \"input\": true\n      }\n    },\n    \"show-pause-debug\": {\n      \"name\": \"Diagnostico en el menu de pausa\",\n      \"description\": \"Muestra FPS medidos, Hz nominales de pantalla, tiempos de fotograma, pico observado, actividad de partículas y estado ULDM/ShaderLayer.\",\n      \"type\": \"bool\",\n      \"default\": true\n    },\n    \"automatic-emergency-relief\": {\n      \"name\": \"Alivio automatico de particulas ante lag critico\",\n      \"description\": \"En modo Estabilidad, cuando detecta un frame de al menos 250 ms o una caída extrema, omite temporalmente la simulación y dibujo de partículas y eleva su intervalo. Restaura los efectos tras 4 segundos estables. Solo cambia efectos visuales.\",\n      \"type\": \"bool\",\n      \"default\": true\n    },\n    \"performance-graph\": {\n      \"name\": \"Boton de grafica de rendimiento\",\n      \"description\": \"Muestra FPS, tiempo por frame, objetos, coste de rutinas, particulas y candidatos/ahorros teoricos de RenderCore.\",\n      \"type\": \"bool\",\n      \"default\": true\n    },\n    \"reduce-object-glow\": {\n      \"name\": \"Optimizacion individual del glow de objetos\",\n      \"description\": \"Oculta solo el sprite de brillo de cada GameObject cargado para reducir overdraw. Conserva sprite principal, colisiones y físicas; restaura la visibilidad original al salir del nivel.\",\n      \"type\": \"bool\",\n      \"default\": true\n    },\n    \"renderer-shadow-analysis\": {\n      \"name\": \"RenderCore - analisis de lotes GLES 2.0\",\n      \"description\": \"Analiza lotes nativos en orden y compara los vectores reales eye/center/up de cada camara. Registra bloqueos y muestra un inventario GLES de solo lectura; no dibuja ni sustituye el render nativo.\",\n      \"type\": \"bool\",\n      \"default\": true\n    }\n  }\n}\n"
+{
+  "geode": "6.1.0",
+  "gd": {
+    "android": "2.2091"
+  },
+  "id": "damian.render",
+  "name": "Render TESTER",
+  "version": "v0.10.4-beta.1",
+  "developer": "Damian",
+  "description": "RenderCore Android: firma de camara por vectores, diagnostico de bloqueos e inventario GLES; el render nativo sigue activo.",
+  "links": {
+    "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
+  },
+  "tags": [
+    "performance",
+    "utility"
+  ],
+  "settings": {
+    "show-fps": {
+      "name": "Mostrar contador de FPS",
+      "description": "Muestra los fotogramas procesados por el motor por segundo durante una partida.",
+      "type": "bool",
+      "default": true
+    },
+    "limit-particles": {
+      "name": "Limitar particulas",
+      "description": "Reduce la cantidad máxima de partículas por sistema.",
+      "type": "bool",
+      "default": true
+    },
+    "particle-cap": {
+      "name": "Maximo de particulas por sistema",
+      "description": "Menos partículas puede reducir el trabajo de CPU y GPU, pero simplifica algunos efectos.",
+      "type": "int",
+      "default": 64,
+      "min": 8,
+      "max": 512,
+      "enable-if": "limit-particles",
+      "control": {
+        "slider": true,
+        "slider-step": 8,
+        "input": true
+      }
+    },
+    "particle-update-interval": {
+      "name": "Frecuencia de simulacion de particulas",
+      "description": "1 = normal; 2-4 = actualiza partículas cada N fotogramas y agrupa el tiempo transcurrido. Valores altos pueden hacer que los efectos se vean menos fluidos.",
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 4,
+      "control": {
+        "slider": true,
+        "slider-step": 1,
+        "input": true
+      }
+    },
+    "disable-particles": {
+      "name": "Modo FPS extremo: desactivar particulas",
+      "description": "Omite la simulación y el dibujo de partículas. Desaparecen esos efectos visuales; no cambia físicas ni colisiones.",
+      "type": "bool",
+      "default": false
+    },
+    "shader-rt-cap": {
+      "name": "Render interno reducido (experimental)",
+      "description": "Reduce la textura intermedia de ShaderLayer y la amplía a pantalla completa. La imagen se verá pixelada. Se aplica al entrar a un nivel y solo en gameplay. Si falla una validación, Render restaura la textura original cuando es posible y desactiva automáticamente esta opción.",
+      "type": "bool",
+      "default": false
+    },
+    "shader-rt-scale": {
+      "name": "Resolucion interna",
+      "description": "Porcentaje del tamaño interno original. 0.50 usa aproximadamente el 25% de los píxeles del objetivo; valores bajos se ven más pixelados. Se aplica al entrar al siguiente nivel.",
+      "type": "float",
+      "default": 0.5,
+      "min": 0.25,
+      "max": 0.75,
+      "enable-if": "shader-rt-cap",
+      "control": {
+        "slider": true,
+        "slider-step": 0.05,
+        "input": true
+      }
+    },
+    "shader-rt-debug": {
+      "name": "Depurador de render interno",
+      "description": "Registra en el log de Geode las dimensiones originales, las nuevas, y los fallos que desactivan automáticamente el render interno reducido.",
+      "type": "bool",
+      "default": true,
+      "enable-if": "shader-rt-cap"
+    },
+    "adaptive-particles": {
+      "name": "Optimizacion adaptativa de particulas (experimental)",
+      "description": "Detecta los Hz activos de la pantalla. Si los FPS quedan por debajo del 90% durante 1.5 s, reduce a la mitad la frecuencia de simulación de partículas; la restaura después de 3 s estables. Puede hacer menos fluidos algunos efectos. No desbloquea FPS ni supera los Hz del teléfono.",
+      "type": "bool",
+      "default": false
+    },
+    "device-profile": {
+      "name": "Perfil del dispositivo",
+      "description": "Automático detecta fabricante, modelo, RAM y núcleos para elegir una gama. También puedes forzar una gama o usar ajustes manuales.",
+      "type": "string",
+      "default": "Automático",
+      "one-of": [
+        "Automático",
+        "Gama baja",
+        "Gama media",
+        "Gama alta",
+        "Manual"
+      ]
+    },
+    "performance-mode": {
+      "name": "Prioridad de rendimiento",
+      "description": "Estabilidad sin caídas conserva calidad y reduce gradualmente la carga si los FPS caen de forma sostenida. Máxima potencia usa ajustes más agresivos para priorizar FPS, con mayor pérdida visual.",
+      "type": "string",
+      "default": "Estabilidad sin caídas",
+      "one-of": [
+        "Estabilidad sin caídas",
+        "Máxima potencia"
+      ]
+    },
+    "show-device-info": {
+      "name": "Mostrar dispositivo y perfil",
+      "description": "Muestra marca, modelo, gama detectada y prioridad activa en el HUD durante una partida.",
+      "type": "bool",
+      "default": true
+    },
+    "ultra-low-detail": {
+      "name": "ULDM - sacrificar efectos por FPS",
+      "description": "En el siguiente nivel activa el LDM nativo de Geometry Dash: omite solo objetos marcados High Detail por el creador, activa Extra LDM y desactiva partículas. No oculta el cubo ni los objetos normales. No se activa en niveles Platformer para proteger checkpoints.",
+      "type": "bool",
+      "default": false
+    },
+    "auto-pause-critical-lag": {
+      "name": "Pausa automatica por lag critico",
+      "description": "Pausa al detectar un intervalo crítico entre actualizaciones del nivel, desde el ciclo de PlayLayer. Tiene 3 segundos de margen inicial; no puede interrumpir un bloqueo total del hilo principal.",
+      "type": "bool",
+      "default": true
+    },
+    "critical-lag-threshold-ms": {
+      "name": "Umbral de lag critico (ms)",
+      "description": "Duración entre fotogramas que activa la pausa automática. 750 ms equivale aproximadamente a menos de 1.4 FPS.",
+      "type": "int",
+      "default": 750,
+      "min": 400,
+      "max": 1500,
+      "enable-if": "auto-pause-critical-lag",
+      "control": {
+        "slider": true,
+        "slider-step": 50,
+        "input": true
+      }
+    },
+    "show-pause-debug": {
+      "name": "Diagnostico en el menu de pausa",
+      "description": "Muestra FPS medidos, Hz nominales de pantalla, tiempos de fotograma, pico observado, actividad de partículas y estado ULDM/ShaderLayer.",
+      "type": "bool",
+      "default": true
+    },
+    "automatic-emergency-relief": {
+      "name": "Alivio automatico de particulas ante lag critico",
+      "description": "En modo Estabilidad, cuando detecta un frame de al menos 250 ms o una caída extrema, omite temporalmente la simulación y dibujo de partículas y eleva su intervalo. Restaura los efectos tras 4 segundos estables. Solo cambia efectos visuales.",
+      "type": "bool",
+      "default": true
+    },
+    "performance-graph": {
+      "name": "Boton de grafica de rendimiento",
+      "description": "Muestra FPS, tiempo por frame, objetos, coste de rutinas, particulas y candidatos/ahorros teoricos de RenderCore.",
+      "type": "bool",
+      "default": true
+    },
+    "reduce-object-glow": {
+      "name": "Optimizacion individual del glow de objetos",
+      "description": "Oculta solo el sprite de brillo de cada GameObject cargado para reducir overdraw. Conserva sprite principal, colisiones y físicas; restaura la visibilidad original al salir del nivel.",
+      "type": "bool",
+      "default": true
+    },
+    "renderer-shadow-analysis": {
+      "name": "RenderCore - analisis de lotes GLES 2.0",
+      "description": "Analiza lotes nativos en orden y compara los vectores reales eye/center/up de cada camara. Registra bloqueos y muestra un inventario GLES de solo lectura; no dibuja ni sustituye el render nativo.",
+      "type": "bool",
+      "default": true
+    }
+  }
+}

@@ -22,6 +22,7 @@ jobs:
           set -euo pipefail
           # Geode only recognizes alpha, beta and prerelease tags; "-test" is invalid.
           # Keep mod.json.geode at "6.1.0" without "v": the pinned CMake check compares it textually.
+          jq -e 'type == "object"' mod.json >/dev/null || { echo "mod.json root must be a JSON object"; exit 1; }
           jq -e '.geode == "6.1.0" and .id == "damian.render" and .gd.android == "2.2091"' mod.json >/dev/null
           VERSION="$(jq -er '.version' mod.json)"
           if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|prerelease)(\.[0-9]+)?)?$ ]]; then

@@ -214,3 +214,6 @@ La auditoría independiente se hizo sobre el artefacto de la ejecución exacta l
 
 **Estado:** cambios de código y documentación preparados; host CI, Android64 y auditoría del .geode pendientes. La nueva versión aún no está probada en el Xiaomi.
 
+
+
+- 2026-12-18: La primera ejecución de v0.10.4-beta.1, run `50306545574`, falló en `Validate mod metadata` antes de las pruebas host y el build. Causa exacta: `mod.json` se serializó accidentalmente como una cadena JSON en vez de un objeto; `jq` devolvió `Cannot index string with string "geode"`. No hubo compilación ni artefacto. Corrección: reconstruir `mod.json` como objeto JSON desde el manifiesto válido anterior y validar que la raíz sea un objeto antes de consultar sus campos. El siguiente commit conserva la misma versión/código funcional; la compilación sigue pendiente.
