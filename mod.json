@@ -5,7 +5,7 @@
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.10.1-test.2",
+  "version": "v0.10.1-test.3",
   "developer": "Damian",
   "description": "RenderCore Android: botón de gráfica adaptado dinámicamente al espacio libre del menú de pausa.",
   "links": {

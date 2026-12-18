@@ -2,7 +2,7 @@ name: Build Render Android64 Geode mod
 
 on:
   push:
-    branches: [main, render]
+    branches: [render]
   workflow_dispatch:
 
 permissions:
@@ -22,8 +22,15 @@ jobs:
           set -euo pipefail
           jq -e '.geode == "6.1.0" and .id == "damian.render" and .gd.android == "2.2091" and (.version | startswith("v"))' mod.json >/dev/null
           VERSION="$(jq -er '.version' mod.json)"
+          VERSION_BASE="${VERSION#v}"
+          VERSION_BASE="${VERSION_BASE%%-*}"
+          CMAKE_VERSION="$(sed -nE 's/^project\(damian\.render VERSION ([0-9]+\.[0-9]+\.[0-9]+)\)$/\1/p' CMakeLists.txt | head -n1)"
+          if [[ -z "$CMAKE_VERSION" || "$CMAKE_VERSION" != "$VERSION_BASE" ]]; then
+            echo "Version mismatch: mod.json base=$VERSION_BASE, CMake=$CMAKE_VERSION"
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Building Render $VERSION for Geode 6.1.0"
+          echo "Building Render $VERSION for Geode 6.1.0 (CMake base $CMAKE_VERSION)"
 
       - name: Build Geode mod for Android64
         id: build
@@ -69,7 +76,8 @@ jobs:
           Render ${VERSION} - TESTER build - Android ARM64
           Geometry Dash 2.2091 / Geode 6.1.0
           This is a prerelease for testing, not a stable release.
-          v0.10.1-test.2 includes the pause-menu graph button placement fix for device testing.
+          HUD version is read dynamically from Geode mod metadata.
+          Render version and CMake base version are validated before compilation.
           Install the .geode file itself with Geode. Do not install a ZIP wrapper.
           Performance gains vary by device and level; no fixed FPS increase is promised.
           EOF

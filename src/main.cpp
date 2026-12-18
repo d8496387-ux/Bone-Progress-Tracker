@@ -848,12 +848,13 @@ void updateFpsCounter(
             auto const deviceName = deviceDisplayName();
             auto const tierName = selectedDeviceTier();
             auto const modeName = performanceModeDisplayName();
+            auto const modVersion = Mod::get()->getVersion().toVString();
             char deviceText[224] = {};
             std::snprintf(
                 deviceText, sizeof(deviceText),
-                "TESTER 0.10.1 | %s | %s | %s | ULDM %s",
-                deviceName.c_str(), tierName.c_str(), modeName.c_str(),
-                g_ultraLowDetailActive ? "ON" : "OFF"
+                "TESTER %s | %s | %s | %s | ULDM %s",
+                modVersion.c_str(), deviceName.c_str(), tierName.c_str(),
+                modeName.c_str(), g_ultraLowDetailActive ? "ON" : "OFF"
             );
             g_deviceLabel->setString(deviceText);
         }

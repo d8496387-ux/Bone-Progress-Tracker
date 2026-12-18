@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.10.1-test.3 — versión sincronizada y HUD dinámico
+- Actualiza el manifiesto para que Geode identifique esta entrega como una versión nueva.
+- El HUD lee `Mod::get()->getVersion().toVString()`; deja de depender de una versión escrita manualmente.
+- Sincroniza README, about, instrucciones de prueba y requisitos de compilación con Geode 6.1.0.
+- La validación de GitHub Actions comprueba que la versión base de `mod.json` coincida con `CMakeLists.txt`.
+- El workflow de Render se ejecuta únicamente en la rama `render`.
+
+## v0.10.1-test.2 — compatibilidad con Geode 6.1.0
+- Corrige el formato del campo `geode` para el SDK 6.1.0.
+- Incluye el código del botón de gráfica adaptativo del menú de pausa para pruebas en Android ARM64.
+- Compilación Android64 validada en Actions, ejecución `50212493568`; paquete interno `damian.render.geode` verificado.
+
 ## v0.10.1-test.1 — colocación adaptativa del botón
 - El botón de gráfica se crea en `PauseLayer::customSetup`, después de construir los controles nativos.
 - Recorre los nodos del menú y detecta los rectángulos de todos los `CCMenuItem` visibles.
@@ -66,3 +78,4 @@
 
 ## 0.3.0 — controles de partículas
 - Añade límite, intervalo y desactivación opcional de partículas.
+

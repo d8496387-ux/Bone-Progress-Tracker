@@ -1,10 +1,11 @@
-# Render v0.10.1-test.1 — Prueba del botón de pausa
+# Render v0.10.1-test.3 — prueba de versión y botón de pausa
 
-1. Instala `damian.render.geode` y reinicia Geometry Dash.
-2. Entra a un nivel y abre pausa.
-3. Busca el botón verde `GRAFICA` en el espacio que RenderCore eligió tras inspeccionar los botones nativos.
-4. Comprueba que no tape reanudar, práctica, reiniciar, editar ni salir.
-5. Pulsa `GRAFICA`; el panel debe abrirse y `CERRAR X` debe cerrarlo.
-6. Si no aparece, comparte una captura del menú de pausa y el log de Geode.
+1. Instala el archivo `damian.render.geode` de esta entrega con Geode y reinicia Geometry Dash.
+2. En la lista de mods instalados, confirma que Render muestra `v0.10.1-test.3`.
+3. Entra a un nivel y comprueba que el HUD indique `TESTER v0.10.1-test.3`, junto al dispositivo, perfil y modo.
+4. Abre el menú de pausa y busca el botón `GRAFICA`.
+5. Comprueba que no tape reanudar, práctica, reiniciar, editar ni salir.
+6. Pulsa `GRAFICA`; el panel debe abrirse y `CERRAR X` debe cerrarlo.
+7. Si la versión o el botón no coinciden, comparte una captura de Geode y otra del HUD/menú de pausa.
 
-El posicionamiento se calcula a partir de los hitboxes de controles visibles y del tamaño real de `m_mainLayer`, no de una coordenada fija de pantalla.
+La versión del HUD se obtiene del manifiesto cargado por Geode, no de una cadena fija en el código.

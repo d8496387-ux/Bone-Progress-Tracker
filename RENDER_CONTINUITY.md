@@ -23,6 +23,7 @@ Do not overstate capabilities:
 - RenderCore currently analyses candidate GLES 2.0 batch groupings while preserving order/blend/depth constraints.
 - It does not yet replace Geometry Dash's native renderer and does not currently issue a replacement draw pipeline.
 - A feature may be described as implemented, compiled, or device-tested only when evidence supports that exact status.
+- Never hardcode a release version in the HUD; read the loaded mod metadata with `Mod::get()->getVersion().toVString()`.
 - Never claim a device test passed unless the user confirms it.
 
 ## 3. Compatibility values for the current target
@@ -36,7 +37,7 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "android": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.1-test.2"
+  "version": "v0.10.1-test.3"
 }
 ```
 
@@ -51,7 +52,8 @@ Important version-format note:
 - `v0.9.1`: earlier Render performance build.
 - `v0.10.0-alpha.1`: introduced RenderCore batch-planning analysis.
 - `v0.10.1-test.1`: pause-menu graph button placement attempt; package was built for Geode 6.0.0 in a previous run.
-- `v0.10.1-test.2`: intended compatibility/metadata correction for Geode 6.1.0 and pause-button testing. This version is NOT considered built or deliverable until its latest Actions run completes successfully and its actual inner `.geode` is verified.
+- `v0.10.1-test.2`: compatibility/metadata correction for Geode 6.1.0 and pause-button testing. Successfully built; its Android64 package was verified in Actions run `50212493568`.
+- `v0.10.1-test.3`: synchronizes the manifest, HUD, documentation, and build checks. Its build is pending until the Actions run for its commit completes and its inner `.geode` is verified.
 
 The pause-menu button in test.1/test.2 is intended to be added after native pause controls exist, scan their menu-item hitboxes, and choose an available space in the main pause layer. The user has not yet confirmed that the button is visible or works on-device.
 
@@ -105,4 +107,5 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 ## 9. Change log
 
-- 2026-12-17: Added this continuity file. Corrected `mod.json` and both workflow Geode-version assertions from `v6.1.0` to `6.1.0`, based on the failure in run `50210263945` and the Geode v6.1.0 CMake check. Updated the generated release README text. The new Android64 build result is pending at the time this file is committed.
+- 2026-12-17: Added this continuity file. Corrected `mod.json` and both workflow Geode-version assertions from `v6.1.0` to `6.1.0`, based on the failure in run `50210263945` and the Geode v6.1.0 CMake check. The resulting `v0.10.1-test.2` Android64 package passed run `50212493568` and was verified.
+- 2026-12-17: Prepared `v0.10.1-test.3`: bumped `mod.json`; changed the HUD to read Geode's loaded version through `Mod::get()->getVersion().toVString()`; synchronized README, about, changelog, testing, and build instructions; restricted the Render build workflow to branch `render`; and added a check that the numeric CMake base version matches the manifest version. Android64 build and package verification are pending for this commit.
