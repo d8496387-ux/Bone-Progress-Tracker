@@ -1,4 +1,5 @@
 #include "RenderCore.hpp"
+#include "RenderCapabilities.hpp"
 
 #include <cassert>
 #include <cstdint>
@@ -47,6 +48,7 @@ void testTransformProgramAndParentBarriers() {
     assert(transform.append(batch(0, 1, 1, 771, 1, base)));
     assert(transform.append(batch(0, 2, 1, 771, 1, changed)));
     assert(transform.ranges().size() == 2);
+    assert(transform.blockerCount(rendercore::MergeBlocker::Transform) == 1);
 
     changed = base;
     changed.shaderProgramIdentity = 90;
@@ -54,6 +56,7 @@ void testTransformProgramAndParentBarriers() {
     assert(program.append(batch(0, 1, 1, 771, 1, base)));
     assert(program.append(batch(0, 2, 1, 771, 1, changed)));
     assert(program.ranges().size() == 2);
+    assert(program.blockerCount(rendercore::MergeBlocker::Shader) == 1);
 
     changed = base;
     changed.parentIdentity = 91;
@@ -61,6 +64,7 @@ void testTransformProgramAndParentBarriers() {
     assert(parent.append(batch(0, 1, 1, 771, 1, base)));
     assert(parent.append(batch(0, 2, 1, 771, 1, changed)));
     assert(parent.ranges().size() == 2);
+    assert(parent.blockerCount(rendercore::MergeBlocker::Parent) == 1);
 }
 
 void testCameraAndGridBarriers() {
@@ -71,6 +75,7 @@ void testCameraAndGridBarriers() {
     assert(camera.append(batch(0, 1, 1, 771, 1, base)));
     assert(camera.append(batch(0, 2, 1, 771, 1, changed)));
     assert(camera.ranges().size() == 2);
+    assert(camera.blockerCount(rendercore::MergeBlocker::Camera) == 1);
 
     changed = base;
     changed.gridIdentity = 93;
@@ -79,6 +84,7 @@ void testCameraAndGridBarriers() {
     assert(grid.append(batch(0, 1, 1, 771, 1, changed)));
     assert(grid.append(batch(0, 2, 1, 771, 1, changed)));
     assert(grid.ranges().size() == 2);
+    assert(grid.blockerCount(rendercore::MergeBlocker::Grid) == 1);
 }
 
 void testSignedZAndBlendAreExact() {
@@ -88,6 +94,8 @@ void testSignedZAndBlendAreExact() {
     assert(p.append(batch(0, 2, 1, 771, 1, state)));
     assert(p.append(batch(0, 3, 2, 771, 1, state)));
     assert(p.ranges().size() == 3);
+    assert(p.blockerCount(rendercore::MergeBlocker::ZOrder) == 1);
+    assert(p.blockerCount(rendercore::MergeBlocker::Blend) == 1);
     assert(p.ranges()[0].zOrder == -1);
     assert(p.ranges()[1].zOrder == 0);
     assert(p.ranges()[2].blendSrc == 2);
@@ -101,6 +109,7 @@ void testUnknownStateFailsClosed() {
     assert(p.append(batch(0, 2, 1, 771, 1, state)));
     assert(p.ranges().size() == 2);
     assert(p.mergeSavings() == 0);
+    assert(p.blockerCount(rendercore::MergeBlocker::UnknownState) == 1);
 }
 
 void testSixTextureBoundary() {
@@ -114,6 +123,7 @@ void testSixTextureBoundary() {
     assert(p.ranges()[0].nativeBatchCount == 6);
     assert(p.ranges()[1].firstNativeBatch == 6);
     assert(p.mergeSavings() == 5);
+    assert(p.blockerCount(rendercore::MergeBlocker::TextureLimit) == 1);
 }
 
 void testAbaOrderIsPreserved() {
@@ -153,6 +163,27 @@ void testQuadTotalsUse64Bits() {
     assert(p.inputQuadCount() == 0x100000020ull);
 }
 
+void testExtensionParsingUsesWholeTokens() {
+    std::string_view extensions =
+        "GL_OES_element_index_uint GL_OES_vertex_array_object GL_EXT_other";
+    assert(rendercore::hasExtensionToken(
+        extensions, "GL_OES_element_index_uint"
+    ));
+    assert(rendercore::hasExtensionToken(
+        extensions, "GL_OES_vertex_array_object"
+    ));
+    assert(!rendercore::hasExtensionToken(
+        extensions, "GL_OES_element_index"
+    ));
+    assert(!rendercore::hasExtensionToken(
+        extensions, "GL_EXT_other_suffix"
+    ));
+    assert(!rendercore::hasExtensionToken(extensions, ""));
+    assert(!rendercore::hasExtensionToken(
+        extensions, "GL_EXT_other GL_X"
+    ));
+}
+
 void testClearResetsCounters() {
     BatchPlanner p;
     assert(!p.append(batch(0, 0, 1, 771, 1, safeState())));
@@ -174,7 +205,8 @@ int main() {
     testAbaOrderIsPreserved();
     testInvalidInputsAreRejected();
     testQuadTotalsUse64Bits();
+    testExtensionParsingUsesWholeTokens();
     testClearResetsCounters();
-    std::cout << "RenderCore planner tests passed (10 cases).\n";
+    std::cout << "RenderCore planner/capability tests passed (11 cases).\n";
     return 0;
 }

@@ -3,19 +3,67 @@
 #include <limits>
 
 namespace rendercore {
+namespace {
+
+MergeBlocker classifyBlocker(
+    DrawRangePlan const& range,
+    NativeBatchInput const& batch
+) {
+    auto const& previous = range.state;
+    auto const& current = batch.state;
+
+    if (previous.gridIdentity != 0 || current.gridIdentity != 0) {
+        return MergeBlocker::Grid;
+    }
+    if (previous.parentIdentity == 0 || current.parentIdentity == 0
+        || previous.parentIdentity != current.parentIdentity) {
+        return MergeBlocker::Parent;
+    }
+    if (previous.shaderProgramIdentity == 0
+        || current.shaderProgramIdentity == 0
+        || previous.shaderProgramIdentity != current.shaderProgramIdentity) {
+        return MergeBlocker::Shader;
+    }
+    if (!previous.mergeable || !current.mergeable) {
+        return MergeBlocker::UnknownState;
+    }
+    if (previous.cameraIdentity != current.cameraIdentity) {
+        return MergeBlocker::Camera;
+    }
+    if (previous.transform != current.transform) {
+        return MergeBlocker::Transform;
+    }
+    if (previous.vertexZ != current.vertexZ) {
+        return MergeBlocker::VertexZ;
+    }
+    if (range.zOrder != batch.zOrder) {
+        return MergeBlocker::ZOrder;
+    }
+    if (range.blendSrc != batch.blendSrc || range.blendDst != batch.blendDst) {
+        return MergeBlocker::Blend;
+    }
+    return MergeBlocker::Count;
+}
+
+void incrementSaturated(std::uint32_t& value) {
+    if (value < std::numeric_limits<std::uint32_t>::max()) {
+        ++value;
+    }
+}
+
+} // namespace
 
 void BatchPlanner::clear() {
     m_ranges.clear();
     m_inputBatchCount = 0;
     m_rejectedBatchCount = 0;
     m_inputQuadCount = 0;
+    m_blockerCounts.fill(0);
 }
 
 bool BatchPlanner::append(NativeBatchInput const& batch) {
     if (batch.textureName == 0 || batch.quadCount == 0) {
-        if (m_rejectedBatchCount < std::numeric_limits<std::uint32_t>::max()) {
-            ++m_rejectedBatchCount;
-        }
+        incrementSaturated(m_rejectedBatchCount);
         return false;
     }
 
@@ -26,32 +74,30 @@ bool BatchPlanner::append(NativeBatchInput const& batch) {
     ++m_inputBatchCount;
     m_inputQuadCount += batch.quadCount;
 
-    auto canAppend = [&](DrawRangePlan const& range) {
-        return batch.state.mergeable
-            && range.state.mergeable
-            && range.state == batch.state
-            && range.zOrder == batch.zOrder
-            && range.blendSrc == batch.blendSrc
-            && range.blendDst == batch.blendDst;
-    };
-
     DrawRangePlan* range = m_ranges.empty() ? nullptr : &m_ranges.back();
     bool textureAlreadyPresent = false;
 
-    if (range && canAppend(*range)) {
-        for (std::size_t i = 0; i < range->textureCount; ++i) {
-            if (range->textures[i] == batch.textureName) {
-                textureAlreadyPresent = true;
-                break;
+    if (range) {
+        auto blocker = classifyBlocker(*range, batch);
+        if (blocker == MergeBlocker::Count) {
+            for (std::size_t i = 0; i < range->textureCount; ++i) {
+                if (range->textures[i] == batch.textureName) {
+                    textureAlreadyPresent = true;
+                    break;
+                }
+            }
+            if (!textureAlreadyPresent
+                && range->textureCount >= kMaxTexturesPerRange) {
+                blocker = MergeBlocker::TextureLimit;
             }
         }
 
-        if (!textureAlreadyPresent && range->textureCount >= kMaxTexturesPerRange) {
+        if (blocker != MergeBlocker::Count) {
+            incrementSaturated(
+                m_blockerCounts[static_cast<std::size_t>(blocker)]
+            );
             range = nullptr;
         }
-    }
-    else {
-        range = nullptr;
     }
 
     if (!range) {
@@ -67,7 +113,6 @@ bool BatchPlanner::append(NativeBatchInput const& batch) {
     }
 
     if (!textureAlreadyPresent) {
-        // A new range is always empty; this guard protects future changes.
         if (range->textureCount >= kMaxTexturesPerRange) {
             return false;
         }
@@ -75,7 +120,7 @@ bool BatchPlanner::append(NativeBatchInput const& batch) {
     }
 
     range->quadCount += batch.quadCount;
-    ++range->nativeBatchCount;
+    incrementSaturated(range->nativeBatchCount);
     return true;
 }
 

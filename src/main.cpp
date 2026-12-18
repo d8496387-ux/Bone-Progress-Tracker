@@ -20,6 +20,7 @@
 #include <unistd.h>
 #include <utility>
 #include "renderer/RenderCore.hpp"
+#include "renderer/RenderCapabilities.hpp"
 #include <vector>
 
 using namespace geode::prelude;
@@ -94,6 +95,9 @@ std::uint32_t g_nativeQuadCount = 0;
 std::uint32_t g_nativeTextureCount = 0;
 std::uint32_t g_renderCoreCandidateDraws = 0;
 std::uint32_t g_renderCoreMergeSavings = 0;
+std::array<std::uint32_t, rendercore::kMergeBlockerCount> g_renderCoreBlockers{};
+rendercore::GlesCapabilities g_glesCapabilities{};
+std::chrono::steady_clock::time_point g_nextGlesProbe{};
 
 struct PerformanceSample {
     double fps = 0.0;
@@ -110,6 +114,7 @@ struct PerformanceSample {
     std::uint32_t nativeTextureCount = 0;
     std::uint32_t renderCoreCandidateDraws = 0;
     std::uint32_t renderCoreMergeSavings = 0;
+    std::array<std::uint32_t, rendercore::kMergeBlockerCount> renderCoreBlockers{};
 };
 
 constexpr std::size_t kPerformanceSampleCapacity = 48;
@@ -123,6 +128,8 @@ CCDrawNode* g_fpsGraphNode = nullptr;
 CCDrawNode* g_frameTimeGraphNode = nullptr;
 CCLabelBMFont* g_performanceGraphPrimary = nullptr;
 CCLabelBMFont* g_performanceGraphSecondary = nullptr;
+CCLabelBMFont* g_performanceGraphBlockers = nullptr;
+CCLabelBMFont* g_performanceGraphGles = nullptr;
 CCNode* g_performanceGraphOwner = nullptr;
 std::vector<std::pair<GameObject*, bool>> g_originalObjectGlowVisibility;
 std::uint32_t g_optimizedObjectGlowCount = 0;
@@ -701,6 +708,7 @@ void captureNativeRenderStats(PlayLayer* layer) {
     g_nativeTextureCount = 0;
     g_renderCoreCandidateDraws = 0;
     g_renderCoreMergeSavings = 0;
+    g_renderCoreBlockers = {};
     if (!layer || !layer->m_batchNodes) return;
 
     rendercore::BatchPlanner planner;
@@ -779,6 +787,7 @@ void captureNativeRenderStats(PlayLayer* layer) {
     g_renderCoreCandidateDraws =
         static_cast<std::uint32_t>(planner.ranges().size());
     g_renderCoreMergeSavings = planner.mergeSavings();
+    g_renderCoreBlockers = planner.blockerCounts();
 }
 
 void recordPerformanceSample() {
@@ -802,7 +811,8 @@ void recordPerformanceSample() {
         g_nativeQuadCount,
         g_nativeTextureCount,
         g_renderCoreCandidateDraws,
-        g_renderCoreMergeSavings
+        g_renderCoreMergeSavings,
+        g_renderCoreBlockers
     };
     g_performanceSampleWrite =
         (g_performanceSampleWrite + 1) % kPerformanceSampleCapacity;
@@ -979,6 +989,8 @@ void closePerformanceGraph() {
     g_frameTimeGraphNode = nullptr;
     g_performanceGraphPrimary = nullptr;
     g_performanceGraphSecondary = nullptr;
+    g_performanceGraphBlockers = nullptr;
+    g_performanceGraphGles = nullptr;
     g_performanceGraphVisible = false;
     g_performanceGraphOwner = nullptr;
 }
@@ -1026,6 +1038,47 @@ void updatePerformanceGraph() {
     }
     if (g_performanceGraphSecondary) {
         g_performanceGraphSecondary->setString(secondary);
+    }
+    if (g_performanceGraphBlockers) {
+        auto const& b = latest.renderCoreBlockers;
+        char blockers[224] = {};
+        std::snprintf(
+            blockers, sizeof(blockers),
+            "BLOQ U:%u P:%u SH:%u CA:%u G:%u T:%u VZ:%u Z:%u BL:%u TX6:%u",
+            b[static_cast<std::size_t>(rendercore::MergeBlocker::UnknownState)],
+            b[static_cast<std::size_t>(rendercore::MergeBlocker::Parent)],
+            b[static_cast<std::size_t>(rendercore::MergeBlocker::Shader)],
+            b[static_cast<std::size_t>(rendercore::MergeBlocker::Camera)],
+            b[static_cast<std::size_t>(rendercore::MergeBlocker::Grid)],
+            b[static_cast<std::size_t>(rendercore::MergeBlocker::Transform)],
+            b[static_cast<std::size_t>(rendercore::MergeBlocker::VertexZ)],
+            b[static_cast<std::size_t>(rendercore::MergeBlocker::ZOrder)],
+            b[static_cast<std::size_t>(rendercore::MergeBlocker::Blend)],
+            b[static_cast<std::size_t>(rendercore::MergeBlocker::TextureLimit)]
+        );
+        g_performanceGraphBlockers->setString(blockers);
+    }
+    if (g_performanceGraphGles) {
+        char gles[256] = {};
+        if (g_glesCapabilities.ready) {
+            std::snprintf(
+                gles, sizeof(gles),
+                "GL %.18s | GPU %.28s | FRAG %d/%d | TEX %d | ATTR %d | FP %d | U32 %s | VAO %s",
+                g_glesCapabilities.version.c_str(),
+                g_glesCapabilities.renderer.c_str(),
+                g_glesCapabilities.maxFragmentTextureUnits,
+                g_glesCapabilities.maxCombinedTextureUnits,
+                g_glesCapabilities.maxTextureSize,
+                g_glesCapabilities.maxVertexAttributes,
+                g_glesCapabilities.fragmentHighFloatPrecision,
+                g_glesCapabilities.hasUintElementIndices ? "YES" : "NO",
+                g_glesCapabilities.hasVertexArrayObject ? "YES" : "NO"
+            );
+        }
+        else {
+            std::snprintf(gles, sizeof(gles), "GL: esperando contexto GLES activo");
+        }
+        g_performanceGraphGles->setString(gles);
     }
 
     g_fpsGraphNode->clear();
@@ -1374,7 +1427,14 @@ void openPerformanceGraph(CCNode* owner, CCObject* closeTarget, SEL_MenuHandler 
         "Esperando muestras...", {14.f, 39.f}, 0.25f, false
     );
     g_performanceGraphSecondary = addText(
-        "Muestras cada 0.5 s", {14.f, 18.f}, 0.24f, false
+        "Muestras cada 0.5 s", {14.f, 29.f}, 0.24f, false
+    );
+    g_performanceGraphBlockers = addText(
+        "BLOQ U:0 P:0 SH:0 CA:0 G:0 T:0 VZ:0 Z:0 BL:0 TX6:0",
+        {14.f, 17.f}, 0.20f, false
+    );
+    g_performanceGraphGles = addText(
+        "GL: esperando contexto GLES activo", {14.f, 5.f}, 0.19f, false
     );
 
     g_fpsGraphNode = CCDrawNode::create();
@@ -1420,6 +1480,24 @@ class $modify(RenderDirector, CCDirector) {
         }
         g_lastDrawStart = now;
         CCDirector::drawScene();
+        if (!g_glesCapabilities.ready && now >= g_nextGlesProbe) {
+            g_nextGlesProbe = now + std::chrono::seconds(1);
+            auto capabilities = rendercore::queryCurrentGlesCapabilities();
+            if (capabilities.ready) {
+                g_glesCapabilities = std::move(capabilities);
+                log::info(
+                    "Render GLES inventory: {} | {} | {} | fragment units {}/{} | max texture {} | vertex attributes {} | fragment highp {}",
+                    g_glesCapabilities.vendor,
+                    g_glesCapabilities.renderer,
+                    g_glesCapabilities.version,
+                    g_glesCapabilities.maxFragmentTextureUnits,
+                    g_glesCapabilities.maxCombinedTextureUnits,
+                    g_glesCapabilities.maxTextureSize,
+                    g_glesCapabilities.maxVertexAttributes,
+                    g_glesCapabilities.fragmentHighFloatPrecision
+                );
+            }
+        }
         updateFpsCounter(this, now, frameMs);
     }
 };
@@ -1954,6 +2032,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_nativeTextureCount = 0;
         g_renderCoreCandidateDraws = 0;
         g_renderCoreMergeSavings = 0;
+        g_renderCoreBlockers = {};
         closePerformanceGraph();
 
         if (Mod::get()->getSettingValue<bool>("reduce-object-glow")) {

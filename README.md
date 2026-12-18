@@ -1,6 +1,6 @@
 # Render TESTER — Geometry Dash Android
 
-**Versión candidata actual: `v0.10.2-beta.1`**
+**Versión candidata actual: `v0.10.3-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash Android 2.2.1 (2.2091) · Android ARM64 (`arm64-v8a`).
 
@@ -18,7 +18,7 @@ La versión del HUD se obtiene de los metadatos del mod cargado por Geode; no es
 - Reduce la escala si no encuentra un área con tamaño completo.
 - Añade el menú directamente en `m_mainLayer`.
 
-RenderCore avanza a un planificador sombra consciente del estado: solo compara lotes adyacentes con el mismo shader, padre, cámara, grid, transformación, vertex Z, Z y mezcla. El panel muestra `B`, `CORE` y `SAVE`; `SAVE` es una oportunidad teórica, no FPS ni llamadas GLES ahorradas. El motor nativo sigue dibujando el nivel. Consulta [RENDER_CORE_ROADMAP.md](RENDER_CORE_ROADMAP.md).
+RenderCore añade dos diagnósticos de solo lectura: razones principales que bloquean cada fusión candidata y un inventario de capacidades GLES del contexto activo (GPU, límites de texturas/atributos y extensiones). `B`, `CORE` y `SAVE` siguen siendo análisis sombra: `SAVE` no es FPS ni llamadas GLES reales ahorradas. El motor nativo sigue dibujando el nivel. Consulta [RENDER_CORE_ROADMAP.md](RENDER_CORE_ROADMAP.md).
 
 ## Reglas de mantenimiento
 

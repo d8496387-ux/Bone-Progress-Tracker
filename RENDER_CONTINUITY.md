@@ -122,10 +122,10 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 ## 10. RenderCore development state
 
-- Current target candidate: `v0.10.2-beta.1`; build pending until Actions completes.
-- Work: state-aware contiguous planner, exact transform and Cocos state signature, signed Z-order, 64-bit quad accumulation, theoretical merge-saving metric, host tests and CI gate.
+- Current target candidate before this revision: `v0.10.2-beta.1`; its Actions build is complete and verified. The new candidate `v0.10.3-beta.1` is pending.
+- Work before this revision: state-aware contiguous planner, exact transform and Cocos state signature, signed Z-order, 64-bit quad accumulation, theoretical merge-saving metric, host tests and CI gate. This revision adds blocker-reason diagnostics and a read-only GLES capability inventory.
 - Tests cover state equality, transform/program/parent/camera/grid barriers, signed Z, blend, six-texture boundary, preserved A-B-A order, invalid inputs, 64-bit totals and clear/reset.
-- The user confirmed that the v0.10.1-beta.3 version appears correctly in Geode on-device. That does not confirm the new planner or actual GL backend.
+- The screenshot pair supplied on 2026-12-18 shows `v0.10.2-beta.1` in one capture and the older `v0.10.1-beta.3` in the other. It confirms that v0.10.2 was running in at least one capture, but does not confirm a renderer backend or performance gain.
 - Read `RENDER_CORE_ROADMAP.md` before future renderer edits.
 
 ## 10A. Mandatory audit record — 2026-12-18
@@ -133,7 +133,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 Read `RENDER_AUDIT_2026-12-18.md` before packaging or reinstalling Render. Do not reuse Actions artifact `50218606732`: it compiled, but independent CRC validation rejected its PNG.
 
 Hard stops for every future release:
-- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; the current candidate is `v0.10.1-beta.3`.
+- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.3-beta.1`.
 - Keep `mod.json.geode` exactly `6.1.0` without `v` for this pinned build. Runtime parser allowance does not override the CMake comparison.
 - Validate every PNG chunk CRC and decode the logo; visual appearance alone does not detect a corrupt PLTE.
 - Confirm all 20 setting IDs exactly match code, validate types/defaults/ranges/one-of, and keep the display names ASCII for the current game font.
@@ -156,3 +156,30 @@ Hard stops for every future release:
 - 2026-12-18: User confirmed v0.10.1-beta.3 now displays correctly in Geode on the Xiaomi. This confirms installed-version identification only. Began v0.10.2-beta.1: added state-aware planner, theoretical merge metric, 10 host tests and CI test gate; bumped manifest/CMake base to 0.10.2 and updated docs/roadmap/audit. Android Actions and new device tests pending.
 
 - 2026-12-18: v0.10.2-beta.1 source commit `27b53245aa77ab79a4b042c00fca198fbd7d04bf` passed GitHub Actions run `50221084635` (host planner tests, Android64 build, Geode package verification and upload). Artifact `17193810591`; inner package 98,626 bytes; SHA-256 `5046e39fc3c7f5534d36e392820c702e33a5fcce24671a367ec611cf05f1a6cc`. Verified manifest `damian.render` / `v0.10.2-beta.1` / Geode `6.1.0` / GD `2.2091`, valid ZIP, valid 128×128 PNG CRC/decompression, 20 setting keys exactly match code, and ELF64 AArch64 with expected SONAME. User has not yet tested this new version physically.
+
+
+## 12. Continuidad — RenderCore v0.10.3-beta.1 (2026-12-18)
+
+**Capturas del usuario analizadas:**
+- Una captura muestra Render `v0.10.2-beta.1`; la otra muestra la versión anterior `v0.10.1-beta.3`. No tratarlas como la misma compilación.
+- Ambas muestran `B:16 CORE:16 SAVE:0`: en esas muestras no se encontró ninguna fusión potencial; no hay evidencia de reducción de draw calls.
+- El perfilador de Render muestra cerca de 59–60 FPS y unos 15.6–16.4 ms en las muestras visibles. Los picos de sesión mostrados son aproximadamente 879.8 y 941.3 ms; `PEAK` es el máximo del intervalo de sesión, no el tiempo medio actual ni un diagnóstico de la causa.
+- El texto de FPS superpuesto arriba usa `PLAY`, mientras que el HUD de Render usa `DISPLAY`; no comparar como si fueran el mismo contador o la misma fuente.
+- Los datos confirman que el planner sombra necesita explicar los bloqueos, no que el backend propio ya optimice el nivel.
+
+**Trabajo añadido para v0.10.3-beta.1:**
+- `BatchPlanner` guarda exactamente un motivo principal por cada intento de unir un lote al rango previo: estado desconocido, padre, shader, cámara, grid, transformación, vertex Z, Z-order, mezcla o límite de seis texturas.
+- El perfilador muestra una fila `BLOQ` con los contadores. Sirve para explicar por qué `SAVE` es cero; no representa llamadas GLES realmente evitadas.
+- Se añade `RenderCapabilities.*`: consulta de solo lectura desde `CCDirector::drawScene` sobre el contexto GLES activo. Registra vendor, GPU, versión GLES/GLSL, límites de textura/unidades/atributos/varyings, precisión fragment highp y extensiones relevantes.
+- La consulta se reintenta cada segundo mientras el contexto no esté disponible. No cambia estado GL, no usa `glGetError` y no envía geometría.
+- Se añaden pruebas host de los bloqueos del planner y del reconocimiento exacto de extensiones.
+- Roadmap: fase 2 de inventario GLES parcial implementada; captura de geometría y backend alternativo siguen pendientes.
+
+**Reglas de seguridad y validación que siguen vigentes:**
+- No interceptar ni saltar `CCSpriteBatchNode::draw`, ni sustituir el draw nativo.
+- `SAVE` y los contadores `BLOQ` son datos del planificador sombra, no FPS ni draw calls reales.
+- Leer este archivo y `RENDER_AUDIT_2026-12-18.md` antes de cada tarea; leer además `RENDER_CORE_ROADMAP.md` antes de tocar renderer.
+- Mantener `mod.json.geode = "6.1.0"` sin prefijo, usar solo tags Geode admitidas, validar PNG/ajustes/ELF/SONAME y comprobar el artefacto interno tras el build completo.
+- La captura muestra `v0.10.2-beta.1` en ejecución, pero no sustituye una confirmación explícita de prueba funcional de la nueva versión `v0.10.3-beta.1`.
+
+**Estado al preparar el commit:** cambios de código/documentación preparados; compilación host/Android64 y auditoría del nuevo paquete pendientes. No entregar hasta que Actions y la inspección independiente del `.geode` pasen.

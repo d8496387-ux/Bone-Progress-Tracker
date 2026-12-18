@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.10.3-beta.1 — RenderCore: inventario GLES y diagnóstico de bloqueos
+
+- Añade contadores con el motivo principal por el que cada lote no pudo incorporarse al rango anterior: estado desconocido, padre, shader, cámara, grid, transformación, vertex Z, Z-order, mezcla o límite de seis texturas.
+- El perfilador muestra esos bloqueos para explicar por qué `SAVE` puede seguir en cero.
+- Consulta en el hilo de dibujo el fabricante, GPU, versión GLES/GLSL, límites de textura, unidades de textura, atributos de vértice, varying vectors, precisión fragment highp y extensiones GLES relevantes.
+- Las consultas de capacidades son de solo lectura; no cambian el estado GLES, no consumen errores GL y no dibujan geometría.
+- Añade pruebas host para el diagnóstico de bloqueos y la coincidencia exacta de tokens de extensión.
+- Fase de inventario GLES implementada parcialmente; captura de geometría y backend propio siguen pendientes. El dibujo nativo de Geometry Dash no se intercepta.
+
 ## v0.10.2-beta.1 — RenderCore: planificación con estado y pruebas
 
 - Amplía el planificador propio para comparar shader, padre, cámara, grid, matriz afín, vertex Z, Z-order con signo y mezcla antes de agrupar lotes adyacentes.
