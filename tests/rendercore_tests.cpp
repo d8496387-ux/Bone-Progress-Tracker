@@ -392,6 +392,38 @@ void testDrawDividePacerTargetsNinetyHzFromTwoHundredFortyHz() {
     assert(rendered <= 91);
 }
 
+void testDrawDividePacerStartsWithFullFrameAndReanchorsOnRefreshChange() {
+    rendercore::DrawDividePacer pacer;
+
+    // Even when the game loop is much faster than the display, the first
+    // director call after activation must complete a native draw.
+    assert(pacer.shouldRender(1.0 / 360.0, 90.0));
+    assert(!pacer.shouldRender(1.0 / 360.0, 90.0));
+
+    // A meaningful display-rate change begins with another complete frame.
+    assert(pacer.shouldRender(1.0 / 360.0, 120.0));
+    assert(!pacer.shouldRender(1.0 / 360.0, 120.0));
+
+    // Explicit resets (for input/pause transitions) have the same guarantee.
+    pacer.reset();
+    assert(pacer.shouldRender(1.0 / 360.0, 120.0));
+}
+
+void testDrawDividePacerFailsOpenForInvalidInputs() {
+    rendercore::DrawDividePacer pacer;
+    auto const nan = std::numeric_limits<double>::quiet_NaN();
+    auto const infinity = std::numeric_limits<double>::infinity();
+
+    assert(pacer.shouldRender(nan, 90.0));
+    assert(pacer.shouldRender(infinity, 90.0));
+    assert(pacer.shouldRender(1.0 / 90.0, nan));
+    assert(pacer.shouldRender(1.0 / 90.0, infinity));
+    assert(pacer.shouldRender(0.0, 90.0));
+    assert(pacer.shouldRender(-1.0 / 90.0, 90.0));
+    assert(pacer.shouldRender(1.0 / 90.0, 20.0));
+    assert(pacer.shouldRender(1.0 / 90.0, 361.0));
+}
+
 void testDrawDivideSafetyGateRequiresStableIdleGameplay() {
     using rendercore::drawDivideMaySkip;
     assert(drawDivideMaySkip(true, true, false, false, false, false));
@@ -437,6 +469,6 @@ int main() {
     testDrawDividePacerTargetsNinetyHzFromTwoHundredFortyHz();
     testDrawDividePacerFailsOpenAndResetsAfterHitch();
     testDrawDivideSafetyGateRequiresStableIdleGameplay();
-    std::cout << "Render mobile optimization tests passed (23 cases).\n";
+    std::cout << "Render mobile optimization tests passed (25 cases).\n";
     return 0;
 }

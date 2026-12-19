@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-18 (America/Bogota) — Draw Divide input/pause artifact fix v0.10.13-beta.1
+Last updated: 2026-12-18 (America/Bogota) — Draw Divide re-arm full-frame anchor v0.10.14-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -39,7 +39,7 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "android": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.13-beta.1"
+  "version": "v0.10.14-beta.1"
 }
 ```
 
@@ -472,3 +472,20 @@ Resultado: v0.10.7-beta.1 (source commit `09f958999cba18a16164426c2b83924f9c4ca8
 
 
 **Corrección de build v0.10.13:** la primera CI pasó los 23 tests host, pero C++ Android falló porque Geode requiere un include explícito de modificación para cada clase de $modify. Se agregó <Geode/modify/CCMenuItem.hpp> para el nuevo hook RenderMenuItem. Repetir Android64 y validar otras firmas antes de entregar.
+
+
+## 25. Continuidad — anclar el primer dibujo al rearmar Draw Divide (v0.10.14-beta.1)
+
+**Motivo:** después de que un toque/pausa reinicia el pacer o cambia la frecuencia de pantalla, la primera llamada válida podía quedar por debajo del intervalo objetivo y omitirse. Aunque el cooldown ya hubiera pasado, el primer ciclo de vuelta a Draw Divide podía no presentar un frame nuevo.
+
+**Mejora:**
+- Cuando DrawDividePacer no tiene un Hz de referencia o detecta un cambio significativo (>= 0.1 Hz), fija el nuevo objetivo, limpia el acumulador y devuelve `true` inmediatamente.
+- El primer ciclo de cada fase termina así en un dibujo nativo completo; la acumulación empieza en la siguiente iteración.
+- Los resets usados por input, pausa, salida de pausa y fallback heredan la garantía sin añadir hooks ni trabajo por frame.
+- Los valores delta/Hz NaN, infinitos, cero, negativos o fuera de 30–360 Hz continúan fallando de forma segura y fuerzan el dibujo nativo.
+- Los hitches mantienen su dibujo inmediato y borran la fase pendiente.
+- No se modifica el scheduler, setNextScene, lógica de físicas, renderer, ni el valor por defecto del ajuste (false).
+
+**Pruebas añadidas:** un caso para primer dibujo/reset/cambio de 90 a 120 Hz y otro para NaN, infinito, cero, negativo y Hz fuera de rango. La suite pasa de 23 a 25 casos.
+
+**Estado al crear este commit:** validación host, CI, compilación Android64, inspección del paquete y prueba física en Xiaomi pendientes. No afirmar que la estática esté resuelta en dispositivo hasta recibir confirmación.

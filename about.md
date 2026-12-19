@@ -1,5 +1,13 @@
 # Render
 
+## v0.10.14-beta.1
+
+- Ancla el pacing a un dibujo nativo completo al activarse, después de resetearse y al cambiar el refresco de pantalla.
+- Evita que el primer ciclo tras una interacción, pausa/reanudación o cambio de Hz empiece omitiendo el dibujo.
+- Los valores delta/Hz inválidos y refrescos fuera del rango admitido siguen usando el dibujo completo.
+- Añade pruebas host para reactivación, cambio de frecuencia, reset y entradas NaN/infinito/cero/negativas.
+- Mantiene Draw Divide desactivado por defecto; no se modifica el scheduler ni el renderer nativo.
+
 ## v0.10.13-beta.1
 
 - Corrige artefactos visuales al interactuar con Draw Divide.

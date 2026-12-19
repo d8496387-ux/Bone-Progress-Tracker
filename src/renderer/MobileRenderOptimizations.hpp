@@ -80,8 +80,12 @@ public:
         }
 
         if (m_targetHz <= 0.0 || std::abs(refreshHz - m_targetHz) >= 0.1) {
+            // Anchor every new pacing phase to a complete native frame. This
+            // also protects the first frame after reset, interaction cooldown,
+            // pause/resume, or a display refresh-rate change.
             m_targetHz = refreshHz;
             m_accumulatedSeconds = 0.0;
+            return true;
         }
 
         auto const targetInterval = 1.0 / m_targetHz;

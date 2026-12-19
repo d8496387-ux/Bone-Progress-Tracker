@@ -299,3 +299,12 @@ Se añade un test host del safety gate. CI, Android64, auditoría del paquete y 
 ### Fix de include Geode para el hook CCMenuItem
 
 El primer build de v0.10.13 completó metadatos, recursos y 23 tests host, pero compilación Android64 falló con la aserción Geode "Modified class not recognized" para RenderMenuItem. El error requiere incluir explícitamente Geode/modify/CCMenuItem.hpp. Se añadió ese include y se debe repetir la build; el paquete no está listo mientras Android64 no termine correctamente.
+
+
+## Revisión de seguridad del pacer — v0.10.14-beta.1
+
+La revisión añade una garantía de presentación al rearmar Draw Divide: al iniciar una fase o detectar un cambio de refresco >= 0.1 Hz, el pacer limpia el acumulador y solicita un dibujo completo antes de comenzar a saltar ciclos. Esto cubre también los resets causados por interacción y pausa. El siguiente intervalo se mide desde ese dibujo completo.
+
+La validación de entrada conserva el comportamiento fail-open ante delta o Hz no finitos, delta no positivo y refrescos fuera de 30–360 Hz. Los hitches mayores de cuatro intervalos siguen generando un dibujo inmediato. El ajuste Draw Divide permanece desactivado por defecto. Se añaden dos pruebas host y el total pasa de 23 a 25.
+
+**Estado:** pendiente de CI/Android64, paquete, hashes y prueba física.

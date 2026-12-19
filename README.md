@@ -1,12 +1,12 @@
 # Render TESTER — Geometry Dash Android
 
-**Versión candidata actual: `v0.10.13-beta.1`**
+**Versión candidata actual: `v0.10.14-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash Android 2.2.1 (2.2091) · Android ARM64 (`arm64-v8a`).
 
 > **AVISOS OBLIGATORIOS:** Geode no admite `-test` como etiqueta de versión; usa `-alpha.N`, `-beta.N` o `-prerelease.N`. Para esta compilación, `mod.json.geode` debe ser `6.1.0` sin `v`: el parser del loader y la comprobación CMake no aplican exactamente la misma regla.
 >
-> Antes de distribuir un paquete, valida el PNG completo (CRC de todos los chunks y descompresión IDAT), los 20 ajustes contra el código, el manifiesto interno, ELF ARM64 y SONAME. El logo actual es una reexportación visualmente conservada del original en paleta optimizada de 32 colores (128×128). CI comprueba ahora estos puntos. Un ZIP correcto no sustituye la prueba en el teléfono. El artefacto de CI `50218606732` fue rechazado porque su logo empaquetado no pasó CRC, aunque la compilación aparecía exitosa. **No copies recursos binarios mediante una cadena Base64 escrita manualmente:** usa bytes verificados y compara el hash/bytes después de subirlos.
+> Antes de distribuir un paquete, valida el PNG completo (CRC de todos los chunks y descompresión IDAT), los 21 ajustes contra el código, el manifiesto interno, ELF ARM64 y SONAME. El logo actual es una reexportación visualmente conservada del original en paleta optimizada de 32 colores (128×128). CI comprueba ahora estos puntos. Un ZIP correcto no sustituye la prueba en el teléfono. El artefacto de CI `50218606732` fue rechazado porque su logo empaquetado no pasó CRC, aunque la compilación aparecía exitosa. **No copies recursos binarios mediante una cadena Base64 escrita manualmente:** usa bytes verificados y compara el hash/bytes después de subirlos.
 
 La versión del HUD se obtiene de los metadatos del mod cargado por Geode; no está escrita manualmente.
 
