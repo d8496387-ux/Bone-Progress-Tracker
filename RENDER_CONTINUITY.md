@@ -564,3 +564,11 @@ Actions run `50442050338` pasó metadatos y validación de PNG/21 ajustes, pero 
 - El workflow construye Android64 en Linux y Win64 en Windows, usa `combine: true` y combina ambas bibliotecas en un mismo `.geode`.
 
 **Verificación pendiente:** CI debe compilar los dos targets, validar que el paquete combinado incluya `damian.render.android64.so` y `damian.render.dll`, y subir el artefacto. La compilación Windows no equivale a una prueba de juego. No declarar el port como probado ni publicado en el índice de Geode hasta completar verificación y pruebas reales.
+
+
+## 29. Windows build correction — CMake target_link_libraries signature
+
+- The first v0.10.18-beta.1 CI run passed validation and Android64 compilation, but Windows configuration failed before compiling source.
+- Exact CMake diagnostic: target `damian.render` already used the plain `target_link_libraries` signature in Geode's `setup_geode_mod`; the added Windows dependency used keyword signature `PRIVATE`, which CMake rejects when mixed.
+- Corrected the Windows User32 dependency to the plain signature: `target_link_libraries(${PROJECT_NAME} user32)`.
+- Android ARM64 build had succeeded in the same run. Windows and combined package must be rebuilt before release.
