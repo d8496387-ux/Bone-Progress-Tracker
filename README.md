@@ -1,6 +1,6 @@
 # Render — Geometry Dash (Android + Windows)
 
-**Versión candidata: `v0.10.21-beta.1`**
+**Versión candidata: `v0.10.22-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash 2.2091 · Android ARM64 (`arm64-v8a`) y Windows x64 (`Win64`).
 
@@ -11,13 +11,13 @@ El flujo de GitHub Actions compila ambas plataformas y combina las bibliotecas e
 ## Actualización
 
 - Mantén el ID `damian.render`; cambiarlo crearía otra instalación y otra configuración.
-- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.21-beta.1`.
+- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.22-beta.1`.
 - Si Geode conserva una copia antigua, reinstala el paquete combinado del mismo ID. No instales paquetes Android-only y Windows-only con el mismo ID uno encima del otro.
 - Los ajustes ya guardados pueden conservar valores anteriores: revisa Draw Divide y el perfil seleccionado después de actualizar. La nueva configuración predeterminada mantiene Draw Divide apagado.
 
 ## Draw Divide y optimización
 
-Draw Divide mide cada intervalo con un reloj monotónico. En los ciclos omitidos actualiza primero el delta real del Director y luego el scheduler, para que la simulación no reutilice el tiempo del último dibujo. Cualquier entrada táctil/teclado, pausa o transición fuerza un dibujo nativo completo. La opción queda desactivada por defecto hasta completar el retest físico; si se activa, los perfiles permiten objetivos de hasta 60/45/30 FPS.
+Draw Divide está temporalmente suspendido. El código fuerza siempre el dibujo nativo completo de Geometry Dash, incluso si Geode conserva el ajuste activado de una versión anterior. No se omiten ciclos ni se actualiza el scheduler manualmente. La función solo se reactivará después de rediseñar esa ruta y verificar el movimiento de cámara, los controles y la pausa en un dispositivo real.
 
 RenderCore sigue siendo un analizador en sombra: sus candidatos y ahorros teóricos no se presentan como fusiones reales de draw calls.
 

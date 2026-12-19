@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.10.22-beta.1 — suspensión de emergencia de Draw Divide
+
+- Desactiva los ciclos de dibujo omitidos incluso cuando el ajuste guardado de Geode está activado.
+- Conserva el paso de todos los frames por el renderer nativo de Geometry Dash, incluida la pausa y las transiciones.
+- Añade una prueba de regresión fail-closed; la reactivación queda pendiente de rediseño y prueba física.
+
+# Changelog
+
 ## v0.10.21-beta.1 — sincronización de Draw Divide e input
 
 - Refresca el reloj de CCDirector en cada ciclo de simulación omitido antes de actualizar CCScheduler; evita que getDeltaTime repita el delta del último frame dibujado y acelere la física.

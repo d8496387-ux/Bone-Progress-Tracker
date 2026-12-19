@@ -140,3 +140,12 @@ Nunca interceptar o saltar `CCSpriteBatchNode::draw` ni emitir un draw alternati
 - Antes de cada `CCScheduler::update` de un ciclo omitido se llama `CCDirector::calculateDeltaTime()`, manteniendo sincronizado el reloj interno y evitando reutilizar el delta del último dibujo completo.
 - `CCDirector::noteInput` y `GJBaseGameLayer::handleButton` fuerzan un dibujo nativo completo y reinician la fase durante 250 ms. No se añade un hook global de CCMenuItem.
 - El ajuste queda apagado por defecto hasta que se validen artefactos visuales, velocidad y trayectoria en el dispositivo real.
+
+
+### Draw Divide — suspensión temporal fail-closed (v0.10.22-beta.1)
+
+- Se suspende por completo la omisión de dibujos tras el reporte de desplazamiento lateral de la vista y estática gris en pausa.
+- `drawDivideMaySkip()` devuelve siempre false; el renderer nativo conserva todos los ciclos y el scheduler solo avanza dentro de `CCDirector::drawScene()`.
+- La configuración guardada true se ignora y se registra un aviso; el texto de Geode identifica la función como suspendida.
+- La suite host y CI verifican el gate fail-closed y prohíben la actualización manual del scheduler dentro de `RenderDirector`.
+- La reactivación exige rediseñar el pacing y validar cámara, trayectoria, velocidad, interacción y pausa en un dispositivo real.

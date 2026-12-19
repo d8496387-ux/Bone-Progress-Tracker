@@ -37,8 +37,9 @@ inline std::size_t effectiveGlowBudget(
     return std::min(kMaxGlowOptimizationCount, base * 2);
 }
 
-// Frame skipping is allowed only in stable, idle gameplay. A pause UI, scene
-// transition, active input cooldown, or deferred full draw always fails open.
+// Emergency fail-closed suspension after reported camera drift and gray
+// pause-screen artifacts. Keep the API for tests/future redesign, but always
+// use Geometry Dash's complete native draw path in this release.
 inline bool drawDivideMaySkip(
     bool enabled,
     bool inGameplay,
@@ -47,12 +48,13 @@ inline bool drawDivideMaySkip(
     bool interactionCooldown,
     bool forceFullDraw
 ) noexcept {
-    return enabled
-        && inGameplay
-        && !pauseMenuVisible
-        && !sceneTransitionPending
-        && !interactionCooldown
-        && !forceFullDraw;
+    (void)enabled;
+    (void)inGameplay;
+    (void)pauseMenuVisible;
+    (void)sceneTransitionPending;
+    (void)interactionCooldown;
+    (void)forceFullDraw;
+    return false;
 }
 
 

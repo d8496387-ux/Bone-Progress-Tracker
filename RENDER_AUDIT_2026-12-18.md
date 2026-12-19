@@ -366,3 +366,14 @@ La opción Draw Divide vuelve a estar apagada por defecto. Esto es una protecci�
 ### CI correction — validator pattern (v0.10.21-beta.1)
 
 La primera ejecución Actions `50531667830` se detuvo en la validación porque la regla CI del pacer buscaba una secuencia literal de salto de línea demasiado estricta. El código del pacer usaba el intervalo monotónico correcto; se ajusta el validador para comprobar el argumento `frameMs / 1000.0` independientemente del formato de líneas. No hubo compilaciones ni paquete en esa ejecución.
+
+
+## Suspensión de emergencia de Draw Divide — v0.10.22-beta.1 (2026-12-19)
+
+**Nuevo comportamiento reportado:** con Draw Divide encendido, la pantalla se desplaza de lado a lado y regresa; al abrir la pausa aparece estática gris.
+
+**Corrección aplicada:** la función `drawDivideMaySkip()` ahora falla cerrada siempre. Además, `refreshRuntimeSettings()` ignora el valor persistido del ajuste y fuerza el estado de ejecución a false; si Geode conserva true de una instalación anterior, el mod registra un aviso. La ruta de Director continúa llamando a `CCDirector::drawScene()` en cada ciclo, sin actualizar manualmente CCScheduler ni llamar a `calculateDeltaTime()` en ciclos omitidos.
+
+**Regresión cubierta:** el test host exige que no se omita un frame incluso si el usuario está en gameplay estable y el ajuste se solicita como true. El validador rechaza cualquier cambio que vuelva a permitir el gate, la actualización manual del scheduler o un default true.
+
+**Límite:** esta es una suspensión para evitar las regresiones visuales, no una reparación definitiva del algoritmo de Draw Divide. La opción no debe reactivarse hasta diseñar y probar una ruta de presentación diferente.

@@ -476,7 +476,12 @@ void refreshRuntimeSettings() {
         !g_ultraLowDetailActive
         && mod->getSettingValue<bool>("shader-rt-cap")
         && !g_shaderRtFaulted;
-    g_cachedDrawDivideEnabled = mod->getSettingValue<bool>("draw-divide");
+    if (mod->getSettingValue<bool>("draw-divide")) {
+        log::warn(
+            "Draw Divide is temporarily suspended; keeping native full-frame rendering."
+        );
+    }
+    g_cachedDrawDivideEnabled = false;
 
     g_autoPauseOnCriticalLag =
         mod->getSettingValue<bool>("auto-pause-critical-lag");

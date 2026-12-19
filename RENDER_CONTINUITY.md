@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-19 (America/Bogota) — Draw Divide clock/input safety v0.10.21-beta.1
+Last updated: 2026-12-19 (America/Bogota) — Draw Divide suspended fail-closed v0.10.22-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -641,3 +641,19 @@ Actions run `50525387392` reached the updated validator but stopped with `Window
 ### CI correction — Draw Divide v0.10.21-beta.1
 
 Actions run `50531667830` pasó checkout pero falló en el paso de validación antes de ejecutar PNG tests o builds. La causa fue una comprobación del validador que exigía una secuencia literal de salto de línea alrededor de la llamada del pacer; el código C++ ya usaba `frameMs / 1000.0`. Se simplificó la regla para comprobar la expresión de argumentos sin depender del formato de líneas. El artefacto no se produjo y no se considera validada esta versión.
+
+
+## 34. Suspensión fail-closed de Draw Divide — v0.10.22-beta.1
+
+**Nuevo reporte del tester (2026-12-19):** al activar Draw Divide la vista se desplaza lateralmente y regresa; al abrir la pausa aparece estática gris.
+
+**Decisión de seguridad:** suspender la omisión de dibujos por completo, no limitarse a dejar el ajuste predeterminado en false. Los ajustes de Geode pueden conservar el valor true de una versión anterior, por lo que cambiar solo el default no protege instalaciones ya actualizadas.
+
+**Cambios:**
+- `drawDivideMaySkip()` devuelve siempre false en esta versión, independientemente del estado del ajuste y de los demás indicadores.
+- `refreshRuntimeSettings()` lee el ajuste para compatibilidad, avisa si el usuario lo tenía activado y fuerza `g_cachedDrawDivideEnabled = false`.
+- Los ciclos siguen siempre la ruta original `CCDirector::drawScene()`; la rama de actualización manual del scheduler queda inalcanzable.
+- La opción aparece como suspendida en Geode y su descripción aclara que el valor guardado no puede reactivar la función.
+- El test host reemplaza la expectativa de omisión permitida por una prueba que exige fail-closed incluso en gameplay estable. CI valida también que no vuelva la actualización manual del scheduler dentro del hook.
+
+**Alcance honesto:** esto desactiva la ruta que causa las regresiones reportadas; no demuestra que la implementación de Draw Divide esté corregida. Su reactivación requiere un diseño distinto y pruebas físicas de cámara, posición/velocidad, controles, pausa y reanudación.

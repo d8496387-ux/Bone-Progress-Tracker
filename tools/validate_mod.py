@@ -36,7 +36,9 @@ if set(settings) != code_keys:
     )
 draw_divide_setting = settings.get("draw-divide", {})
 if draw_divide_setting.get("default") is not False:
-    raise SystemExit("Draw Divide must remain disabled by default until device retesting passes")
+    raise SystemExit("Draw Divide must remain disabled by default while suspended")
+if "temporalmente suspendido" not in draw_divide_setting.get("description", "").lower():
+    raise SystemExit("Geode setting must disclose that Draw Divide is temporarily suspended")
 
 for key, item in settings.items():
     name, description = item.get("name"), item.get("description")
@@ -94,15 +96,20 @@ if "void noteInput()" not in director_source or "CCDirector::noteInput();" not i
     raise SystemExit("Draw Divide must force a full draw for general Director input")
 if "frameMs / 1000.0, g_displayRefreshHz, g_drawDivideTargetHz" not in director_source:
     raise SystemExit("Draw Divide pacer must use monotonic per-loop elapsed time")
-if "this->getActualDeltaTime()" in director_source:
-    raise SystemExit("Draw Divide must not reuse Director actual delta while skipping frames")
-skip_start = director_source.find("if (!shouldRender)")
-skip_end = director_source.find("updateFpsCounter(this, now, frameMs);", skip_start)
-skip_source = director_source[skip_start:skip_end]
-if "this->calculateDeltaTime();" not in skip_source:
-    raise SystemExit("Skipped Draw Divide cycles must advance the Director clock before Scheduler::update")
-if skip_source.find("this->calculateDeltaTime();") > skip_source.find("scheduler->CCScheduler::update"):
-    raise SystemExit("Director delta must be refreshed before each skipped-cycle scheduler update")
+mobile_optimizations = (ROOT / "src/renderer/MobileRenderOptimizations.hpp").read_text(encoding="utf-8")
+gate_start = mobile_optimizations.find("inline bool drawDivideMaySkip(")
+gate_end = mobile_optimizations.find("\n}", gate_start)
+if gate_start < 0 or gate_end < 0:
+    raise SystemExit("Draw Divide safety gate is missing")
+gate_source = mobile_optimizations[gate_start:gate_end]
+if "return false;" not in gate_source:
+    raise SystemExit("Draw Divide must remain fail-closed until its visual regression is fixed")
+if "g_cachedDrawDivideEnabled = false;" not in main_source:
+    raise SystemExit("Saved Draw Divide settings must be ignored while the feature is suspended")
+if "scheduler->CCScheduler::update" in director_source or "this->calculateDeltaTime();" in director_source:
+    raise SystemExit("Suspended Draw Divide must not manually advance the scheduler or Director clock")
+if "CCDirector::drawScene();" not in director_source:
+    raise SystemExit("Suspended Draw Divide must use the native complete draw path")
 interaction_start = main_source.find("void noteDrawDivideInteraction(")
 interaction_end = main_source.find("#if defined(__ANDROID__)", interaction_start)
 interaction_source = main_source[interaction_start:interaction_end]

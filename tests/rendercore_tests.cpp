@@ -491,9 +491,10 @@ void testDrawDividePacerCanTargetFortyFiveFramesFromTwoFortyCalls() {
     assert(pacer.shouldRender(1.0 / 240.0, 90.0, 30.0));
 }
 
-void testDrawDivideSafetyGateRequiresStableIdleGameplay() {
+void testDrawDivideIsSuspendedAndAlwaysUsesNativeFrames() {
     using rendercore::drawDivideMaySkip;
-    assert(drawDivideMaySkip(true, true, false, false, false, false));
+    // Even the previously eligible state must stay on native full-frame drawing.
+    assert(!drawDivideMaySkip(true, true, false, false, false, false));
     assert(!drawDivideMaySkip(false, true, false, false, false, false));
     assert(!drawDivideMaySkip(true, false, false, false, false, false));
     assert(!drawDivideMaySkip(true, true, true, false, false, false));
@@ -562,7 +563,7 @@ int main() {
     testDrawDivideTargetGovernorStartsAtSixtyAndStepsDown();
     testDrawDivideProfilesClampAndReset();
     testDrawDividePacerCanTargetFortyFiveFramesFromTwoFortyCalls();
-    testDrawDivideSafetyGateRequiresStableIdleGameplay();
+    testDrawDivideIsSuspendedAndAlwaysUsesNativeFrames();
     std::cout << "Render platform-neutral tests passed (30 cases).\n";
     return 0;
 }

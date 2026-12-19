@@ -1,5 +1,15 @@
 # Render
 
+## v0.10.22-beta.1
+
+- Suspende Draw Divide por completo tras el reporte de desplazamiento lateral de la vista y estática gris en pausa.
+- El gate del pacer ahora falla cerrado siempre; ni una configuración Geode guardada en `true` puede omitir un dibujo nativo.
+- El scheduler vuelve a avanzar exclusivamente dentro de `CCDirector::drawScene()`; se elimina la actualización manual de ciclos omitidos del camino activo.
+- Añade una prueba host que exige que Draw Divide nunca omita frames hasta una reescritura y un retest visual en dispositivo.
+- Las demás optimizaciones y el renderer nativo permanecen sin cambios.
+
+# Render
+
 ## v0.10.21-beta.1
 
 - Corrige el reloj de Draw Divide: cada ciclo omitido actualiza el delta del Director antes de ejecutar el scheduler, evitando reutilizar el tiempo del último dibujo y acelerar la simulación.
