@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-19 (America/Bogota) — version display and Windows CI validation fix v0.10.19-beta.1
+Last updated: 2026-12-19 (America/Bogota) — Windows GLES capability isolation v0.10.20-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -599,3 +599,20 @@ Actions run `50442050338` pasó metadatos y validación de PNG/21 ajustes, pero 
 ## 31. CI follow-up — indentation in the User32 validation regex (2026-12-19)
 
 Actions run `50525387392` reached the updated validator but stopped with `Windows User32 link dependency is missing or has an unexpected CMake signature`. The CMake line was correct and indented inside `if (WIN32)`; the new regex incorrectly required it to start at column zero. The pattern now allows leading/trailing spaces and tabs while still checking the plain CMake signature. The current source version remains `v0.10.19-beta.1`; no package was produced by the failed run. Re-run full CI and verify both platform binaries before delivery.
+
+
+## 32. Windows x64 GLES build fix — v0.10.20-beta.1 (2026-12-19)
+
+**Failure observed in Actions run `50525456605`:**
+- Validation, PNG integrity, host tests and Android ARM64 all passed.
+- Windows reached C++ compilation and failed in `src/renderer/RenderCapabilities.cpp` because the runner does not provide the Android GLES2 header `GLES2/gl2.h`.
+- The Android artifact from that failed combined run is not a cross-platform package. No combine job ran.
+
+**Correction:**
+- Guard the GLES2 include and all GLES entry points with `__ANDROID__`.
+- Provide a linkable empty desktop implementation of `queryCurrentGlesCapabilities()`; do not emulate or call GLES from the Windows target.
+- The shared performance panel says `GL: diagnóstico GLES solo en Android` on desktop instead of retrying an unavailable GLES context forever.
+- Compile `RenderCapabilities.cpp` in host tests and assert the desktop stub remains unavailable; CI validates that the GLES include and probing call remain Android-only.
+- Bump the source to `v0.10.20-beta.1` / CMake `0.10.20` so the eventual combined package is distinguishable from the Android-only `v0.10.19-beta.1` build.
+
+**Status:** source correction committed; full Android64 + Win64 build, combine, artifact inspection and PC runtime test remain separate gates. The native Geometry Dash renderer and RenderCore shadow-planning semantics are unchanged.

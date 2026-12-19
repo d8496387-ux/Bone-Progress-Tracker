@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.10.20-beta.1 — aislamiento de diagnóstico GLES para Windows
+
+- Aísla `GLES2/gl2.h` y las llamadas GLES dentro de `__ANDROID__`.
+- Windows y los tests host usan un stub de `queryCurrentGlesCapabilities()`; no intentan enlazar ni consultar GLES2.
+- El perfilador identifica el inventario GLES como exclusivo de Android cuando se ejecuta en Windows.
+- Agrega una prueba host del stub de escritorio y guardas CI para impedir que vuelva a filtrarse la dependencia GLES a Win64.
+- Conserva el renderer nativo y el planner sombra; no activa fusiones reales de draw calls.
+
 ## v0.10.19-beta.1 — corregir versión visible y validación de Windows
 
 - Sube mod.json y CMake a v0.10.19-beta.1 / 0.10.19 para distinguir el paquete nuevo del Android-only anterior.

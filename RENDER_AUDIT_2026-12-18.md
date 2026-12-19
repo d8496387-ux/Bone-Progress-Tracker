@@ -337,3 +337,20 @@ Se rastreó el informe de versiones antiguas hasta el flujo de compilación y lo
 ## Corrección del validador — indentación CMake (2026-12-19)
 
 Actions run `50525387392` falló en la validación de User32 porque la expresión regular inicial no admitía la indentación de cuatro espacios de la línea dentro del bloque `if (WIN32)`. El contenido de CMake era correcto; se amplió la expresión para aceptar espacios/tabs alrededor de la llamada, sin admitir la forma obsoleta con `PRIVATE`. El paquete v0.10.19-beta.1 continúa pendiente: esta ejecución no compiló ninguna plataforma.
+
+
+## Port Windows x64 — error GLES2 y corrección (v0.10.20-beta.1; 2026-12-19)
+
+Actions run `50525456605` para `v0.10.19-beta.1` terminó parcialmente:
+- Android ARM64: éxito.
+- Validación y pruebas host: éxito.
+- Windows x64: falló compilando `src/renderer/RenderCapabilities.cpp` porque no existe `GLES2/gl2.h` en el runner Windows.
+- La combinación no se ejecutó y no existe artefacto Android+Windows de esa ejecución.
+
+Corrección preparada en `v0.10.20-beta.1`:
+- El include GLES2 y las consultas `glGet*` se compilan solo con `__ANDROID__`.
+- Windows dispone de un stub linkable que devuelve capacidades no disponibles; no se suponen ni se emulan funciones GLES en escritorio.
+- El perfilador muestra el aviso Android-only en PC y conserva el resto de métricas.
+- Se incorpora la compilación de `RenderCapabilities.cpp` a pruebas host y una prueba específica del stub, además de comprobaciones CI para el aislamiento de plataforma.
+
+**Estado:** pendiente de validar por GitHub Actions y de probar en una instalación real de Geometry Dash para Windows. El paquete Android-only `v0.10.19-beta.1` sigue separado; no debe confundirse con la futura compilación combinada.

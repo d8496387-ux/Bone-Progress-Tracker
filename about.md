@@ -1,5 +1,14 @@
 # Render
 
+## v0.10.20-beta.1
+
+- Aísla el inventario GLES2 por plataforma: Android conserva las consultas activas y Windows compila un stub sin dependencias GLES.
+- El panel de rendimiento indica que el sondeo GLES es exclusivo de Android en vez de mostrar un contexto eternamente pendiente en PC.
+- Añade una prueba host para el stub de escritorio y refuerza CI para impedir que GLES2 se filtre a Win64.
+- Conserva RenderCore, las opciones compartidas, los metadatos Android/Windows y el objetivo de paquete combinado.
+
+# Render
+
 ## v0.10.19-beta.1
 
 - Corrige la validación de la dependencia Win32 para que coincida con la sintaxis CMake usada por Geode.

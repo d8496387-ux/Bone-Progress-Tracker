@@ -6,6 +6,16 @@
 
 namespace rendercore {
 
+#if defined(__ANDROID__)
+inline constexpr bool kGlesCapabilityProbeSupported = true;
+inline constexpr char kGlesCapabilityStatusText[] =
+    "GL: esperando contexto GLES activo";
+#else
+inline constexpr bool kGlesCapabilityProbeSupported = false;
+inline constexpr char kGlesCapabilityStatusText[] =
+    "GL: diagnóstico GLES solo en Android";
+#endif
+
 struct GlesCapabilities {
     bool ready = false;
     std::string vendor;

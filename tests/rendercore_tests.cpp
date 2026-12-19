@@ -187,6 +187,16 @@ void testQuadTotalsUse64Bits() {
     assert(p.inputQuadCount() == 0x100000020ull);
 }
 
+void testGlesCapabilityProbeIsAndroidOnly() {
+#if !defined(__ANDROID__)
+    static_assert(!rendercore::kGlesCapabilityProbeSupported);
+    auto const capabilities = rendercore::queryCurrentGlesCapabilities();
+    assert(!capabilities.ready);
+    assert(capabilities.version.empty());
+    assert(std::string_view(rendercore::kGlesCapabilityStatusText).find("solo en Android") != std::string_view::npos);
+#endif
+}
+
 void testExtensionParsingUsesWholeTokens() {
     std::string_view extensions =
         "GL_OES_element_index_uint GL_OES_vertex_array_object GL_EXT_other";
@@ -511,6 +521,7 @@ int main() {
     testInvalidInputsAreRejected();
     testQuadTotalsUse64Bits();
     testExtensionParsingUsesWholeTokens();
+    testGlesCapabilityProbeIsAndroidOnly();
     testBatchOrderTraceSummarizesZAndParents();
     testBatchOrderTraceTruncatesOnlyDisplayedSequence();
     testBatchOrderTraceSignalsUniqueCapacity();
@@ -531,6 +542,6 @@ int main() {
     testDrawDivideProfilesClampAndReset();
     testDrawDividePacerCanTargetFortyFiveFramesFromTwoFortyCalls();
     testDrawDivideSafetyGateRequiresStableIdleGameplay();
-    std::cout << "Render mobile optimization tests passed (28 cases).\n";
+    std::cout << "Render platform-neutral tests passed (29 cases).\n";
     return 0;
 }

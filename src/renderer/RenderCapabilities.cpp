@@ -1,5 +1,6 @@
 #include "RenderCapabilities.hpp"
 
+#if defined(__ANDROID__)
 #include <GLES2/gl2.h>
 
 namespace rendercore {
@@ -58,3 +59,16 @@ GlesCapabilities queryCurrentGlesCapabilities() {
 }
 
 } // namespace rendercore
+
+#else
+
+namespace rendercore {
+
+// Desktop targets do not include GLES2 headers or invoke GLES entry points.
+GlesCapabilities queryCurrentGlesCapabilities() {
+    return {};
+}
+
+} // namespace rendercore
+
+#endif

@@ -1389,7 +1389,7 @@ void updatePerformanceGraph() {
             );
         }
         else {
-            std::snprintf(gles, sizeof(gles), "GL: esperando contexto GLES activo");
+            std::snprintf(gles, sizeof(gles), "%s", rendercore::kGlesCapabilityStatusText);
         }
         setPerformanceGraphLabel(g_performanceGraphGles, gles, 0.42f);
     }
@@ -2040,7 +2040,7 @@ void openPerformanceGraph(
         "B --", {14.f, 22.f}, 0.46f, false
     );
     g_performanceGraphGles = addText(
-        "GL: esperando contexto GLES activo", {14.f, 6.f}, 0.44f, false
+        rendercore::kGlesCapabilityStatusText, {14.f, 6.f}, 0.44f, false
     );
 
     g_fpsGraphNode = CCDrawNode::create();
@@ -2150,6 +2150,7 @@ class $modify(RenderDirector, CCDirector) {
         // Full native visit/clear/swap after an interaction or scene transition.
         g_forceFullDrawNext = false;
         CCDirector::drawScene();
+#if defined(__ANDROID__)
         if (!g_glesCapabilities.ready && now >= g_nextGlesProbe) {
             g_nextGlesProbe = now + std::chrono::seconds(1);
             auto capabilities = rendercore::queryCurrentGlesCapabilities();
@@ -2168,6 +2169,7 @@ class $modify(RenderDirector, CCDirector) {
                 );
             }
         }
+#endif
         updateFpsCounter(this, now, frameMs);
     }
 };

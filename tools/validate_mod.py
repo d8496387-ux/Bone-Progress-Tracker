@@ -58,6 +58,23 @@ for key, item in settings.items():
     if "one-of" in item and default not in item["one-of"]:
         raise SystemExit(f"Setting {key} default is outside one-of")
 
+capabilities_source = (ROOT / "src/renderer/RenderCapabilities.cpp").read_text(encoding="utf-8")
+if not re.search(
+    r"#if defined\(__ANDROID__\)\s+#include <GLES2/gl2\.h>",
+    capabilities_source,
+):
+    raise SystemExit("GLES2 headers must be isolated to Android builds")
+if "GlesCapabilities queryCurrentGlesCapabilities() {\n    return {};\n}" not in capabilities_source:
+    raise SystemExit("Desktop builds must provide a GLES capability stub")
+if "kGlesCapabilityProbeSupported" not in source or "kGlesCapabilityStatusText" not in source:
+    raise SystemExit("Platform-specific GLES capability status is missing")
+main_source = (ROOT / "src/main.cpp").read_text(encoding="utf-8")
+if not re.search(
+    r"#if defined\(__ANDROID__\)\s+if \(!g_glesCapabilities\.ready && now >= g_nextGlesProbe\)",
+    main_source,
+):
+    raise SystemExit("GLES capability probing must be Android-only")
+
 if "Mod::get()->getVersion().toVString()" not in source:
     raise SystemExit("HUD must read the loaded mod version from Geode metadata")
 

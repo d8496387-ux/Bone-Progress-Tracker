@@ -123,3 +123,12 @@ Nunca interceptar o saltar `CCSpriteBatchNode::draw` ni emitir un draw alternati
 - GJBaseGameLayer::handleButton y CCMenuItem::selected/unselected/activate fuerzan dibujos completos durante 80–250 ms; apertura y salida de pausa utiliza 500 ms.
 - Se conserva el ciclo original: CCScheduler::update() y setNextScene() en ciclos omitidos; una transición marca el siguiente ciclo como dibujo completo.
 - Añade un test host de safety gate para pausa, escena, input y render forzado.
+
+
+## Port de escritorio — diagnóstico GLES por plataforma (v0.10.20-beta.1)
+
+- El inventario de la fase 2 usa la API GLES2 y sus cabeceras solo se compilan en Android.
+- Windows x64 conserva el planner RenderCore y el resto del perfilador, pero no intenta consultar GLES2: la función compartida devuelve capacidades no disponibles y la interfaz indica que el inventario es Android-only.
+- No se infiere que el contexto GL de escritorio sea GLES2 ni se reutilizan constantes/funciones GLES sin una implementación desktop específica.
+- Un futuro inventario OpenGL de Windows deberá investigar las APIs y extensiones que realmente usa Geometry Dash Windows, mantener las consultas en el hilo GL correcto y tener sus propias pruebas.
+- Esta separación es de compatibilidad de compilación/diagnóstico; no cambia la ruta nativa de dibujo ni activa el backend RenderCore.
