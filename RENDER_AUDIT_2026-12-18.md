@@ -384,3 +384,13 @@ La primera ejecución Actions `50531667830` se detuvo en la validación porque l
 - Run `50534126123`: the first validator revision correctly rejected the retained manual scheduler branch. The branch was then removed from `RenderDirector::drawScene`, rather than left as unreachable code.
 - Run `50534296970`: validation still required the previous monotonic pacer call in the Director hook. Since Draw Divide is suspended, that expectation was obsolete; it now rejects any active pacer call in the hook.
 - Neither run reached the C++ tests or platform builds, and neither produced an installable artifact.
+
+## Rediseño del sincronizador visual — v0.10.23-beta.1 (2026-12-19)
+
+- `DisplaySyncPlanner.hpp` es un planificador puro separado del hook de dibujo; no opera sobre scheduler, delta del Director u objetos de gameplay.
+- La detección Android/Windows admite 30–1000 Hz. El perfil automático utiliza objetivos `refreshHz / divisor entero`; perfiles fijos y personalizado calculan si generan cadencia fraccionaria.
+- El modo personalizado admite 20–1000 FPS y nunca supera los Hz detectados. Esto calcula FPS objetivo; no modifica el refresco físico del monitor/teléfono.
+- Cambios manuales de perfil y FPS personalizado se revierten hasta recibir confirmación mediante popup. Cancelar conserva el valor anterior.
+- Se añaden pruebas host para 17 frecuencias, cambios adaptativos de divisor, objetivos manuales/no alineados y rangos inválidos.
+- Draw Divide permanece fail-closed. No se reactiva la omisión de cuadros ni la actualización manual del scheduler.
+- CI y el artefacto combinado Android64 + Windows x64 deben superar Actions. Las pruebas físicas de cámara, controles, velocidad/posición, pausa y reanudación siguen pendientes.

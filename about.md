@@ -1,5 +1,13 @@
 # Render
 
+## v0.10.23-beta.1
+
+- Separa el planificador de sincronización visual de la ruta de dibujo: calcula objetivos sin llamar al Director, al scheduler ni a objetos de gameplay.
+- La detección Android/Windows admite pantallas de 30 a 1000 Hz. El modo automático elige divisores enteros de la frecuencia detectada para evitar cadencias fraccionarias.
+- Añade perfiles fijos y un objetivo personalizado de 20 a 1000 FPS, limitado a los Hz reales disponibles. Los perfiles manuales y los cambios del objetivo personalizado requieren confirmación y muestran el aviso de riesgo.
+- Render no cambia los Hz físicos del teléfono/monitor ni garantiza que una futura ruta experimental esté libre de errores.
+- Draw Divide sigue suspendido: se dibujan todos los frames de forma nativa y no se altera la velocidad ni la posición del jugador.
+
 ## v0.10.22-beta.1
 
 - Suspende Draw Divide por completo tras el reporte de desplazamiento lateral de la vista y estática gris en pausa.

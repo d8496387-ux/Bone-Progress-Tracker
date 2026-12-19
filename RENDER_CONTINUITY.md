@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-19 (America/Bogota) — Draw Divide suspended fail-closed v0.10.22-beta.1
+Last updated: 2026-12-19 (America/Bogota) — pure display-sync planner, Draw Divide still suspended v0.10.23-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -663,3 +663,17 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - Run 50534126123 stopped because the validator still found the manual scheduler code inside the old inactive branch. That branch has now been removed from `RenderDirector::drawScene`.
 - Run 50534296970 stopped because the validator still required a monotonic pacer call in the Director hook, which contradicts the suspension. The guard now rejects an active pacer instead.
 - Both runs stopped at source validation; no Android/Windows binaries or package were produced by them.
+
+## 35. Planificador de sincronización independiente — v0.10.23-beta.1 (2026-12-19)
+
+**Diseño:** `src/renderer/DisplaySyncPlanner.hpp` es código puro; recibe FPS medidos, Hz detectados, perfil y objetivo personalizado, y devuelve un plan de destino, divisor y alineación. No llama al Director, CCScheduler, renderer ni a objetos de gameplay.
+
+**Detección:** Android consulta el refresco activo mediante JNI y Windows consulta el modo actual del monitor del juego. El rango admitido pasa a 30–1000 Hz. La consulta es de solo lectura: Render no cambia los Hz físicos del teléfono o monitor.
+
+**Perfiles:** Auto elige una cadencia del tipo pantalla/divisor entero y baja el objetivo en divisores enteros si la medición queda por debajo del umbral durante dos muestras. Hz nativo usa el refresco detectado. Los perfiles fijos y Personalizado conservan el objetivo pedido, lo limitan al refresco real y marcan si la relación queda fraccionaria. Personalizado admite 20–1000 FPS.
+
+**Confirmación:** `listenForSettingChanges` intercepta los cambios de perfil manual y de objetivo personalizado. El valor nuevo se revierte primero y solo se guarda si el usuario confirma en `createQuickPopup`; cancelar conserva el valor anterior. Los avisos aclaran que el planificador es diagnóstico, que no cambia los Hz físicos y que no se garantiza una futura ruta experimental sin errores.
+
+**Límite:** Draw Divide continúa suspendido. `drawDivideMaySkip()` debe seguir devolviendo false; `RenderDirector::drawScene()` debe ejecutar `CCDirector::drawScene()` en todos los ciclos; no se permite avanzar el scheduler manualmente. El planificador no ejecuta ninguna ruta de simulación ni cambia la física del jugador.
+
+**Pruebas host nuevas:** frecuencias 30, 48, 50, 60, 72, 75, 90, 120, 144, 165, 240, 360, 400, 480, 500, 540 y 1000 Hz; step-down adaptativo; modos fijos, límites y valores no alineados; valores y refrescos inválidos. Las pruebas no sustituyen el test físico en Xiaomi ni en Windows.

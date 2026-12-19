@@ -8,6 +8,7 @@
 #endif
 
 #include <Geode/Geode.hpp>
+#include <Geode/loader/SettingV3.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/cocos/draw_nodes/CCDrawNode.h>
@@ -37,6 +38,7 @@
 #include "renderer/RenderCore.hpp"
 #include "renderer/PerformanceExtremes.hpp"
 #include "renderer/MobileRenderOptimizations.hpp"
+#include "renderer/DisplaySyncPlanner.hpp"
 #include "renderer/RenderCapabilities.hpp"
 #include <vector>
 
@@ -83,8 +85,11 @@ std::uint8_t g_cachedParticleInterval = 1;
 bool g_cachedShaderRtEnabled = false;
 bool g_cachedDrawDivideEnabled = false;
 rendercore::DrawDividePacer g_drawDividePacer{};
-rendercore::DrawDivideTargetGovernor g_drawDivideTargetGovernor{};
+rendercore::DisplaySyncPlanner g_displaySyncPlanner{};
 double g_drawDivideTargetHz = 0.0;
+bool g_drawDivideTargetAligned = false;
+std::string g_confirmedDrawDivideProfile = "Auto agresivo (60/45/30)";
+std::int64_t g_confirmedDrawDivideCustomHz = 60;
 bool g_emergencyParticleReliefEnabled = true;
 bool g_governorParticleRelief = false;
 std::uint8_t g_severeFpsSamples = 0;
@@ -687,7 +692,7 @@ auto* vm = cocos2d::JniHelper::getJavaVM();
         vm->DetachCurrentThread();
     }
 
-    if (!std::isfinite(refreshRate) || refreshRate < 30.f || refreshRate > 360.f) {
+    if (!std::isfinite(refreshRate) || refreshRate < 30.f || refreshRate > 1000.f) {
         return 0.f;
     }
     return refreshRate;
@@ -713,7 +718,7 @@ auto* vm = cocos2d::JniHelper::getJavaVM();
     }
 
     auto const refreshRate = static_cast<float>(displayMode.dmDisplayFrequency);
-    if (!std::isfinite(refreshRate) || refreshRate < 30.f || refreshRate > 360.f) {
+    if (!std::isfinite(refreshRate) || refreshRate < 30.f || refreshRate > 1000.f) {
         return 0.f;
     }
     return refreshRate;
@@ -723,31 +728,25 @@ auto* vm = cocos2d::JniHelper::getJavaVM();
 }
 
 rendercore::DrawDivideProfile selectedDrawDivideProfile() {
-    auto const mod = Mod::get();
-    if (!mod) return rendercore::DrawDivideProfile::Adaptive;
-    auto const selected = mod->getSettingValue<std::string>("draw-divide-profile");
-    if (selected == "Hz nativo") return rendercore::DrawDivideProfile::NativeRefresh;
-    if (selected == "Fijo 60 FPS") return rendercore::DrawDivideProfile::Fixed60;
-    if (selected == "Fijo 45 FPS") return rendercore::DrawDivideProfile::Fixed45;
-    if (selected == "Fijo 30 FPS") return rendercore::DrawDivideProfile::Fixed30;
+    auto const mod=Mod::get(); if(!mod)return rendercore::DrawDivideProfile::Adaptive;
+    auto const selected=mod->getSettingValue<std::string>("draw-divide-profile");
+    if(selected=="Hz nativo")return rendercore::DrawDivideProfile::NativeRefresh;
+    if(selected=="Fijo 60 FPS")return rendercore::DrawDivideProfile::Fixed60;
+    if(selected=="Fijo 45 FPS")return rendercore::DrawDivideProfile::Fixed45;
+    if(selected=="Fijo 30 FPS")return rendercore::DrawDivideProfile::Fixed30;
+    if(selected=="Personalizado")return rendercore::DrawDivideProfile::Custom;
     return rendercore::DrawDivideProfile::Adaptive;
 }
-
-void updateDrawDivideTarget(double measuredFps) {
-    auto const nextTarget = g_drawDivideTargetGovernor.update(
-        measuredFps, g_displayRefreshHz, selectedDrawDivideProfile()
-    );
-    if (nextTarget <= 0.0) {
-        g_drawDivideTargetHz = 0.0;
-        return;
-    }
-    if (std::abs(nextTarget - g_drawDivideTargetHz) >= 0.5) {
-        log::info(
-            "Render Draw Divide target: {:.0f} FPS (display {:.1f} Hz)",
-            nextTarget, g_displayRefreshHz
-        );
-    }
-    g_drawDivideTargetHz = nextTarget;
+double selectedDrawDivideCustomHz(){
+    auto const mod=Mod::get();if(!mod)return 60.0;
+    return static_cast<double>(std::clamp<std::int64_t>(mod->getSettingValue<std::int64_t>("draw-divide-custom-hz"),20,1000));
+}
+void updateDrawDivideTarget(double measuredFps){
+    auto const plan=g_displaySyncPlanner.update(measuredFps,g_displayRefreshHz,selectedDrawDivideProfile(),selectedDrawDivideCustomHz());
+    if(!plan.valid){g_drawDivideTargetHz=0.0;g_drawDivideTargetAligned=false;return;}
+    if(std::abs(plan.targetHz-g_drawDivideTargetHz)>=0.5||plan.refreshAligned!=g_drawDivideTargetAligned)
+        log::info("Render sync plan: {:.2f} FPS target on {:.2f} Hz display, {} cadence (divisor {})",plan.targetHz,plan.displayRefreshHz,plan.refreshAligned?"integer-divisor":"fractional",plan.refreshDivisor);
+    g_drawDivideTargetHz=plan.targetHz;g_drawDivideTargetAligned=plan.refreshAligned;
 }
 
 void updateDisplayRefreshRate(std::chrono::steady_clock::time_point now) {
@@ -759,8 +758,11 @@ void updateDisplayRefreshRate(std::chrono::steady_clock::time_point now) {
     g_lastRefreshProbe = now;
     auto const detected = static_cast<double>(readPlatformDisplayRefreshRate());
 
-    if (!std::isfinite(detected) || detected < 30.0 || detected > 360.0) {
+    if (!std::isfinite(detected) || detected < 30.0 || detected > 1000.0) {
         g_displayRefreshHz = 0.0;
+        g_displaySyncPlanner.reset();
+        g_drawDivideTargetHz = 0.0;
+        g_drawDivideTargetAligned = false;
         return;
     }
 
@@ -2080,7 +2082,42 @@ void openPerformanceGraph(
     updatePerformanceGraph();
 }
 
+void registerDrawDivideSettingListeners() {
+    auto* mod=Mod::get(); if(!mod)return;
+    g_confirmedDrawDivideProfile=mod->getSettingValue<std::string>("draw-divide-profile");
+    g_confirmedDrawDivideCustomHz=std::clamp<std::int64_t>(mod->getSettingValue<std::int64_t>("draw-divide-custom-hz"),20,1000);
+    listenForSettingChanges<std::string>("draw-divide-profile",[](std::string value){
+        if(value==g_confirmedDrawDivideProfile)return;
+        auto* currentMod=Mod::get();if(!currentMod)return;
+        if(value=="Auto agresivo (60/45/30)"||value=="Hz nativo"){g_confirmedDrawDivideProfile=value;return;}
+        currentMod->setSettingValue<std::string>("draw-divide-profile",g_confirmedDrawDivideProfile);
+        createQuickPopup("Confirmar perfil manual",
+            "Este perfil solo cambia el objetivo del planificador de diagnóstico. Draw Divide sigue suspendido: no se omiten cuadros, no se cambia la frecuencia física del teléfono/monitor y no se modifica la física del juego. Un objetivo que no coincida con un divisor entero de la pantalla podría producir cadencia irregular en una futura ruta de dibujo. No se garantiza que una implementación experimental esté libre de errores. ¿Quieres continuar?",
+            "Cancelar","Estoy seguro",[value=std::move(value)](auto,bool confirmed){
+                if(!confirmed)return;g_confirmedDrawDivideProfile=value;
+                if(auto* acceptedMod=Mod::get())acceptedMod->setSettingValue<std::string>("draw-divide-profile",value);
+            });
+    });
+    listenForSettingChanges<std::int64_t>("draw-divide-custom-hz",[](std::int64_t value){
+        auto* currentMod=Mod::get();if(!currentMod)return;
+        auto const normalized=std::clamp<std::int64_t>(value,20,1000);
+        if(normalized!=value){currentMod->setSettingValue<std::int64_t>("draw-divide-custom-hz",normalized);return;}
+        if(value==g_confirmedDrawDivideCustomHz)return;
+        if(g_confirmedDrawDivideProfile!="Personalizado"){g_confirmedDrawDivideCustomHz=value;return;}
+        currentMod->setSettingValue<std::int64_t>("draw-divide-custom-hz",g_confirmedDrawDivideCustomHz);
+        auto const warning="Vas a guardar "+std::to_string(value)+" FPS como objetivo personalizado. Esto no cambia los Hz reales de tu pantalla ni activa Draw Divide en esta versión. Si supera la frecuencia detectada, el planificador lo limitará a los Hz disponibles. Si no coincide con un divisor entero de la pantalla, la cadencia podría ser irregular. No se garantiza que una futura implementación esté libre de errores. ¿Confirmas?";
+        createQuickPopup("Confirmar objetivo personalizado",warning.c_str(),"Cancelar","Confirmar",[value](auto,bool confirmed){
+            if(!confirmed)return;g_confirmedDrawDivideCustomHz=value;
+            if(auto* acceptedMod=Mod::get())acceptedMod->setSettingValue<std::int64_t>("draw-divide-custom-hz",value);
+        });
+    });
+}
+
 } // namespace
+
+$on_mod(Loaded) {
+    registerDrawDivideSettingListeners();
+}
 
 class $modify(RenderDirector, CCDirector) {
     void noteInput() {
@@ -2699,8 +2736,9 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_lastGameplayLoopCalls = 0;
         g_measuredTps = 0.0;
         g_drawDividePacer.reset();
-        g_drawDivideTargetGovernor.reset();
+        g_displaySyncPlanner.reset();
         g_drawDivideTargetHz = 0.0;
+        g_drawDivideTargetAligned = false;
         g_fpsSampleReady = true;
         g_displayRefreshHz = 0.0;
         g_lastRefreshProbe = {};
@@ -2837,8 +2875,9 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_forceFullDrawNext = false;
         g_drawDivideInteractionCooldownUntil = {};
         g_drawDividePacer.reset();
-        g_drawDivideTargetGovernor.reset();
+        g_displaySyncPlanner.reset();
         g_drawDivideTargetHz = 0.0;
+        g_drawDivideTargetAligned = false;
         g_autoPauseTriggered = false;
         g_autoPauseFrameMs = 0.0;
         g_governorParticleRelief = false;

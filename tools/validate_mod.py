@@ -39,6 +39,12 @@ if draw_divide_setting.get("default") is not False:
     raise SystemExit("Draw Divide must remain disabled by default while suspended")
 if "temporalmente suspendido" not in draw_divide_setting.get("description", "").lower():
     raise SystemExit("Geode setting must disclose that Draw Divide is temporarily suspended")
+custom_hz_setting = settings.get("draw-divide-custom-hz", {})
+if (custom_hz_setting.get("type") != "int" or custom_hz_setting.get("default") != 60
+    or custom_hz_setting.get("min") != 20 or custom_hz_setting.get("max") != 1000):
+    raise SystemExit("Custom sync target must be an integer in the 20-1000 FPS range")
+if "Personalizado" not in settings.get("draw-divide-profile", {}).get("one-of", []):
+    raise SystemExit("Custom profile is missing from sync options")
 
 for key, item in settings.items():
     name, description = item.get("name"), item.get("description")
@@ -106,6 +112,15 @@ if "return false;" not in gate_source:
     raise SystemExit("Draw Divide must remain fail-closed until its visual regression is fixed")
 if "g_cachedDrawDivideEnabled = false;" not in main_source:
     raise SystemExit("Saved Draw Divide settings must be ignored while the feature is suspended")
+if "listenForSettingChanges<std::string>" not in main_source or "listenForSettingChanges<std::int64_t>" not in main_source or "createQuickPopup(" not in main_source:
+    raise SystemExit("Manual sync profiles and custom FPS must require confirmation")
+if "refreshRate > 1000.f" not in main_source or "detected > 1000.0" not in main_source:
+    raise SystemExit("Display refresh range must be 30-1000 Hz")
+if any(token in source for token in ("ChangeDisplaySettingsEx", "ANativeWindow_setFrameRate", "setPreferredDisplayModeId")):
+    raise SystemExit("Render must not change the physical display refresh mode")
+planner_source = (ROOT / "src/renderer/DisplaySyncPlanner.hpp").read_text(encoding="utf-8")
+if "class DisplaySyncPlanner" not in planner_source or "refreshAligned" not in planner_source or "g_displaySyncPlanner.update(" not in main_source:
+    raise SystemExit("Pure display sync planning is missing")
 if "scheduler->CCScheduler::update" in director_source or "this->calculateDeltaTime();" in director_source:
     raise SystemExit("Suspended Draw Divide must not manually advance the scheduler or Director clock")
 if "if (!shouldRender)" in director_source or "shouldRender =" in director_source:

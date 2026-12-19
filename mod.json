@@ -6,7 +6,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.22-beta.1",
+  "version": "v0.10.23-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android y Windows.",
   "links": {
@@ -182,7 +182,7 @@
     },
     "draw-divide": {
       "name": "Draw Divide (suspendido)",
-      "description": "Temporalmente suspendido por regresiones visuales. En esta versión siempre se usa el dibujo nativo completo, incluso si una configuración anterior dejó esta opción activada.",
+      "description": "Temporalmente suspendido por regresiones visuales. Activar este interruptor NO reactiva la omisión de cuadros: Render siempre usa el dibujo nativo completo y no altera el reloj, el scheduler ni la física del juego.",
       "type": "bool",
       "default": false
     },
@@ -214,8 +214,8 @@
       "enable-if": "reduce-object-glow"
     },
     "draw-divide-profile": {
-      "name": "Perfil de Draw Divide",
-      "description": "Auto agresivo mantiene hasta 60 FPS y baja a 45/30 si el nivel no sostiene el objetivo. Hz nativo prioriza la frecuencia de pantalla; los modos fijos limitan el dibujo al objetivo elegido. Las reducciones automáticas se mantienen hasta salir del nivel para evitar oscilaciones.",
+      "name": "Perfil del sincronizador (solo diagnóstico)",
+      "description": "Calcula un objetivo según los Hz detectados. Auto alinea el objetivo con divisores enteros de la pantalla. Fijo y Personalizado pueden usar cadencias fraccionarias; se solicita confirmación antes de guardar. No cambia los Hz físicos ni activa Draw Divide, que sigue suspendido.",
       "type": "string",
       "default": "Auto agresivo (60/45/30)",
       "one-of": [
@@ -223,9 +223,22 @@
         "Hz nativo",
         "Fijo 60 FPS",
         "Fijo 45 FPS",
-        "Fijo 30 FPS"
-      ],
-      "enable-if": "draw-divide"
+        "Fijo 30 FPS",
+        "Personalizado"
+      ]
+    },
+    "draw-divide-custom-hz": {
+      "name": "Objetivo personalizado (FPS)",
+      "description": "Solo se usa con el perfil Personalizado. Rango 20–1000 FPS; el objetivo nunca supera los Hz detectados. Si el perfil está activo, cada cambio solicita confirmación. Es solo diagnóstico mientras Draw Divide siga suspendido.",
+      "type": "int",
+      "default": 60,
+      "min": 20,
+      "max": 1000,
+      "control": {
+        "slider": false,
+        "arrows": false,
+        "input": true
+      }
     }
   }
 }

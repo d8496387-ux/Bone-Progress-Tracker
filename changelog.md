@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.10.23-beta.1 — planificador de Hz separado y seguro
+
+- Amplía la detección de frecuencia de pantalla de 30–360 a 30–1000 Hz en Android y Windows.
+- El modo automático calcula objetivos alineados con divisores enteros de la pantalla; se prueban frecuencias comunes y altas mediante tests host.
+- Añade modo personalizado 20–1000 FPS, límite automático a los Hz detectados y confirmaciones emergentes para cambios manuales.
+- El planificador es solo diagnóstico: no salta dibujos, no actualiza el scheduler manualmente y no cambia los Hz físicos del dispositivo.
+- Draw Divide continúa suspendido hasta que exista una ruta de presentación independiente y pruebas físicas.
 ## v0.10.22-beta.1 — suspensión de emergencia de Draw Divide
 
 - Desactiva los ciclos de dibujo omitidos incluso cuando el ajuste guardado de Geode está activado.

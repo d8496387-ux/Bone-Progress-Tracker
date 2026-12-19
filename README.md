@@ -1,6 +1,6 @@
 # Render — Geometry Dash (Android + Windows)
 
-**Versión candidata: `v0.10.22-beta.1`**
+**Versión candidata: `v0.10.23-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash 2.2091 · Android ARM64 (`arm64-v8a`) y Windows x64 (`Win64`).
 
@@ -17,7 +17,7 @@ El flujo de GitHub Actions compila ambas plataformas y combina las bibliotecas e
 
 ## Draw Divide y optimización
 
-Draw Divide está temporalmente suspendido. El código fuerza siempre el dibujo nativo completo de Geometry Dash, incluso si Geode conserva el ajuste activado de una versión anterior. No se omiten ciclos ni se actualiza el scheduler manualmente. La función solo se reactivará después de rediseñar esa ruta y verificar el movimiento de cámara, los controles y la pausa en un dispositivo real.
+Draw Divide sigue suspendido y el juego conserva el dibujo nativo completo en cada ciclo. El nuevo planificador detecta 30–1000 Hz y calcula objetivos de sincronización, pero no controla el renderer ni modifica la simulación. Auto elige divisores enteros de la pantalla; los perfiles fijos y personalizados muestran una confirmación de riesgo. Render nunca cambia los Hz físicos del teléfono/monitor. No se omiten ciclos ni se actualiza el scheduler manualmente; el movimiento de cámara, los controles y la pausa deben probarse físicamente antes de reactivar cualquier ruta de omisión.
 
 RenderCore sigue siendo un analizador en sombra: sus candidatos y ahorros teóricos no se presentan como fusiones reales de draw calls.
 

@@ -2,6 +2,7 @@
 #include "RenderCapabilities.hpp"
 #include "PerformanceExtremes.hpp"
 #include "MobileRenderOptimizations.hpp"
+#include "DisplaySyncPlanner.hpp"
 
 #include <array>
 #include <cassert>
@@ -451,33 +452,38 @@ void testDrawDividePacerFailsOpenForInvalidInputs() {
     assert(pacer.shouldRender(0.0, 90.0));
     assert(pacer.shouldRender(-1.0 / 90.0, 90.0));
     assert(pacer.shouldRender(1.0 / 90.0, 20.0));
-    assert(pacer.shouldRender(1.0 / 90.0, 361.0));
+    assert(pacer.shouldRender(1.0 / 90.0, 1001.0));
+    assert(pacer.shouldRender(1.0 / 400.0, 400.0));
 }
 
-void testDrawDivideTargetGovernorStartsAtSixtyAndStepsDown() {
-    rendercore::DrawDivideTargetGovernor governor;
-    using rendercore::DrawDivideProfile;
-    assert(governor.update(0.0, 90.0, DrawDivideProfile::Adaptive) == 60.0);
-    assert(governor.update(50.0, 90.0, DrawDivideProfile::Adaptive) == 60.0);
-    assert(governor.update(50.0, 90.0, DrawDivideProfile::Adaptive) == 45.0);
-    assert(governor.reductionLevel() == 1);
-    assert(governor.update(35.0, 90.0, DrawDivideProfile::Adaptive) == 45.0);
-    assert(governor.update(35.0, 90.0, DrawDivideProfile::Adaptive) == 30.0);
-    assert(governor.reductionLevel() == 2);
-    for (int i = 0; i < 12; ++i)
-        assert(governor.update(60.0, 90.0, DrawDivideProfile::Adaptive) == 30.0);
+void testDisplaySyncPlannerAlignsAcrossDisplayRates(){
+    using rendercore::DisplaySyncPlanner; using rendercore::DrawDivideProfile;
+    constexpr std::array<double,17> rates{30,48,50,60,72,75,90,120,144,165,240,360,400,480,500,540,1000};
+    for(auto hz:rates){DisplaySyncPlanner p;auto plan=p.update(0.0,hz,DrawDivideProfile::Adaptive);
+        assert(plan.valid&&plan.targetHz>=20.0&&plan.targetHz<=60.0&&plan.targetHz<=hz&&plan.refreshAligned&&plan.refreshDivisor>=1);}
 }
-
-void testDrawDivideProfilesClampAndReset() {
-    rendercore::DrawDivideTargetGovernor governor;
-    using rendercore::DrawDivideProfile;
-    assert(governor.update(0.0, 90.0, DrawDivideProfile::NativeRefresh) == 90.0);
-    assert(governor.update(0.0, 90.0, DrawDivideProfile::Fixed60) == 60.0);
-    assert(governor.update(0.0, 90.0, DrawDivideProfile::Fixed45) == 45.0);
-    assert(governor.update(0.0, 90.0, DrawDivideProfile::Fixed30) == 30.0);
-    assert(governor.update(0.0, 60.0, DrawDivideProfile::NativeRefresh) == 60.0);
-    assert(governor.update(0.0, 90.0, DrawDivideProfile::Adaptive) == 60.0);
-    assert(governor.update(0.0, 361.0, DrawDivideProfile::Adaptive) == 0.0);
+void testDisplaySyncPlannerAdaptiveGovernorStepsDownInSync(){
+    rendercore::DisplaySyncPlanner p; using rendercore::DrawDivideProfile;
+    auto plan=p.update(0.0,90.0,DrawDivideProfile::Adaptive); assert(plan.targetHz==45.0&&plan.refreshDivisor==2);
+    plan=p.update(35.0,90.0,DrawDivideProfile::Adaptive); assert(plan.targetHz==45.0);
+    plan=p.update(35.0,90.0,DrawDivideProfile::Adaptive); assert(plan.targetHz==30.0&&plan.refreshDivisor==3&&p.reductionLevel()==1);
+    for(int i=0;i<12;++i){plan=p.update(60.0,90.0,DrawDivideProfile::Adaptive);assert(plan.targetHz==30.0);}
+}
+void testDisplaySyncPlannerManualProfilesClampAndFlagCadence(){
+    rendercore::DisplaySyncPlanner p; using rendercore::DrawDivideProfile;
+    auto plan=p.update(0.0,90.0,DrawDivideProfile::NativeRefresh); assert(plan.valid&&plan.targetHz==90.0&&plan.refreshAligned);
+    plan=p.update(0.0,90.0,DrawDivideProfile::Fixed60); assert(plan.valid&&plan.targetHz==60.0&&!plan.refreshAligned);
+    plan=p.update(0.0,90.0,DrawDivideProfile::Fixed45); assert(plan.valid&&plan.targetHz==45.0&&plan.refreshAligned);
+    plan=p.update(0.0,75.0,DrawDivideProfile::Fixed45); assert(plan.valid&&plan.targetHz==45.0&&!plan.refreshAligned);
+    plan=p.update(0.0,75.0,DrawDivideProfile::Custom,60.0); assert(plan.valid&&plan.targetHz==60.0&&!plan.refreshAligned);
+    plan=p.update(0.0,75.0,DrawDivideProfile::Custom,90.0); assert(plan.valid&&plan.targetHz==75.0&&plan.clampedToDisplay);
+}
+void testDisplaySyncPlannerRejectsUnsupportedRatesAndTargets(){
+    rendercore::DisplaySyncPlanner p; using rendercore::DrawDivideProfile;
+    assert(!p.update(0.0,29.9,DrawDivideProfile::Adaptive).valid);
+    assert(!p.update(0.0,1001.0,DrawDivideProfile::Adaptive).valid);
+    assert(!p.update(0.0,90.0,DrawDivideProfile::Custom,19.9).valid);
+    assert(!p.update(0.0,90.0,DrawDivideProfile::Custom,1001.0).valid);
 }
 
 void testDrawDividePacerCanTargetFortyFiveFramesFromTwoFortyCalls() {
@@ -560,10 +566,12 @@ int main() {
     testDrawDividePacerFailsOpenForInvalidInputs();
     testAstralDivinityProfileMatchesOnlyItsOfficialLevelId();
     testAdaptiveGlowBudgetScalesOnlyDenseLevelsAndStaysBounded();
-    testDrawDivideTargetGovernorStartsAtSixtyAndStepsDown();
-    testDrawDivideProfilesClampAndReset();
+    testDisplaySyncPlannerAlignsAcrossDisplayRates();
+    testDisplaySyncPlannerAdaptiveGovernorStepsDownInSync();
+    testDisplaySyncPlannerManualProfilesClampAndFlagCadence();
+    testDisplaySyncPlannerRejectsUnsupportedRatesAndTargets();
     testDrawDividePacerCanTargetFortyFiveFramesFromTwoFortyCalls();
     testDrawDivideIsSuspendedAndAlwaysUsesNativeFrames();
-    std::cout << "Render platform-neutral tests passed (30 cases).\n";
+    std::cout << "Render platform-neutral tests passed (32 cases).\n";
     return 0;
 }
