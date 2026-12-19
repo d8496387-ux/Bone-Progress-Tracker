@@ -92,7 +92,7 @@ if director_start < 0 or director_end <= director_start:
 director_source = main_source[director_start:director_end]
 if "void noteInput()" not in director_source or "CCDirector::noteInput();" not in director_source:
     raise SystemExit("Draw Divide must force a full draw for general Director input")
-if "g_drawDividePacer.shouldRender(\\n                frameMs / 1000.0" not in director_source:
+if "frameMs / 1000.0, g_displayRefreshHz, g_drawDivideTargetHz" not in director_source:
     raise SystemExit("Draw Divide pacer must use monotonic per-loop elapsed time")
 if "this->getActualDeltaTime()" in director_source:
     raise SystemExit("Draw Divide must not reuse Director actual delta while skipping frames")

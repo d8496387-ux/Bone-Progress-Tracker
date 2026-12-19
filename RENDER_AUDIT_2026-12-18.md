@@ -361,3 +361,8 @@ Corrección preparada en `v0.10.20-beta.1`:
 El reporte del tester indica estática gris al tocar, aceleración del juego y cambios de posición con Draw Divide. La revisión de `RenderDirector::drawScene` detectó dos fallos de sincronización: el pacer usaba `getActualDeltaTime()` en ciclos en los que no se ejecutaba el reloj nativo, y el scheduler reutilizaba `getDeltaTime()` sin recalcularlo por ciclo omitido. La corrección mide el intervalo monotónico entre entradas del hook y llama `CCDirector::calculateDeltaTime()` antes de cada actualización manual del scheduler. Además, `CCDirector::noteInput` fuerza un dibujo nativo completo y rearma el pacer durante 250 ms; gameplay input usa el mismo cooldown.
 
 La opción Draw Divide vuelve a estar apagada por defecto. Esto es una protección de configuración, no una prueba de que el fallo esté resuelto. Pendientes: 30 pruebas host, Android ARM64, Windows x64, paquete combinado y retest físico con taps, mantener pulsado, pausa/reanudar y movimiento del jugador. No entregar ni recomendar la opción activada como probada hasta completar esas verificaciones.
+
+
+### CI correction — validator pattern (v0.10.21-beta.1)
+
+La primera ejecución Actions `50531667830` se detuvo en la validación porque la regla CI del pacer buscaba una secuencia literal de salto de línea demasiado estricta. El código del pacer usaba el intervalo monotónico correcto; se ajusta el validador para comprobar el argumento `frameMs / 1000.0` independientemente del formato de líneas. No hubo compilaciones ni paquete en esa ejecución.

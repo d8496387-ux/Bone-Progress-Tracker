@@ -636,3 +636,8 @@ Actions run `50525387392` reached the updated validator but stopped with `Window
 - Se agrega un caso host con intervalos de llamada variables y validación CI para exigir el reloj, el scheduler y la protección de input.
 
 **Validación:** fuente preparada; host tests, compilaciones Android ARM64 + Windows x64, paquete combinado, auditoría del artefacto y retest físico siguen pendientes. No afirmar que la aceleración ni la estática ya estén resueltas en dispositivo antes de esa prueba.
+
+
+### CI correction — Draw Divide v0.10.21-beta.1
+
+Actions run `50531667830` pasó checkout pero falló en el paso de validación antes de ejecutar PNG tests o builds. La causa fue una comprobación del validador que exigía una secuencia literal de salto de línea alrededor de la llamada del pacer; el código C++ ya usaba `frameMs / 1000.0`. Se simplificó la regla para comprobar la expresión de argumentos sin depender del formato de líneas. El artefacto no se produjo y no se considera validada esta versión.
