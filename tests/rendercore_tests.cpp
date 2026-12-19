@@ -424,6 +424,43 @@ void testDrawDividePacerFailsOpenForInvalidInputs() {
     assert(pacer.shouldRender(1.0 / 90.0, 361.0));
 }
 
+void testDrawDivideTargetGovernorStartsAtSixtyAndStepsDown() {
+    rendercore::DrawDivideTargetGovernor governor;
+    using rendercore::DrawDivideProfile;
+    assert(governor.update(0.0, 90.0, DrawDivideProfile::Adaptive) == 60.0);
+    assert(governor.update(50.0, 90.0, DrawDivideProfile::Adaptive) == 60.0);
+    assert(governor.update(50.0, 90.0, DrawDivideProfile::Adaptive) == 45.0);
+    assert(governor.reductionLevel() == 1);
+    assert(governor.update(35.0, 90.0, DrawDivideProfile::Adaptive) == 45.0);
+    assert(governor.update(35.0, 90.0, DrawDivideProfile::Adaptive) == 30.0);
+    assert(governor.reductionLevel() == 2);
+    for (int i = 0; i < 12; ++i)
+        assert(governor.update(60.0, 90.0, DrawDivideProfile::Adaptive) == 30.0);
+}
+
+void testDrawDivideProfilesClampAndReset() {
+    rendercore::DrawDivideTargetGovernor governor;
+    using rendercore::DrawDivideProfile;
+    assert(governor.update(0.0, 90.0, DrawDivideProfile::NativeRefresh) == 90.0);
+    assert(governor.update(0.0, 90.0, DrawDivideProfile::Fixed60) == 60.0);
+    assert(governor.update(0.0, 90.0, DrawDivideProfile::Fixed45) == 45.0);
+    assert(governor.update(0.0, 90.0, DrawDivideProfile::Fixed30) == 30.0);
+    assert(governor.update(0.0, 60.0, DrawDivideProfile::NativeRefresh) == 60.0);
+    assert(governor.update(0.0, 90.0, DrawDivideProfile::Adaptive) == 60.0);
+    assert(governor.update(0.0, 361.0, DrawDivideProfile::Adaptive) == 0.0);
+}
+
+void testDrawDividePacerCanTargetFortyFiveFramesFromTwoFortyCalls() {
+    rendercore::DrawDividePacer pacer;
+    std::size_t rendered = 0;
+    for (int i = 0; i < 240; ++i) {
+        if (pacer.shouldRender(1.0 / 240.0, 90.0, 45.0)) ++rendered;
+    }
+    assert(rendered >= 44);
+    assert(rendered <= 46);
+    assert(pacer.shouldRender(1.0 / 240.0, 90.0, 30.0));
+}
+
 void testDrawDivideSafetyGateRequiresStableIdleGameplay() {
     using rendercore::drawDivideMaySkip;
     assert(drawDivideMaySkip(true, true, false, false, false, false));
@@ -490,7 +527,10 @@ int main() {
     testDrawDividePacerFailsOpenForInvalidInputs();
     testAstralDivinityProfileMatchesOnlyItsOfficialLevelId();
     testAdaptiveGlowBudgetScalesOnlyDenseLevelsAndStaysBounded();
+    testDrawDivideTargetGovernorStartsAtSixtyAndStepsDown();
+    testDrawDivideProfilesClampAndReset();
+    testDrawDividePacerCanTargetFortyFiveFramesFromTwoFortyCalls();
     testDrawDivideSafetyGateRequiresStableIdleGameplay();
-    std::cout << "Render mobile optimization tests passed (25 cases).\n";
+    std::cout << "Render mobile optimization tests passed (28 cases).\n";
     return 0;
 }

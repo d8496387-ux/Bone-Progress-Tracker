@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <utility>
 
 namespace rendercore {
@@ -95,23 +96,108 @@ private:
     std::size_t m_size = 0;
 };
 
+enum class DrawDivideProfile : std::uint8_t {
+    Adaptive = 0,
+    NativeRefresh,
+    Fixed60,
+    Fixed45,
+    Fixed30,
+};
+
+// Adaptive mode starts at min(display refresh, 60 FPS). If rendered FPS stays
+// below 85% of the current target for two 0.5s samples, it steps down to 45
+// and then 30 FPS. It never oscillates upward mid-level; reset at next level.
+class DrawDivideTargetGovernor {
+public:
+    double update(double measuredFps, double refreshHz, DrawDivideProfile profile) noexcept {
+        if (!std::isfinite(refreshHz) || refreshHz < 30.0 || refreshHz > 360.0) {
+            reset();
+            return 0.0;
+        }
+
+        if (!m_configurationReady || profile != m_profile
+            || std::abs(refreshHz - m_refreshHz) >= 0.1) {
+            m_level = 0;
+            m_lowFpsSamples = 0;
+            m_profile = profile;
+            m_refreshHz = refreshHz;
+            m_configurationReady = true;
+        }
+
+        switch (profile) {
+            case DrawDivideProfile::NativeRefresh:
+                return refreshHz;
+            case DrawDivideProfile::Fixed60:
+                return std::min(refreshHz, 60.0);
+            case DrawDivideProfile::Fixed45:
+                return std::min(refreshHz, 45.0);
+            case DrawDivideProfile::Fixed30:
+                return std::min(refreshHz, 30.0);
+            case DrawDivideProfile::Adaptive:
+                break;
+        }
+
+        constexpr std::array<double, 3> kTargets{60.0, 45.0, 30.0};
+        auto const baseTarget = std::min(refreshHz, kTargets[0]);
+        auto const currentTarget = std::min(baseTarget, kTargets[static_cast<std::size_t>(m_level)]);
+
+        if (std::isfinite(measuredFps) && measuredFps > 0.0
+            && m_level < 2 && currentTarget > 30.0) {
+            if (measuredFps < currentTarget * 0.85) {
+                if (m_lowFpsSamples < 255) ++m_lowFpsSamples;
+                if (m_lowFpsSamples >= 2) {
+                    ++m_level;
+                    m_lowFpsSamples = 0;
+                }
+            }
+            else {
+                m_lowFpsSamples = 0;
+            }
+        }
+        else {
+            m_lowFpsSamples = 0;
+        }
+
+        return std::min(baseTarget, kTargets[static_cast<std::size_t>(m_level)]);
+    }
+
+    void reset() noexcept {
+        m_level = 0;
+        m_lowFpsSamples = 0;
+        m_refreshHz = 0.0;
+        m_configurationReady = false;
+    }
+
+    std::uint8_t reductionLevel() const noexcept { return m_level; }
+
+private:
+    DrawDivideProfile m_profile = DrawDivideProfile::Adaptive;
+    std::uint8_t m_level = 0;
+    std::uint8_t m_lowFpsSamples = 0;
+    double m_refreshHz = 0.0;
+    bool m_configurationReady = false;
+};
+
 // Frame pacer for Draw Divide. Call once per director loop with real elapsed
 // wall time. It fails open on invalid rates and long stalls, and resets phase
 // when the display refresh rate changes.
 class DrawDividePacer {
 public:
-    bool shouldRender(double deltaSeconds, double refreshHz) {
+    bool shouldRender(double deltaSeconds, double refreshHz, double requestedTargetHz = 0.0) {
         if (!std::isfinite(refreshHz) || refreshHz < 30.0 || refreshHz > 360.0
-            || !std::isfinite(deltaSeconds) || deltaSeconds <= 0.0) {
+            || !std::isfinite(deltaSeconds) || deltaSeconds <= 0.0
+            || !std::isfinite(requestedTargetHz) || requestedTargetHz < 0.0
+            || requestedTargetHz > 360.0
+            || (requestedTargetHz > 0.0 && requestedTargetHz < 20.0)) {
             reset();
             return true;
         }
 
-        if (m_targetHz <= 0.0 || std::abs(refreshHz - m_targetHz) >= 0.1) {
-            // Anchor every new pacing phase to a complete native frame. This
-            // also protects the first frame after reset, interaction cooldown,
-            // pause/resume, or a display refresh-rate change.
-            m_targetHz = refreshHz;
+        auto const targetHz = requestedTargetHz == 0.0
+            ? refreshHz : std::min(refreshHz, requestedTargetHz);
+        if (m_targetHz <= 0.0 || std::abs(targetHz - m_targetHz) >= 0.1) {
+            // Every target/display change starts with a full native draw.
+            m_targetHz = targetHz;
             m_accumulatedSeconds = 0.0;
             return true;
         }

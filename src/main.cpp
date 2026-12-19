@@ -69,6 +69,8 @@ std::uint8_t g_cachedParticleInterval = 1;
 bool g_cachedShaderRtEnabled = false;
 bool g_cachedDrawDivideEnabled = false;
 rendercore::DrawDividePacer g_drawDividePacer{};
+rendercore::DrawDivideTargetGovernor g_drawDivideTargetGovernor{};
+double g_drawDivideTargetHz = 0.0;
 bool g_emergencyParticleReliefEnabled = true;
 bool g_governorParticleRelief = false;
 std::uint8_t g_severeFpsSamples = 0;
@@ -623,6 +625,34 @@ float readAndroidDisplayRefreshRate() {
     return refreshRate;
 }
 
+rendercore::DrawDivideProfile selectedDrawDivideProfile() {
+    auto const mod = Mod::get();
+    if (!mod) return rendercore::DrawDivideProfile::Adaptive;
+    auto const selected = mod->getSettingValue<std::string>("draw-divide-profile");
+    if (selected == "Hz nativo") return rendercore::DrawDivideProfile::NativeRefresh;
+    if (selected == "Fijo 60 FPS") return rendercore::DrawDivideProfile::Fixed60;
+    if (selected == "Fijo 45 FPS") return rendercore::DrawDivideProfile::Fixed45;
+    if (selected == "Fijo 30 FPS") return rendercore::DrawDivideProfile::Fixed30;
+    return rendercore::DrawDivideProfile::Adaptive;
+}
+
+void updateDrawDivideTarget(double measuredFps) {
+    auto const nextTarget = g_drawDivideTargetGovernor.update(
+        measuredFps, g_displayRefreshHz, selectedDrawDivideProfile()
+    );
+    if (nextTarget <= 0.0) {
+        g_drawDivideTargetHz = 0.0;
+        return;
+    }
+    if (std::abs(nextTarget - g_drawDivideTargetHz) >= 0.5) {
+        log::info(
+            "Render Draw Divide target: {:.0f} FPS (display {:.1f} Hz)",
+            nextTarget, g_displayRefreshHz
+        );
+    }
+    g_drawDivideTargetHz = nextTarget;
+}
+
 void updateDisplayRefreshRate(std::chrono::steady_clock::time_point now) {
     if (g_lastRefreshProbe.time_since_epoch().count() != 0
         && now - g_lastRefreshProbe < std::chrono::seconds(3)) {
@@ -905,6 +935,9 @@ void updateFpsCounter(
     if (!director) return;
 
     updateDisplayRefreshRate(now);
+    if (g_displayRefreshHz >= 30.0 && g_drawDivideTargetHz <= 0.0) {
+        updateDrawDivideTarget(0.0);
+    }
     if (std::isfinite(frameMs) && frameMs > 0.0) {
         g_lastFrameMs = frameMs;
         g_worstFrameMs = std::max(g_worstFrameMs, frameMs);
@@ -926,6 +959,7 @@ void updateFpsCounter(
         auto const frameDelta = currentFrame - g_lastDirectorFrame;
         g_measuredFps = elapsed > 0.0
             ? static_cast<double>(frameDelta) / elapsed : 0.0;
+        updateDrawDivideTarget(g_measuredFps);
         auto const logicDelta = g_gameplayLoopCalls - g_lastGameplayLoopCalls;
         g_measuredTps = elapsed > 0.0
             ? static_cast<double>(logicDelta) / elapsed : 0.0;
@@ -1987,7 +2021,8 @@ class $modify(RenderDirector, CCDirector) {
             // Match upstream Draw Divide: use the Director's actual clock.
             // frameMs stays diagnostic-only and never drives the render phase.
             shouldRender = g_drawDividePacer.shouldRender(
-                this->getActualDeltaTime(), g_displayRefreshHz
+                this->getActualDeltaTime(), g_displayRefreshHz,
+                g_drawDivideTargetHz
             );
         }
         else {
@@ -2596,6 +2631,8 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_lastGameplayLoopCalls = 0;
         g_measuredTps = 0.0;
         g_drawDividePacer.reset();
+        g_drawDivideTargetGovernor.reset();
+        g_drawDivideTargetHz = 0.0;
         g_fpsSampleReady = true;
         g_displayRefreshHz = 0.0;
         g_lastRefreshProbe = {};
@@ -2732,6 +2769,8 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_forceFullDrawNext = false;
         g_drawDivideInteractionCooldownUntil = {};
         g_drawDividePacer.reset();
+        g_drawDivideTargetGovernor.reset();
+        g_drawDivideTargetHz = 0.0;
         g_autoPauseTriggered = false;
         g_autoPauseFrameMs = 0.0;
         g_governorParticleRelief = false;

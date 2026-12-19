@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.10.16-beta.1",
+  "version": "v0.10.17-beta.1",
   "developer": "Damian",
-  "description": "Render: perfil ULDM nativo para Astral Divinity, glow adaptativo para niveles densos y optimizaciones Android.",
+  "description": "Render: Draw Divide adaptable 60/45/30 FPS, objetivos nativos y perfiles fijos para niveles pesados.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -181,9 +181,9 @@
     },
     "draw-divide": {
       "name": "Draw Divide Android",
-      "description": "Limita los dibujos completos al Hz de pantalla en gameplay estable. Las entradas táctiles, botones, pausa y cambios de escena fuerzan dibujos nativos completos. Requiere FPS bypass superior al refresco. Desactivado por defecto.",
+      "description": "Activa Draw Divide en gameplay. Salta dibujos nativos redundantes y conserva el scheduler en cada ciclo omitido. Se desactiva automaticamente en pausa, interacciones y transiciones. Puedes apagarlo si causa incompatibilidades.",
       "type": "bool",
-      "default": false
+      "default": true
     },
     "astral-divinity-auto-ldm": {
       "name": "Astral Divinity: ULDM automatico",
@@ -211,6 +211,20 @@
       "type": "bool",
       "default": true,
       "enable-if": "reduce-object-glow"
+    },
+    "draw-divide-profile": {
+      "name": "Perfil de Draw Divide",
+      "description": "Auto agresivo mantiene hasta 60 FPS y baja a 45/30 si el nivel no sostiene el objetivo. Hz nativo prioriza fluidez alta; los modos fijos limitan el dibujo al objetivo elegido. Las reducciones automaticas se mantienen hasta salir del nivel para evitar oscilaciones.",
+      "type": "string",
+      "default": "Auto agresivo (60/45/30)",
+      "one-of": [
+        "Auto agresivo (60/45/30)",
+        "Hz nativo",
+        "Fijo 60 FPS",
+        "Fijo 45 FPS",
+        "Fijo 30 FPS"
+      ],
+      "enable-if": "draw-divide"
     }
   }
 }

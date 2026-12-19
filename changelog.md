@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.10.17-beta.1 — Draw Divide adaptable y perfiles de render agresivos
+
+- Activa Draw Divide por defecto y lo configura inicialmente como Auto agresivo (60/45/30 FPS).
+- Auto comienza en min(Hz de pantalla, 60). Si los FPS medidos quedan por debajo del 85% del objetivo durante dos muestras consecutivas de 0.5 s, baja a 45 y después a 30 FPS.
+- Los descensos son estables durante el nivel y se reinician al cargar otro nivel para evitar oscilaciones.
+- Añade perfiles Hz nativo, fijo 60, fijo 45 y fijo 30 para elegir el equilibrio entre fluidez y carga de dibujo.
+- DrawDividePacer acepta un objetivo de render independiente del Hz de pantalla y siempre reancla con un dibujo completo cuando cambia el objetivo.
+- Los ciclos omitidos continúan actualizando CCScheduler y procesando setNextScene; pausa, input, interacción y transiciones conservan el gate de dibujo completo.
+- Añade tres pruebas host para el gobernador de objetivos, los perfiles y el pacing a 45 FPS desde 240 ciclos/s. 28 pruebas host en total.
+- Reduce el trabajo de dibujo; no acelera el parseo/cargado de niveles ni garantiza 60 FPS en hardware que no pueda sostenerlos. Build y prueba física pendientes.
+
 ## v0.10.16-beta.1 — perfil Astral Divinity y glow adaptativo
 
 - Detecta Astral Divinity por su ID oficial 58811846 y, si el nuevo ajuste esta activo, habilita su ULDM mediante las banderas nativas del nivel.
