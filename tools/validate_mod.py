@@ -94,8 +94,8 @@ if director_start < 0 or director_end <= director_start:
 director_source = main_source[director_start:director_end]
 if "void noteInput()" not in director_source or "CCDirector::noteInput();" not in director_source:
     raise SystemExit("Draw Divide must force a full draw for general Director input")
-if "frameMs / 1000.0, g_displayRefreshHz, g_drawDivideTargetHz" not in director_source:
-    raise SystemExit("Draw Divide pacer must use monotonic per-loop elapsed time")
+if "g_drawDividePacer.shouldRender(" in director_source:
+    raise SystemExit("Suspended Draw Divide must not pace or omit native renders")
 mobile_optimizations = (ROOT / "src/renderer/MobileRenderOptimizations.hpp").read_text(encoding="utf-8")
 gate_start = mobile_optimizations.find("inline bool drawDivideMaySkip(")
 gate_end = mobile_optimizations.find("\n}", gate_start)

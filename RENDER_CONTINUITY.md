@@ -657,3 +657,9 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - El test host reemplaza la expectativa de omisión permitida por una prueba que exige fail-closed incluso en gameplay estable. CI valida también que no vuelva la actualización manual del scheduler dentro del hook.
 
 **Alcance honesto:** esto desactiva la ruta que causa las regresiones reportadas; no demuestra que la implementación de Draw Divide esté corregida. Su reactivación requiere un diseño distinto y pruebas físicas de cámara, posición/velocidad, controles, pausa y reanudación.
+
+
+**CI follow-up for v0.10.22-beta.1:**
+- Run 50534126123 stopped because the validator still found the manual scheduler code inside the old inactive branch. That branch has now been removed from `RenderDirector::drawScene`.
+- Run 50534296970 stopped because the validator still required a monotonic pacer call in the Director hook, which contradicts the suspension. The guard now rejects an active pacer instead.
+- Both runs stopped at source validation; no Android/Windows binaries or package were produced by them.

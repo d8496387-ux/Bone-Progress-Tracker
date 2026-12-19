@@ -377,3 +377,10 @@ La primera ejecución Actions `50531667830` se detuvo en la validación porque l
 **Regresión cubierta:** el test host exige que no se omita un frame incluso si el usuario está en gameplay estable y el ajuste se solicita como true. El validador rechaza cualquier cambio que vuelva a permitir el gate, la actualización manual del scheduler o un default true.
 
 **Límite:** esta es una suspensión para evitar las regresiones visuales, no una reparación definitiva del algoritmo de Draw Divide. La opción no debe reactivarse hasta diseñar y probar una ruta de presentación diferente.
+
+
+### CI guard alignment — v0.10.22-beta.1
+
+- Run `50534126123`: the first validator revision correctly rejected the retained manual scheduler branch. The branch was then removed from `RenderDirector::drawScene`, rather than left as unreachable code.
+- Run `50534296970`: validation still required the previous monotonic pacer call in the Director hook. Since Draw Divide is suspended, that expectation was obsolete; it now rejects any active pacer call in the hook.
+- Neither run reached the C++ tests or platform builds, and neither produced an installable artifact.
