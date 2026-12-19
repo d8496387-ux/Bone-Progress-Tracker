@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.10.15-beta.1",
+  "version": "v0.10.16-beta.1",
   "developer": "Damian",
-  "description": "RenderCore Android: Draw Divide protegido en gameplay y pausa sin hooks globales de CCMenuItem.",
+  "description": "Render: perfil ULDM nativo para Astral Divinity, glow adaptativo para niveles densos y optimizaciones Android.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -184,6 +184,33 @@
       "description": "Limita los dibujos completos al Hz de pantalla en gameplay estable. Las entradas táctiles, botones, pausa y cambios de escena fuerzan dibujos nativos completos. Requiere FPS bypass superior al refresco. Desactivado por defecto.",
       "type": "bool",
       "default": false
+    },
+    "astral-divinity-auto-ldm": {
+      "name": "Astral Divinity: ULDM automatico",
+      "description": "Activa el ULDM nativo de Geometry Dash solo al cargar Astral Divinity (ID 58811846). Omite objetos marcados High Detail y desactiva particulas; no altera fisicas ni colisiones. Puedes desactivarlo para conservar calidad visual.",
+      "type": "bool",
+      "default": true
+    },
+    "glow-object-limit": {
+      "name": "Limite de glows a optimizar",
+      "description": "Cantidad maxima de sprites glow grandes que Render puede ocultar. Solo afecta al brillo: conserva el objeto principal, colisiones y triggers. 0 desactiva esta parte.",
+      "type": "int",
+      "default": 20,
+      "min": 0,
+      "max": 64,
+      "enable-if": "reduce-object-glow",
+      "control": {
+        "slider": true,
+        "slider-step": 4,
+        "input": true
+      }
+    },
+    "adaptive-glow-budget": {
+      "name": "Aumentar glows en niveles densos",
+      "description": "En niveles con 100.000 objetos o mas, duplica el limite configurado hasta 64. Solo reduce sprites glow visibles; puede cambiar la apariencia.",
+      "type": "bool",
+      "default": true,
+      "enable-if": "reduce-object-glow"
     }
   }
 }

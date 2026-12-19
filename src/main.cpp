@@ -1553,16 +1553,28 @@ void restoreObjectGlowReduction() {
 }
 
 void applyObjectGlowReduction(PlayLayer* layer) {
-    constexpr std::size_t kMaxOptimizedGlowObjects = 20;
+    constexpr std::size_t kMaxOptimizedGlowObjects = 64;
     struct GlowCandidate {
         GameObject* object = nullptr;
         bool originalVisible = false;
     };
 
     restoreObjectGlowReduction();
-    if (!layer || !layer->m_objects) return;
+    auto* mod = Mod::get();
+    if (!layer || !layer->m_objects || !mod) return;
 
     auto const count = layer->m_objects->count();
+    auto const configuredLimit = mod->getSettingValue<int64_t>("glow-object-limit");
+    auto const adaptiveBudget = mod->getSettingValue<bool>("adaptive-glow-budget");
+    auto const budget = rendercore::effectiveGlowBudget(
+        static_cast<std::size_t>(
+            std::clamp<int64_t>(configuredLimit, 0, 64)
+        ),
+        count,
+        adaptiveBudget
+    );
+    if (budget == 0) return;
+
     rendercore::TopScoreSelector<
         GlowCandidate, kMaxOptimizedGlowObjects
     > candidates;
@@ -1593,8 +1605,9 @@ void applyObjectGlowReduction(PlayLayer* layer) {
         );
     }
 
-    g_originalObjectGlowVisibility.reserve(kMaxOptimizedGlowObjects);
-    for (std::size_t i = 0; i < candidates.size(); ++i) {
+    auto const selectedCount = std::min(candidates.size(), budget);
+    g_originalObjectGlowVisibility.reserve(selectedCount);
+    for (std::size_t i = 0; i < selectedCount; ++i) {
         auto const& candidate = candidates.at(i).value;
         if (!candidate.object || !candidate.object->m_glowSprite) continue;
 
@@ -1606,9 +1619,9 @@ void applyObjectGlowReduction(PlayLayer* layer) {
     }
 
     log::info(
-        "Render object-glow optimization: disabled up to 20 largest visible glow sprites "
-        "on {} of {} loaded objects",
-        g_optimizedObjectGlowCount, count
+        "Render object-glow optimization: disabled up to {} largest visible glow sprites "
+        "on {} of {} loaded objects (adaptive budget: {})",
+        budget, g_optimizedObjectGlowCount, count, adaptiveBudget ? "on" : "off"
     );
 }
 
@@ -2523,11 +2536,18 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_ultraLowDetailSkippedPlatformer = false;
         g_ultraLowDetailRequested = false;
         auto* mod = Mod::get();
-        g_ultraLowDetailRequested =
-            mod && mod->getSettingValue<bool>("ultra-low-detail");
+        bool const astralDivinityProfile = mod && level
+            && rendercore::shouldEnableAstralDivinityUltraLdm(
+                static_cast<int>(level->m_levelID),
+                mod->getSettingValue<bool>("astral-divinity-auto-ldm")
+            );
+        g_ultraLowDetailRequested = mod
+            && (mod->getSettingValue<bool>("ultra-low-detail")
+                || astralDivinityProfile);
 
         // Use Geometry Dash's native LDM loading path: only creator-marked
         // High Detail objects are filtered. No per-object render hook is installed.
+        // Astral Divinity can opt into its native ULDM profile automatically.
         // Platformer levels are excluded to protect their checkpoint saves.
         if (g_ultraLowDetailRequested && level) {
             if (level->m_levelLength == 5) {
@@ -2560,8 +2580,9 @@ class $modify(RenderPlayLayer, PlayLayer) {
             this->m_lowDetailMode = true;
             this->m_extraLDM = true;
             log::info(
-                "Render ULDM enabled: native High Detail filtering, Extra LDM, "
-                "particles disabled, ShaderLayer downscale bypassed"
+                "Render ULDM enabled ({}): native High Detail filtering, Extra LDM, "
+                "particles disabled, ShaderLayer downscale bypassed",
+                astralDivinityProfile ? "Astral Divinity profile" : "manual setting"
             );
         }
 

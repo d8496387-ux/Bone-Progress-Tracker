@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-19 (America/Bogota) — remove global CCMenuItem hook after Android SIGILL v0.10.15-beta.1
+Last updated: 2026-12-19 (America/Bogota) — Astral Divinity profile and adaptive glow budget v0.10.16-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -39,7 +39,7 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "android": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.15-beta.1"
+  "version": "v0.10.16-beta.1"
 }
 ```
 
@@ -514,4 +514,32 @@ Actions run `50442050338` pasó metadatos y validación de PNG/21 ajustes, pero 
 - Agregar una comprobación CI que falla si vuelve a aparecer la declaración del hook global.
 - No añadir otro hook global sustituto durante esta corrección.
 
-**Estado:** fuente editada; CI host, Android64, auditoría ZIP/PNG/manifest/ELF y nueva prueba física pendientes. Desinstalar/desactivar v0.10.14 hasta probar la versión corregida.
+**Resultado CI y paquete — v0.10.15-beta.1:** Actions run `50507357988` terminó success; 25 pruebas host, build Android64, verificación del paquete y upload pasaron. Artifact ID `17317991154`.
+
+**Primera prueba física reportada por tester (2026-12-19):**
+- Aeternus: 60 FPS estables.
+- Grief: 60 FPS estables.
+- Botones del menú y abrir/cerrar pausa: sin cierre/crash, según confirmación del tester.
+- No se proporcionó el modelo del dispositivo; no extrapolar este resultado a todos los Android.
+
+**Estado:** primera validación física exitosa para esas pruebas y ese tester. Faltan más dispositivos, sesiones largas y niveles variados. La versión v0.10.14-beta.1 sigue desaconsejada.
+
+
+## 27. Perfil de Astral Divinity y presupuesto adaptativo de glow — v0.10.16-beta.1
+
+**Investigación del nivel:**
+- Astral Divinity corresponde al ID 58811846. Pointercrate indica 147.426 objetos y anota que una optimización previa redujo el conteo alrededor de 50%.
+- Se ha descrito un cuello de botella de GPU por cientos de nubes transparentes superpuestas (overdraw), que puede ser más costoso en móviles que el simple número de objetos.
+- El conteo y el overdraw no son equivalentes. Las mejoras de glow y partículas no eliminan el overdraw de esas nubes.
+
+**Cambios:**
+- Nuevo ajuste `astral-divinity-auto-ldm` (true por defecto). Detecta el ID 58811846 y activa, antes de inicializar el nivel, la ruta LDM nativa de GD; después habilita Extra LDM como el modo ULDM existente. El usuario puede desactivarlo si prefiere conservar calidad visual.
+- Nuevo ajuste `glow-object-limit` (0–64, default 20). Amplía el selector fijo a un máximo de 64 candidatos y permite personalizar cuántos sprites glow se ocultan.
+- Nuevo ajuste `adaptive-glow-budget` (true por defecto). Para niveles con al menos 100.000 objetos, duplica el límite elegido sin exceder 64.
+- Solo se ocultan sprites glow. Se conservan GameObjects principales, colisiones, triggers y físicas; la visibilidad original se restaura al salir del nivel.
+- El ajuste adaptativo usa el recuento de objetos cargados como señal de densidad, no como medición de overdraw ni de GPU.
+
+**Validación:**
+- Host tests nuevos cubren el ID Astral, la opción activada/desactivada, el límite 100.000, opt-out y cap 64.
+- Mantener las pruebas de Android64, verificación de paquete y retest físico como estados separados.
+- El perfil Astral aprovecha el ULDM nativo del nivel, pero no debe describirse como una solución completa al overdraw de sus fondos transparentes.

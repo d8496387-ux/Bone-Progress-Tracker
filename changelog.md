@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.10.16-beta.1 — perfil Astral Divinity y glow adaptativo
+
+- Detecta Astral Divinity por su ID oficial 58811846 y, si el nuevo ajuste esta activo, habilita su ULDM mediante las banderas nativas del nivel.
+- Agrega un limite configurable de 0–64 sprites glow; conserva 20 como valor predeterminado.
+- Duplica el presupuesto de glow en niveles con 100.000 objetos o mas, con techo de 64.
+- Solo cambia la visibilidad de los sprites glow seleccionados; restaura su estado al salir del nivel y no altera objetos principales, colisiones, triggers ni fisicas.
+- Agrega pruebas host para el ID del nivel, umbral, opt-out y limites del presupuesto adaptativo.
+- No modifica la ruta de dibujo GLES nativa ni promete eliminar el overdraw de transparencias.
+- Build y prueba fisica pendientes.
+
 ## v0.10.15-beta.1 — retirar hook global CCMenuItem tras SIGILL
 
 - El registro Android 13 / arm64-v8a muestra SIGILL con PC en `libcocos2dcpp.so + 0xd654e8`, simbolizado como `CCMenuItem::unselected()`; la pila pasa por `CCMenuItemSprite::unselected()`.

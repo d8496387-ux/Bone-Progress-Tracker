@@ -8,6 +8,34 @@
 
 namespace rendercore {
 
+inline constexpr int kAstralDivinityLevelId = 58811846;
+inline constexpr std::size_t kMaxGlowOptimizationCount = 64;
+inline constexpr std::size_t kHeavyLevelObjectThreshold = 100000;
+
+inline bool isAstralDivinityLevel(int levelId) noexcept {
+    return levelId == kAstralDivinityLevelId;
+}
+
+inline bool shouldEnableAstralDivinityUltraLdm(
+    int levelId, bool enabled
+) noexcept {
+    return enabled && isAstralDivinityLevel(levelId);
+}
+
+// Dense levels receive twice the configured glow budget, capped at 64.
+// Only glow sprites are changed by the caller, never gameplay objects.
+inline std::size_t effectiveGlowBudget(
+    std::size_t configuredLimit,
+    std::size_t loadedObjectCount,
+    bool adaptive
+) noexcept {
+    auto const base = std::min(configuredLimit, kMaxGlowOptimizationCount);
+    if (!adaptive || loadedObjectCount < kHeavyLevelObjectThreshold) {
+        return base;
+    }
+    return std::min(kMaxGlowOptimizationCount, base * 2);
+}
+
 // Frame skipping is allowed only in stable, idle gameplay. A pause UI, scene
 // transition, active input cooldown, or deferred full draw always fails open.
 inline bool drawDivideMaySkip(

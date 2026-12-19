@@ -435,6 +435,24 @@ void testDrawDivideSafetyGateRequiresStableIdleGameplay() {
     assert(!drawDivideMaySkip(true, true, false, false, false, true));
 }
 
+void testAstralDivinityProfileMatchesOnlyItsOfficialLevelId() {
+    using rendercore::shouldEnableAstralDivinityUltraLdm;
+    assert(shouldEnableAstralDivinityUltraLdm(58811846, true));
+    assert(!shouldEnableAstralDivinityUltraLdm(58811846, false));
+    assert(!shouldEnableAstralDivinityUltraLdm(58811847, true));
+    assert(!shouldEnableAstralDivinityUltraLdm(0, true));
+}
+
+void testAdaptiveGlowBudgetScalesOnlyDenseLevelsAndStaysBounded() {
+    using rendercore::effectiveGlowBudget;
+    assert(effectiveGlowBudget(20, 99999, true) == 20);
+    assert(effectiveGlowBudget(20, 100000, true) == 40);
+    assert(effectiveGlowBudget(20, 150000, false) == 20);
+    assert(effectiveGlowBudget(40, 150000, true) == 64);
+    assert(effectiveGlowBudget(100, 150000, true) == 64);
+    assert(effectiveGlowBudget(0, 150000, true) == 0);
+}
+
 void testDrawDividePacerFailsOpenAndResetsAfterHitch() {
     rendercore::DrawDividePacer pacer;
     assert(pacer.shouldRender(1.0 / 60.0, 90.0));
@@ -470,6 +488,8 @@ int main() {
     testDrawDividePacerFailsOpenAndResetsAfterHitch();
     testDrawDividePacerStartsWithFullFrameAndReanchorsOnRefreshChange();
     testDrawDividePacerFailsOpenForInvalidInputs();
+    testAstralDivinityProfileMatchesOnlyItsOfficialLevelId();
+    testAdaptiveGlowBudgetScalesOnlyDenseLevelsAndStaysBounded();
     testDrawDivideSafetyGateRequiresStableIdleGameplay();
     std::cout << "Render mobile optimization tests passed (25 cases).\n";
     return 0;
