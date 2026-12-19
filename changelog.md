@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.10.15-beta.1 — retirar hook global CCMenuItem tras SIGILL
+
+- El registro Android 13 / arm64-v8a muestra SIGILL con PC en `libcocos2dcpp.so + 0xd654e8`, simbolizado como `CCMenuItem::unselected()`; la pila pasa por `CCMenuItemSprite::unselected()`.
+- La ruta coincide directamente con el hook global `RenderMenuItem : CCMenuItem` añadido en v0.10.13, que interceptaba selected/unselected/activate y llamaba al método base.
+- Se elimina el hook y su include para dejar intacta la dispatch chain de Cocos.
+- Se conserva la protección de pausa (PauseLayer::customSetup/onEnter hasta onResume/onExit) y el cooldown de GJBaseGameLayer::handleButton.
+- Se incorpora una barrera en CI que impide reintroducir el hook global.
+- Build/25 tests y paquete Android64 pendientes; la confirmación definitiva requiere instalar y probar en el Xiaomi.
 ## v0.10.14-beta.1 — ancla de dibujo completo al rearmar Draw Divide
 
 - El primer ciclo después de activar/resetear el pacer o cambiar de Hz siempre ejecuta un dibujo nativo completo.

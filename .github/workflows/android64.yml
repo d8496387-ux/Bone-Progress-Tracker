@@ -85,6 +85,8 @@ jobs:
           meta = json.loads(Path("mod.json").read_text(encoding="utf-8"))
           settings = meta.get("settings", {})
           source = "\n".join(p.read_text(encoding="utf-8") for p in Path("src").rglob("*") if p.suffix in {".cpp", ".hpp", ".h"})
+          if "class $modify(RenderMenuItem, CCMenuItem)" in source:
+              raise SystemExit("Unsafe global CCMenuItem hook detected; do not reintroduce the unselected() crash path")
           code_keys = set(re.findall(r'getSettingValue<[^>]+>\(\s*"([^"]+)"', source))
           if set(settings) != code_keys:
               raise SystemExit(f"Setting key mismatch: manifest-only={sorted(set(settings)-code_keys)}, code-only={sorted(code_keys-set(settings))}")

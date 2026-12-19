@@ -313,3 +313,10 @@ La validación de entrada conserva el comportamiento fail-open ante delta o Hz n
 ### Diagnóstico del primer intento CI v0.10.14
 
 Run `50442050338`: metadata, PNG y los 21 ajustes pasaron. La compilación host falló porque las dos pruebas nuevas no estaban registradas en `main()`, provocando `-Werror=unused-function`. Se corrigió el registro; el build Android64 y la auditoría del paquete aún no se habían ejecutado.
+
+
+## Auditoría del crash Android — CCMenuItem::unselected (2026-12-19)
+
+El registro de Geode v6.1.0 en Android 13 / arm64-v8a señala SIGILL en `libcocos2dcpp.so + 0xd654e8`, con símbolo `cocos2d::CCMenuItem::unselected() + 0x0`. La pila muestra `CCMenuItemSprite::unselected() + 0x10` y un frame intermedio no simbolizado. En la fuente del mod estaba instalado `RenderMenuItem : CCMenuItem`, que interceptaba justamente `unselected()` y llamaba al original. La coincidencia convierte al hook global en sospechoso principal. `Faulty Mod: <Unknown>` no permite atribución absoluta, así que se requiere un retest sin Render y otro con v0.10.15.
+
+La corrección elimina la modificación global CCMenuItem y su include, mantiene el gate de PauseLayer y el cooldown de GJBaseGameLayer, y añade un guard de CI para bloquear la reintroducción del hook. Build y validación de paquete pendientes.

@@ -1,5 +1,13 @@
 # Render
 
+## v0.10.15-beta.1
+
+- Retira el hook global `RenderMenuItem : CCMenuItem` después de un crash Android SIGILL en `CCMenuItem::unselected()`.
+- No intercepta globalmente selected/unselected/activate; evita modificar la ruta base usada por CCMenuItemSprite.
+- Mantiene el gate de Draw Divide durante todo el ciclo del menú de pausa y el cooldown de press/release de gameplay.
+- Añade una regla CI para rechazar la reintroducción del hook global.
+- Mantiene Draw Divide desactivado por defecto. El retest físico de arranque y navegación sigue pendiente.
+
 ## v0.10.14-beta.1
 
 - Ancla el pacing a un dibujo nativo completo al activarse, después de resetearse y al cambiar el refresco de pantalla.
@@ -12,7 +20,7 @@
 
 - Corrige artefactos visuales al interactuar con Draw Divide.
 - Usa CCDirector::getActualDeltaTime(), igual que el Draw Divide original.
-- Fuerza dibujos nativos completos al seleccionar, deseleccionar o activar botones de menú.
+- (Histórico) El hook global de CCMenuItem se retiró en v0.10.15-beta.1 por el crash SIGILL en unselected().
 - Fuerza dibujos completos tras press/release de botones de gameplay.
 - PauseLayer se marca activo antes de construir el menú y permanece excluido de Draw Divide durante la pausa.
 - Mantiene scheduler update y setNextScene() del ciclo original; una transición fuerza el siguiente dibujo completo.

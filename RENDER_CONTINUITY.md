@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-18 (America/Bogota) — Draw Divide re-arm full-frame anchor v0.10.14-beta.1
+Last updated: 2026-12-19 (America/Bogota) — remove global CCMenuItem hook after Android SIGILL v0.10.15-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -39,7 +39,7 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "android": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.14-beta.1"
+  "version": "v0.10.15-beta.1"
 }
 ```
 
@@ -494,3 +494,24 @@ Resultado: v0.10.7-beta.1 (source commit `09f958999cba18a16164426c2b83924f9c4ca8
 ### Primer intento de CI v0.10.14 — corrección de registro de pruebas
 
 Actions run `50442050338` pasó metadatos y validación de PNG/21 ajustes, pero falló al compilar las pruebas host: los dos casos nuevos estaban definidos y el ejecutable no los invocaba desde `main()`; `-Werror=unused-function` detuvo el job. Se añadieron ambas llamadas al registro de casos. Android64 no se ejecutó en ese intento porque el job host falla antes.
+
+
+## 26. Crash Android SIGILL en CCMenuItem::unselected — v0.10.15-beta.1
+
+**Evidencia aportada por el usuario (2026-12-19):**
+- Geode v6.1.0, Android 13 / arm64-v8a, GD 2.2091.
+- Signal 4 / SIGILL, Faulty Lib `libcocos2dcpp.so`, Faulty Mod `<Unknown>`.
+- PC: `libcocos2dcpp.so + 0xd654e8`, simbolizado como `cocos2d::CCMenuItem::unselected() + 0x0`.
+- La pila incluye una dirección de trampoline/hook no simbolizada y `CCMenuItemSprite::unselected() + 0x10`.
+- El código de v0.10.13–v0.10.14 añadía un hook global `RenderMenuItem : CCMenuItem` para selected/unselected/activate y llamaba al método original a través de la modificación Geode. La dirección y el método del crash coinciden con la ruta hooked `unselected()`.
+
+**Diagnóstico:** evidencia fuerte de incompatibilidad/fallo en el hook global CCMenuItem, aunque la confirmación causal final necesita retest físico. La indicación `Faulty Mod: <Unknown>` no identifica ni exonera al hook.
+
+**Corrección en v0.10.15-beta.1:**
+- Retirar la clase completa `RenderMenuItem : CCMenuItem` y el include `Geode/modify/CCMenuItem.hpp`.
+- Mantener PauseLayer marcado desde `customSetup()` y excluido de Draw Divide hasta `onResume/onExit`; no necesita hook por botón mientras la capa completa está excluida.
+- Mantener `GJBaseGameLayer::handleButton` para press/release de gameplay.
+- Agregar una comprobación CI que falla si vuelve a aparecer la declaración del hook global.
+- No añadir otro hook global sustituto durante esta corrección.
+
+**Estado:** fuente editada; CI host, Android64, auditoría ZIP/PNG/manifest/ELF y nueva prueba física pendientes. Desinstalar/desactivar v0.10.14 hasta probar la versión corregida.

@@ -1,6 +1,6 @@
 # Render TESTER — Geometry Dash Android
 
-**Versión candidata actual: `v0.10.14-beta.1`**
+**Versión candidata actual: `v0.10.15-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash Android 2.2.1 (2.2091) · Android ARM64 (`arm64-v8a`).
 
@@ -18,7 +18,7 @@ La versión del HUD se obtiene de los metadatos del mod cargado por Geode; no es
 - Reduce la escala si no encuentra un área con tamaño completo.
 - Añade el menú directamente en `m_mainLayer`.
 
-RenderCore compara el estado de cámara y ofrece una traza de solo lectura. En v0.10.13 Draw Divide usa el delta real del director y fuerza dibujos completos durante toques, selección/activación de botones, pausa y cambios de escena. La optimización top-20 de glow y la separación FPS/TPS de v0.10.12 permanecen. RenderCore sigue siendo diagnóstico sombra; el motor nativo dibuja el nivel.
+RenderCore compara el estado de cámara y ofrece una traza de solo lectura. Draw Divide usa el delta real del director, protege los botones de gameplay y excluye por completo el menú de pausa. Se eliminó el hook global de CCMenuItem tras un SIGILL en CCMenuItem::unselected; la CI impide reintroducirlo. La optimización top-20 de glow y la separación FPS/TPS permanecen. RenderCore sigue siendo diagnóstico sombra; el motor nativo dibuja el nivel.
 
 ## Reglas de mantenimiento
 

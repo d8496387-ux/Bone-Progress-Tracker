@@ -5,9 +5,9 @@
   },
   "id": "damian.render",
   "name": "Render TESTER",
-  "version": "v0.10.14-beta.1",
+  "version": "v0.10.15-beta.1",
   "developer": "Damian",
-  "description": "RenderCore Android: Draw Divide con refresco completo protegido ante toques, pausa y transiciones.",
+  "description": "RenderCore Android: Draw Divide protegido en gameplay y pausa sin hooks globales de CCMenuItem.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
