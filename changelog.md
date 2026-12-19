@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.10.18-beta.1 — port Windows x64 y sincronización de metadatos
+
+- Cambia el nombre visible de «Render TESTER» a «Render».
+- Declara Geometry Dash 2.2091 tanto para Android como para Windows en `mod.json`.
+- Separa JNI y `unistd.h` detrás de `__ANDROID__`; Windows usa APIs nativas para consultar RAM, núcleos y la frecuencia del monitor del juego.
+- Añade compilación Win64 y conserva Android64. El flujo de CI combina ambas bibliotecas en un solo paquete `.geode`.
+- Sincroniza `mod.json`, CMake, About, README y changelog con `v0.10.18-beta.1`.
+- Corrige tildes y redacción de los ajustes en español; la validación ya no rechaza nombres UTF-8.
+- La compilación confirma compatibilidad de código; el funcionamiento en PC requiere completar CI y pruebas reales. No se declara todavía una publicación estable en el índice de Geode.
+
+# Changelog
+
 ## v0.10.17-beta.1 — Draw Divide adaptable y perfiles de render agresivos
 
 - Activa Draw Divide por defecto y lo configura inicialmente como Auto agresivo (60/45/30 FPS).

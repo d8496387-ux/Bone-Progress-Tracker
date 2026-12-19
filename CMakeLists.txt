@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(damian.render VERSION 0.10.17)
+project(damian.render VERSION 0.10.18)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -7,6 +7,10 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
 add_library(${PROJECT_NAME} SHARED ${SOURCES})
+
+if (WIN32)
+    target_link_libraries(${PROJECT_NAME} PRIVATE user32)
+endif()
 
 if (NOT DEFINED ENV{GEODE_SDK})
     message(FATAL_ERROR "GEODE_SDK is not set. Install the Geode SDK before building.")

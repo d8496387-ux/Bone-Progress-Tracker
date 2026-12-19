@@ -1,5 +1,16 @@
 # Render
 
+## v0.10.18-beta.1
+
+- Unifica el nombre visible del mod como **Render** y sincroniza la versión actual en los metadatos y la documentación que muestra Geode.
+- Declara compatibilidad de Geometry Dash 2.2091 para Android y Windows; ya no deja a Windows sin una plataforma admitida en `mod.json`.
+- Añade un adaptador de Windows x64 para consultar memoria RAM, núcleos de CPU y frecuencia del monitor donde está la ventana del juego, sin cargar JNI ni cabeceras POSIX.
+- Mantiene el adaptador JNI y la compilación Android ARM64; ambas plataformas se compilan por separado y se combinan en un único paquete Geode.
+- Corrige tildes, nombres y descripciones de los ajustes en español; permite Unicode en los nombres visibles y valida que manifiesto y código tengan las mismas claves.
+- El retest en Android y Windows sigue dependiendo de pruebas reales en Geometry Dash.
+
+# Render
+
 ## v0.10.15-beta.1
 
 - Retira el hook global `RenderMenuItem : CCMenuItem` después de un crash Android SIGILL en `CCMenuItem::unselected()`.
@@ -60,3 +71,4 @@ Mod experimental de rendimiento y diagnóstico para Geometry Dash Android 2.2.1 
 - Abre dos tarjetas comparativas: FPS mínimo y FPS máximo de las últimas 48 muestras (hasta 24 segundos).
 - Cada punto conserva FPS, objetos cargados, porcentaje nativo del nivel y tiempo por frame en el mismo instante.
 - Los valores ausentes se muestran como N/D. El panel no modifica el juego ni el renderer.
+

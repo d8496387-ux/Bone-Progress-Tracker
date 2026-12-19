@@ -1,29 +1,37 @@
-# Render TESTER — Geometry Dash Android
+# Render — Geometry Dash (Android + Windows)
 
-**Versión candidata actual: `v0.10.17-beta.1`**
+**Versión candidata: `v0.10.18-beta.1`**
 
-**Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash Android 2.2.1 (2.2091) · Android ARM64 (`arm64-v8a`).
+**Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash 2.2091 · Android ARM64 (`arm64-v8a`) y Windows x64 (`Win64`).
 
-> **AVISOS OBLIGATORIOS:** Geode no admite `-test` como etiqueta de versión; usa `-alpha.N`, `-beta.N` o `-prerelease.N`. Para esta compilación, `mod.json.geode` debe ser `6.1.0` sin `v`: el parser del loader y la comprobación CMake no aplican exactamente la misma regla.
->
-> Antes de distribuir un paquete, valida el PNG completo (CRC de todos los chunks y descompresión IDAT), los 25 ajustes contra el código, el manifiesto interno, ELF ARM64 y SONAME. El logo actual es una reexportación visualmente conservada del original en paleta optimizada de 32 colores (128×128). CI comprueba ahora estos puntos. Un ZIP correcto no sustituye la prueba en el teléfono. El artefacto de CI `50218606732` fue rechazado porque su logo empaquetado no pasó CRC, aunque la compilación aparecía exitosa. **No copies recursos binarios mediante una cadena Base64 escrita manualmente:** usa bytes verificados y compara el hash/bytes después de subirlos.
+## Paquete
 
-La versión del HUD se obtiene de los metadatos del mod cargado por Geode; no está escrita manualmente.
+El flujo de GitHub Actions compila ambas plataformas y combina las bibliotecas en un solo archivo `damian.render.geode`. Usa ese mismo paquete en Android o en Windows; Geode selecciona la biblioteca correspondiente a la plataforma. La compilación Android no se elimina ni se reemplaza por la de PC.
 
-## Botón de gráfica adaptativo
+## Actualización
 
-- Se instala después de crear los controles nativos de pausa.
-- Analiza nodos interactivos visibles y cajas táctiles transformadas a coordenadas de `m_mainLayer`.
-- Busca un rectángulo libre, prioriza espacio inferior y añade margen táctil.
-- Reduce la escala si no encuentra un área con tamaño completo.
-- Añade el menú directamente en `m_mainLayer`.
+- Mantén el ID `damian.render`; cambiarlo crearía otra instalación y otra configuración.
+- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.18-beta.1`.
+- Si Geode conserva una copia antigua, reinstala el paquete combinado del mismo ID. No instales paquetes Android-only y Windows-only con el mismo ID uno encima del otro.
+- Los ajustes ya guardados pueden conservar valores anteriores: revisa Draw Divide y el perfil seleccionado después de actualizar.
 
-RenderCore compara el estado de cámara y ofrece una traza de solo lectura. Draw Divide usa el delta real del director, protege los botones de gameplay y excluye por completo el menú de pausa. Se eliminó el hook global de CCMenuItem tras un SIGILL; la CI impide reintroducirlo. v0.10.17 activa Draw Divide y añade objetivos configurables: Auto agresivo 60/45/30, Hz nativo, fijo 60, 45 o 30. En Auto baja un escalón tras dos muestras de 0.5 s bajo el 85% del objetivo; mantiene ese escalón hasta salir del nivel para evitar oscilaciones. En ciclos omitidos sigue ejecutando el scheduler y procesa transiciones; pausa, input y cambios de escena siguen forzando dibujo nativo. Draw Divide reduce visitas completas, pero no aumenta la potencia de GPU ni acelera el parseo/cargado de niveles. RenderCore sigue siendo diagnóstico sombra.
+## Draw Divide y optimización
 
-## Reglas de mantenimiento
+Draw Divide usa el delta del director, mantiene el scheduler en los ciclos omitidos y fuerza un dibujo completo durante input, pausa y transiciones. En Auto agresivo selecciona objetivos de hasta 60/45/30 FPS; los modos Hz nativo y fijos permiten elegir otro equilibrio. Reduce visitas y dibujos completos, pero no acelera el parseo inicial del nivel ni garantiza una tasa de FPS que el equipo no pueda sostener.
 
-- Lee primero [RENDER_CONTINUITY.md](RENDER_CONTINUITY.md) y [RENDER_AUDIT_2026-12-18.md](RENDER_AUDIT_2026-12-18.md).
-- No hardcodees la versión en el HUD.
-- No presentes artefactos manuales como si procedieran de GitHub Actions.
-- El changelog/about mostrado por Geode puede proceder de su índice; confirma la versión local con la fila **Version** y el manifiesto interno.
-- Mantén una sola copia de `damian.render` para evitar IDs duplicados.
+RenderCore sigue siendo un analizador en sombra: sus candidatos y ahorros teóricos no se presentan como fusiones reales de draw calls.
+
+## Compatibilidad de plataforma
+
+- Android conserva la lectura JNI del dispositivo y los Hz de pantalla.
+- Windows x64 usa las APIs Win32 para consultar CPU, RAM y la frecuencia del monitor donde está el juego; el código de Android no se compila en Windows.
+- La versión de escritorio no es un port de Android recompilado sin cambios: el acceso a las funciones específicas del sistema se separó por plataforma.
+
+## Mantenimiento
+
+- La versión del HUD se obtiene de los metadatos del mod cargado por Geode.
+- Mantén sincronizados `mod.json`, `CMakeLists.txt`, `about.md` y `changelog.md`.
+- CI comprueba el manifiesto, las claves de ajustes, la imagen PNG, las pruebas host y los builds Android64/Win64.
+- Un build correcto no sustituye las pruebas en dispositivos y equipos reales.
+
+Consulta [RENDER_CONTINUITY.md](RENDER_CONTINUITY.md) para el historial técnico.

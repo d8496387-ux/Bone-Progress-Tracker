@@ -1,13 +1,14 @@
 {
   "geode": "6.1.0",
   "gd": {
-    "android": "2.2091"
+    "android": "2.2091",
+    "win": "2.2091"
   },
   "id": "damian.render",
-  "name": "Render TESTER",
-  "version": "v0.10.17-beta.1",
+  "name": "Render",
+  "version": "v0.10.18-beta.1",
   "developer": "Damian",
-  "description": "Render: Draw Divide adaptable 60/45/30 FPS, objetivos nativos y perfiles fijos para niveles pesados.",
+  "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android y Windows.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -18,19 +19,19 @@
   "settings": {
     "show-fps": {
       "name": "Mostrar contador de FPS",
-      "description": "Muestra los fotogramas procesados por el motor por segundo durante una partida.",
+      "description": "Muestra los fotogramas completos que presenta el motor por segundo durante una partida.",
       "type": "bool",
       "default": true
     },
     "limit-particles": {
-      "name": "Limitar particulas",
-      "description": "Reduce la cantidad máxima de partículas por sistema.",
+      "name": "Limitar partículas",
+      "description": "Limita el tamaño de los grupos de partículas para reducir memoria y trabajo de CPU/GPU.",
       "type": "bool",
       "default": true
     },
     "particle-cap": {
-      "name": "Maximo de particulas por sistema",
-      "description": "Menos partículas puede reducir el trabajo de CPU y GPU, pero simplifica algunos efectos.",
+      "name": "Máximo de partículas por sistema",
+      "description": "Menos partículas pueden reducir la carga, pero simplifican algunos efectos visuales.",
       "type": "int",
       "default": 64,
       "min": 8,
@@ -43,8 +44,8 @@
       }
     },
     "particle-update-interval": {
-      "name": "Frecuencia de simulacion de particulas",
-      "description": "1 = normal; 2-4 = actualiza partículas cada N fotogramas y agrupa el tiempo transcurrido. Valores altos pueden hacer que los efectos se vean menos fluidos.",
+      "name": "Frecuencia de simulación de partículas",
+      "description": "1 = normal. De 2 a 4, actualiza las partículas cada N fotogramas y acumula el tiempo transcurrido. Los valores altos pueden hacer que los efectos se vean menos fluidos.",
       "type": "int",
       "default": 1,
       "min": 1,
@@ -56,20 +57,20 @@
       }
     },
     "disable-particles": {
-      "name": "Modo FPS extremo: desactivar particulas",
-      "description": "Omite la simulación y el dibujo de partículas. Desaparecen esos efectos visuales; no cambia físicas ni colisiones.",
+      "name": "Modo FPS extremo: desactivar partículas",
+      "description": "Omite la simulación y el dibujo de partículas. Esos efectos desaparecen; las físicas y las colisiones no cambian.",
       "type": "bool",
       "default": false
     },
     "shader-rt-cap": {
       "name": "Render interno reducido (experimental)",
-      "description": "Reduce la textura intermedia de ShaderLayer y la amplía a pantalla completa. La imagen se verá pixelada. Se aplica al entrar a un nivel y solo en gameplay. Si falla una validación, Render restaura la textura original cuando es posible y desactiva automáticamente esta opción.",
+      "description": "Reduce la textura intermedia de ShaderLayer y la amplía a pantalla completa. La imagen se verá pixelada. Se aplica al entrar a un nivel y solo durante el juego. Si falla una validación, Render restaura la textura original cuando es posible y desactiva esta opción.",
       "type": "bool",
       "default": false
     },
     "shader-rt-scale": {
-      "name": "Resolucion interna",
-      "description": "Porcentaje del tamaño interno original. 0.50 usa aproximadamente el 25% de los píxeles del objetivo; valores bajos se ven más pixelados. Se aplica al entrar al siguiente nivel.",
+      "name": "Resolución interna",
+      "description": "Porcentaje del tamaño interno original. 0.50 usa aproximadamente el 25 % de los píxeles del objetivo; los valores bajos se ven más pixelados. Se aplica al entrar al siguiente nivel.",
       "type": "float",
       "default": 0.5,
       "min": 0.25,
@@ -83,20 +84,20 @@
     },
     "shader-rt-debug": {
       "name": "Depurador de render interno",
-      "description": "Registra en el log de Geode las dimensiones originales, las nuevas, y los fallos que desactivan automáticamente el render interno reducido.",
+      "description": "Registra en el log de Geode las dimensiones originales y nuevas, además de los fallos que desactivan automáticamente el render interno reducido.",
       "type": "bool",
       "default": true,
       "enable-if": "shader-rt-cap"
     },
     "adaptive-particles": {
-      "name": "Optimizacion adaptativa de particulas (experimental)",
-      "description": "Detecta los Hz activos de la pantalla. Si los FPS quedan por debajo del 90% durante 1.5 s, reduce a la mitad la frecuencia de simulación de partículas; la restaura después de 3 s estables. Puede hacer menos fluidos algunos efectos. No desbloquea FPS ni supera los Hz del teléfono.",
+      "name": "Optimización adaptativa de partículas (experimental)",
+      "description": "Detecta la frecuencia de actualización disponible. Si los FPS quedan por debajo del 90 % durante 1,5 s, reduce a la mitad la frecuencia de simulación de partículas; la restaura después de 3 s estables. Algunos efectos pueden verse menos fluidos.",
       "type": "bool",
       "default": false
     },
     "device-profile": {
       "name": "Perfil del dispositivo",
-      "description": "Automático detecta fabricante, modelo, RAM y núcleos para elegir una gama. También puedes forzar una gama o usar ajustes manuales.",
+      "description": "Automático detecta la memoria RAM y los núcleos del dispositivo. También puedes forzar una gama o elegir el perfil Manual y ajustar las opciones individualmente.",
       "type": "string",
       "default": "Automático",
       "one-of": [
@@ -109,7 +110,7 @@
     },
     "performance-mode": {
       "name": "Prioridad de rendimiento",
-      "description": "Estabilidad sin caídas conserva calidad y reduce gradualmente la carga si los FPS caen de forma sostenida. Máxima potencia usa ajustes más agresivos para priorizar FPS, con mayor pérdida visual.",
+      "description": "Estabilidad sin caídas conserva la calidad y reduce gradualmente la carga si los FPS caen de forma sostenida. Máxima potencia aplica ajustes más agresivos para priorizar los FPS, con mayor pérdida visual.",
       "type": "string",
       "default": "Estabilidad sin caídas",
       "one-of": [
@@ -119,25 +120,25 @@
     },
     "show-device-info": {
       "name": "Mostrar dispositivo y perfil",
-      "description": "Muestra marca, modelo, gama detectada y prioridad activa en el HUD durante una partida.",
+      "description": "Muestra el dispositivo, la gama detectada y el modo de rendimiento activo en el HUD durante una partida.",
       "type": "bool",
       "default": true
     },
     "ultra-low-detail": {
       "name": "ULDM - sacrificar efectos por FPS",
-      "description": "En el siguiente nivel activa el LDM nativo de Geometry Dash: omite solo objetos marcados High Detail por el creador, activa Extra LDM y desactiva partículas. No oculta el cubo ni los objetos normales. No se activa en niveles Platformer para proteger checkpoints.",
+      "description": "En el siguiente nivel activa el LDM nativo de Geometry Dash: omite solo los objetos marcados como High Detail por el creador, activa Extra LDM y desactiva las partículas. No oculta el cubo ni los objetos normales. No se activa en niveles Platformer para proteger los checkpoints.",
       "type": "bool",
       "default": false
     },
     "auto-pause-critical-lag": {
-      "name": "Pausa automatica por lag critico",
-      "description": "Pausa al detectar un intervalo crítico entre actualizaciones del nivel, desde el ciclo de PlayLayer. Tiene 3 segundos de margen inicial; no puede interrumpir un bloqueo total del hilo principal.",
+      "name": "Pausa automática por lag crítico",
+      "description": "Pausa al detectar un intervalo crítico entre actualizaciones del nivel, desde el ciclo de PlayLayer. Tiene 3 segundos de margen inicial y no puede interrumpir un bloqueo total del hilo principal.",
       "type": "bool",
       "default": true
     },
     "critical-lag-threshold-ms": {
-      "name": "Umbral de lag critico (ms)",
-      "description": "Duración entre fotogramas que activa la pausa automática. 750 ms equivale aproximadamente a menos de 1.4 FPS.",
+      "name": "Umbral de lag crítico (ms)",
+      "description": "Duración entre fotogramas que activa la pausa automática. 750 ms equivale aproximadamente a menos de 1,4 FPS.",
       "type": "int",
       "default": 750,
       "min": 400,
@@ -150,50 +151,50 @@
       }
     },
     "show-pause-debug": {
-      "name": "Diagnostico en el menu de pausa",
-      "description": "Muestra FPS medidos, Hz nominales de pantalla, tiempos de fotograma, pico observado, actividad de partículas y estado ULDM/ShaderLayer.",
+      "name": "Diagnóstico en el menú de pausa",
+      "description": "Muestra los FPS medidos, los Hz de pantalla, los tiempos de fotograma, el pico observado, la actividad de partículas y el estado de ULDM/ShaderLayer.",
       "type": "bool",
       "default": true
     },
     "automatic-emergency-relief": {
-      "name": "Alivio automatico de particulas ante lag critico",
-      "description": "En modo Estabilidad, cuando detecta un frame de al menos 250 ms o una caída extrema, omite temporalmente la simulación y dibujo de partículas y eleva su intervalo. Restaura los efectos tras 4 segundos estables. Solo cambia efectos visuales.",
+      "name": "Alivio automático de partículas ante lag crítico",
+      "description": "En modo Estabilidad, cuando detecta un fotograma de al menos 250 ms o una caída extrema, omite temporalmente la simulación y el dibujo de partículas y aumenta su intervalo. Restaura los efectos tras 4 segundos estables. Solo cambia efectos visuales.",
       "type": "bool",
       "default": true
     },
     "performance-graph": {
-      "name": "Boton de grafica de rendimiento",
-      "description": "Muestra FPS, tiempo por frame, objetos, coste de rutinas, particulas y candidatos/ahorros teoricos de RenderCore.",
+      "name": "Botón de gráfica de rendimiento",
+      "description": "Muestra los FPS, el tiempo por fotograma, los objetos, el coste de las rutinas, las partículas y los candidatos/ahorros teóricos de RenderCore.",
       "type": "bool",
       "default": true
     },
     "reduce-object-glow": {
-      "name": "Optimizar 20 objetos por glow",
-      "description": "Selecciona hasta 20 objetos visibles con los sprites de glow de mayor área y oculta solo esos brillos para reducir overdraw. No cambia sprite principal, colisiones ni físicas; restaura la visibilidad al salir del nivel.",
+      "name": "Optimizar brillos de objetos",
+      "description": "Selecciona los sprites de brillo visibles con mayor área y oculta solo esos brillos para reducir el exceso de dibujo (overdraw). No cambia los sprites principales, las colisiones ni las físicas; restaura la visibilidad al salir del nivel.",
       "type": "bool",
       "default": true
     },
     "renderer-shadow-analysis": {
-      "name": "RenderCore - analisis de lotes GLES 2.0",
-      "description": "Analiza lotes nativos y muestra bloqueos, resumen Z y secuencia mBatchNodes con tipografia ampliada y ajuste automatico al ancho del panel. No afirma el orden real de visita ni sustituye el render nativo.",
+      "name": "RenderCore: análisis de lotes GLES 2.0",
+      "description": "Analiza lotes nativos y muestra bloqueos, resumen Z y secuencia mBatchNodes con tipografía ampliada y ajuste automático al ancho del panel. No afirma el orden real de visita ni sustituye el renderizado nativo.",
       "type": "bool",
       "default": true
     },
     "draw-divide": {
-      "name": "Draw Divide Android",
-      "description": "Activa Draw Divide en gameplay. Salta dibujos nativos redundantes y conserva el scheduler en cada ciclo omitido. Se desactiva automaticamente en pausa, interacciones y transiciones. Puedes apagarlo si causa incompatibilidades.",
+      "name": "Draw Divide (experimental)",
+      "description": "Activa Draw Divide durante el juego. Omite dibujos nativos redundantes y conserva el scheduler en cada ciclo omitido. Se desactiva automáticamente durante la pausa, las interacciones y las transiciones. Desactívalo si causa incompatibilidades.",
       "type": "bool",
       "default": true
     },
     "astral-divinity-auto-ldm": {
-      "name": "Astral Divinity: ULDM automatico",
-      "description": "Activa el ULDM nativo de Geometry Dash solo al cargar Astral Divinity (ID 58811846). Omite objetos marcados High Detail y desactiva particulas; no altera fisicas ni colisiones. Puedes desactivarlo para conservar calidad visual.",
+      "name": "Astral Divinity: ULDM automático",
+      "description": "Activa el ULDM nativo de Geometry Dash solo al cargar Astral Divinity (ID 58811846). Omite objetos marcados como High Detail y desactiva las partículas; no altera las físicas ni las colisiones. Desactívalo para conservar la calidad visual.",
       "type": "bool",
       "default": true
     },
     "glow-object-limit": {
-      "name": "Limite de glows a optimizar",
-      "description": "Cantidad maxima de sprites glow grandes que Render puede ocultar. Solo afecta al brillo: conserva el objeto principal, colisiones y triggers. 0 desactiva esta parte.",
+      "name": "Límite de brillos a optimizar",
+      "description": "Cantidad máxima de sprites de brillo grandes que Render puede ocultar. Solo afecta al brillo: conserva el objeto principal, las colisiones y los triggers. 0 desactiva esta optimización.",
       "type": "int",
       "default": 20,
       "min": 0,
@@ -206,15 +207,15 @@
       }
     },
     "adaptive-glow-budget": {
-      "name": "Aumentar glows en niveles densos",
-      "description": "En niveles con 100.000 objetos o mas, duplica el limite configurado hasta 64. Solo reduce sprites glow visibles; puede cambiar la apariencia.",
+      "name": "Aumentar el presupuesto de brillos en niveles densos",
+      "description": "En niveles con 100.000 objetos o más, duplica el límite configurado hasta un máximo de 64. Solo reduce sprites de brillo visibles y puede cambiar la apariencia.",
       "type": "bool",
       "default": true,
       "enable-if": "reduce-object-glow"
     },
     "draw-divide-profile": {
       "name": "Perfil de Draw Divide",
-      "description": "Auto agresivo mantiene hasta 60 FPS y baja a 45/30 si el nivel no sostiene el objetivo. Hz nativo prioriza fluidez alta; los modos fijos limitan el dibujo al objetivo elegido. Las reducciones automaticas se mantienen hasta salir del nivel para evitar oscilaciones.",
+      "description": "Auto agresivo mantiene hasta 60 FPS y baja a 45/30 si el nivel no sostiene el objetivo. Hz nativo prioriza la frecuencia de pantalla; los modos fijos limitan el dibujo al objetivo elegido. Las reducciones automáticas se mantienen hasta salir del nivel para evitar oscilaciones.",
       "type": "string",
       "default": "Auto agresivo (60/45/30)",
       "one-of": [

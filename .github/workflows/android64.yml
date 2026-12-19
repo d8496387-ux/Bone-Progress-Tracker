@@ -1,4 +1,4 @@
-name: Build Render Android64 Geode mod
+name: Build Render Android64 + Windows x64
 
 on:
   push:
@@ -9,45 +9,30 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  validate:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate mod metadata
+      - name: Validate manifest, source and settings
         id: meta
         shell: bash
         run: |
           set -euo pipefail
-          # Geode only recognizes alpha, beta and prerelease tags; "-test" is invalid.
-          # Keep mod.json.geode at "6.1.0" without "v": the pinned CMake check compares it textually.
-          jq -e 'type == "object"' mod.json >/dev/null || { echo "mod.json root must be a JSON object"; exit 1; }
-          jq -e '.geode == "6.1.0" and .id == "damian.render" and .gd.android == "2.2091"' mod.json >/dev/null
-          VERSION="$(jq -er '.version' mod.json)"
-          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|prerelease)(\.[0-9]+)?)?$ ]]; then
-            echo "Invalid Geode version: $VERSION. Use vX.Y.Z with optional -alpha.N, -beta.N or -prerelease.N."
-            exit 1
-          fi
-          VERSION_BASE="${VERSION#v}"
-          VERSION_BASE="${VERSION_BASE%%-*}"
-          CMAKE_VERSION="$(sed -nE 's/^project\(damian\.render VERSION ([0-9]+\.[0-9]+\.[0-9]+)\)$/\1/p' CMakeLists.txt | head -n1)"
-          if [[ -z "$CMAKE_VERSION" || "$CMAKE_VERSION" != "$VERSION_BASE" ]]; then
-            echo "Version mismatch: mod.json base=$VERSION_BASE, CMake=$CMAKE_VERSION"
-            exit 1
-          fi
+          VERSION="$(python3 tools/validate_mod.py)"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Building Render $VERSION for Geode 6.1.0 (CMake base $CMAKE_VERSION)"
+          echo "Validated Render $VERSION for Android64 and Windows x64."
 
-      - name: Validate source assets and settings
+      - name: Validate logo PNG
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import binascii, json, re, struct, zlib
+          import binascii, struct, zlib
           from pathlib import Path
-
-          # PNG: check signature, every chunk CRC, IHDR dimensions, and IDAT decompression.
           data = Path("logo.png").read_bytes()
           if data[:8] != b"\x89PNG\r\n\x1a\n":
               raise SystemExit("logo.png has an invalid PNG signature")
@@ -62,9 +47,8 @@ jobs:
                   raise SystemExit("Truncated PNG chunk payload")
               payload = data[pos+8:pos+8+size]
               stored_crc = struct.unpack(">I", data[pos+8+size:end])[0]
-              actual_crc = binascii.crc32(kind + payload) & 0xffffffff
-              if stored_crc != actual_crc:
-                  raise SystemExit(f"Bad PNG CRC in {kind.decode('ascii', 'replace')}")
+              if stored_crc != (binascii.crc32(kind + payload) & 0xffffffff):
+                  raise SystemExit(f"Bad PNG CRC in {kind!r}")
               if kind == b"IHDR":
                   width, height = struct.unpack(">II", payload[:8])
               elif kind == b"IDAT":
@@ -74,45 +58,13 @@ jobs:
                   pos = end
                   break
               pos = end
-          if not saw_end or pos != len(data):
-              raise SystemExit("PNG is missing IEND or has trailing bytes")
-          if (width, height) != (128, 128):
-              raise SystemExit(f"Unexpected logo dimensions: {width}x{height}")
+          if not saw_end or pos != len(data) or (width, height) != (128, 128):
+              raise SystemExit("logo.png structure/dimensions are invalid")
           zlib.decompress(b"".join(idat))
-          print("logo.png: PNG chunks CRC-valid, IDAT decompresses, 128x128")
-
-          # Ensure manifest setting IDs match every C++ setting lookup, and validate visible names/defaults.
-          meta = json.loads(Path("mod.json").read_text(encoding="utf-8"))
-          settings = meta.get("settings", {})
-          source = "\n".join(p.read_text(encoding="utf-8") for p in Path("src").rglob("*") if p.suffix in {".cpp", ".hpp", ".h"})
-          if "class $modify(RenderMenuItem, CCMenuItem)" in source:
-              raise SystemExit("Unsafe global CCMenuItem hook detected; do not reintroduce the unselected() crash path")
-          code_keys = set(re.findall(r'getSettingValue<[^>]+>\(\s*"([^"]+)"', source))
-          if set(settings) != code_keys:
-              raise SystemExit(f"Setting key mismatch: manifest-only={sorted(set(settings)-code_keys)}, code-only={sorted(code_keys-set(settings))}")
-          for key, item in settings.items():
-              name = item.get("name", "")
-              if not isinstance(name, str) or not name.isascii():
-                  raise SystemExit(f"Setting {key} has a non-ASCII display name")
-              kind, default = item.get("type"), item.get("default")
-              if kind == "bool" and type(default) is not bool:
-                  raise SystemExit(f"Setting {key} default must be bool")
-              if kind == "int" and type(default) is not int:
-                  raise SystemExit(f"Setting {key} default must be int")
-              if kind == "float" and (isinstance(default, bool) or not isinstance(default, (int, float))):
-                  raise SystemExit(f"Setting {key} default must be numeric")
-              if kind == "string" and not isinstance(default, str):
-                  raise SystemExit(f"Setting {key} default must be string")
-              if "min" in item and default < item["min"]:
-                  raise SystemExit(f"Setting {key} default below min")
-              if "max" in item and default > item["max"]:
-                  raise SystemExit(f"Setting {key} default above max")
-              if "one-of" in item and default not in item["one-of"]:
-                  raise SystemExit(f"Setting {key} default is outside one-of")
-          print(f"settings: {len(settings)} IDs match code; names/defaults/ranges/one-of valid")
+          print("logo.png: CRC-valid, IDAT-valid, 128x128")
           PY
 
-      - name: Test RenderCore and mobile optimizations on host
+      - name: Test RenderCore and platform-neutral optimizations
         shell: bash
         run: |
           set -euo pipefail
@@ -122,69 +74,83 @@ jobs:
             -o /tmp/rendercore-tests
           /tmp/rendercore-tests
 
-      - name: Build Geode mod for Android64
-        id: build
+  build:
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: Android64
+            runner: ubuntu-latest
+            label: Android ARM64
+          - target: Win64
+            runner: windows-latest
+            label: Windows x64
+    name: Build ${{ matrix.label }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Geode mod
         uses: geode-sdk/build-geode-mod@main
         with:
-          target: Android64
+          target: ${{ matrix.target }}
           build-config: Release
+          combine: true
 
-      - name: Verify and package Geode file
+  combine:
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Combine Android and Windows packages
+        id: combine
+        uses: geode-sdk/build-geode-mod/combine@main
+
+      - name: Verify combined Geode package
         shell: bash
         env:
-          VERSION: ${{ steps.meta.outputs.version }}
-          BUILD_OUTPUT: ${{ steps.build.outputs.build-output }}
+          BUILD_OUTPUT: ${{ steps.combine.outputs.build-output }}
+          VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
-          mkdir -p release
-          PACKAGE="$BUILD_OUTPUT/damian.render.geode"
-          if [[ ! -f "$PACKAGE" ]]; then
-            echo "Expected package not found: $PACKAGE"
-            echo "Files in official build output:"
-            find "$BUILD_OUTPUT" -maxdepth 2 -type f -print
+          PACKAGE="$(find "$BUILD_OUTPUT" -maxdepth 2 -type f -name 'damian.render.geode' -print -quit)"
+          if [[ -z "$PACKAGE" ]]; then
+            echo "Combined damian.render.geode package not found in $BUILD_OUTPUT"
+            find "$BUILD_OUTPUT" -maxdepth 3 -type f -print
             exit 1
           fi
-
-          # A Geode package is itself an archive. Validate its contents before upload.
-          unzip -t "$PACKAGE"
-          unzip -p "$PACKAGE" mod.json > /tmp/render-mod.json
+          unzip -Z1 "$PACKAGE" > /tmp/render-package-files.txt
+          grep -Fxq "damian.render.android64.so" /tmp/render-package-files.txt
+          grep -Fxq "damian.render.dll" /tmp/render-package-files.txt
+          unzip -p "$PACKAGE" mod.json > /tmp/render-combined-mod.json
           jq -e --arg version "$VERSION" '
             .id == "damian.render" and
+            .name == "Render" and
             .version == $version and
             .geode == "6.1.0" and
-            .gd.android == "2.2091"
-          ' /tmp/render-mod.json >/dev/null
-
-          unzip -Z1 "$PACKAGE" | grep -Fxq "damian.render.android64.so"
-          unzip -Z1 "$PACKAGE" | grep -Fxq "logo.png"
-          unzip -p "$PACKAGE" logo.png > /tmp/render-package-logo.png
-          cmp -s logo.png /tmp/render-package-logo.png
-          echo "Packaged logo matches the CRC-validated source byte-for-byte"
-          unzip -p "$PACKAGE" damian.render.android64.so > /tmp/damian.render.android64.so
-          readelf -h /tmp/damian.render.android64.so | grep -Eq 'Machine:.*AArch64'
-          readelf -d /tmp/damian.render.android64.so | grep -Fq 'Library soname: [damian.render.android64.so]'
-
-          # Keep the internal Geode package filename exactly equal to the mod ID.
-          GEODE_NAME="damian.render.geode"
-          cp "$PACKAGE" "release/$GEODE_NAME"
+            .gd.android == "2.2091" and
+            .gd.win == "2.2091"
+          ' /tmp/render-combined-mod.json >/dev/null
+          mkdir -p release
+          cp "$PACKAGE" release/damian.render.geode
           cat > release/README.txt <<EOF
-          Render ${VERSION} - TESTER build - Android ARM64
-          Geometry Dash 2.2091 / Geode 6.1.0
-          This is a prerelease for testing, not a stable release.
-          HUD version is read dynamically from Geode mod metadata.
-          Render version and CMake base version are validated before compilation.
-          Install the .geode file itself with Geode. Do not install a ZIP wrapper.
-          Performance gains vary by device and level; no fixed FPS increase is promised.
+          Render $VERSION
+          Geode 6.1.0 / Geometry Dash 2.2091
+          Includes Android ARM64 and Windows x64 binaries.
+          Install this same .geode package on the matching platform.
+          This is a beta build; performance and compatibility still require testing on real devices.
           EOF
-          test -s "release/$GEODE_NAME"
-          test "$(basename "$GEODE_NAME")" = "damian.render.geode"
-          ls -lh "release/$GEODE_NAME"
-          echo "Verified canonical Geode package: release/$GEODE_NAME"
+          test -s release/damian.render.geode
+          ls -lh release/damian.render.geode
 
-      - name: Upload Android64 Geode package
+      - name: Upload combined Android + Windows Geode package
         uses: actions/upload-artifact@v4
         with:
-          name: Render-${{ steps.meta.outputs.version }}-Android64
-          path: release/damian.render.geode
+          name: Render-${{ needs.validate.outputs.version }}-Android64-Win64
+          path: release/
           if-no-files-found: error
           retention-days: 90

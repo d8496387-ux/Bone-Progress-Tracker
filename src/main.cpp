@@ -1,3 +1,12 @@
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#endif
+
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
@@ -8,8 +17,13 @@
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 #include <Geode/modify/ShaderLayer.hpp>
 #include <Geode/cocos/misc_nodes/CCRenderTexture.h>
+#if defined(__ANDROID__)
 #include <Geode/cocos/platform/android/jni/JniHelper.h>
 #include <jni.h>
+#include <unistd.h>
+#elif defined(_WIN32)
+#include <windows.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -18,7 +32,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <string>
-#include <unistd.h>
+#include <thread>
 #include <utility>
 #include "renderer/RenderCore.hpp"
 #include "renderer/PerformanceExtremes.hpp"
@@ -45,7 +59,7 @@ std::uint8_t g_stableFpsSamples = 0;
 // after any failed validation, so another ShaderLayer cannot re-enable the risky path.
 bool g_shaderRtFaulted = false;
 
-struct AndroidDeviceInfo {
+struct RenderDeviceInfo {
     std::string manufacturer;
     std::string model;
     std::string brand;
@@ -54,7 +68,7 @@ struct AndroidDeviceInfo {
     long cpuCores = 0;
 };
 
-AndroidDeviceInfo g_deviceInfo;
+RenderDeviceInfo g_deviceInfo;
 bool g_deviceInfoReady = false;
 CCLabelBMFont* g_deviceLabel = nullptr;
 
@@ -169,6 +183,7 @@ void noteDrawDivideInteraction(
     g_drawDividePacer.reset();
 }
 
+#if defined(__ANDROID__)
 std::string readAndroidBuildString(JNIEnv* env, jclass buildClass, char const* fieldName) {
     auto const field = env->GetStaticFieldID(
         buildClass, fieldName, "Ljava/lang/String;"
@@ -205,7 +220,7 @@ std::string readAndroidBuildString(JNIEnv* env, jclass buildClass, char const* f
     return result;
 }
 
-void detectAndroidDevice() {
+void detectRenderDevice() {
     if (g_deviceInfoReady) {
         return;
     }
@@ -275,9 +290,50 @@ void detectAndroidDevice() {
     );
 }
 
+
+#elif defined(_WIN32)
+void detectRenderDevice() {
+    if (g_deviceInfoReady) {
+        return;
+    }
+
+    SYSTEM_INFO systemInfo{};
+    GetSystemInfo(&systemInfo);
+    g_deviceInfo.cpuCores = static_cast<long>(systemInfo.dwNumberOfProcessors);
+
+    MEMORYSTATUSEX memoryStatus{};
+    memoryStatus.dwLength = sizeof(memoryStatus);
+    if (GlobalMemoryStatusEx(&memoryStatus)) {
+        g_deviceInfo.ramBytes = static_cast<std::uint64_t>(memoryStatus.ullTotalPhys);
+    }
+
+    g_deviceInfo.manufacturer = "Windows";
+    g_deviceInfo.brand = "Windows";
+    g_deviceInfo.model = "PC x64";
+    g_deviceInfo.hardware = "Desktop";
+
+    g_deviceInfoReady = true;
+    log::info(
+        "Render device: Windows PC x64 | {} cores | {:.1f} GiB RAM",
+        std::max(0L, g_deviceInfo.cpuCores),
+        static_cast<double>(g_deviceInfo.ramBytes) / (1024.0 * 1024.0 * 1024.0)
+    );
+}
+#else
+void detectRenderDevice() {
+    if (g_deviceInfoReady) {
+        return;
+    }
+    g_deviceInfo.cpuCores = static_cast<long>(std::thread::hardware_concurrency());
+    g_deviceInfo.manufacturer = "Desktop";
+    g_deviceInfo.model = "PC";
+    g_deviceInfoReady = true;
+}
+#endif
+
 std::string detectedDeviceTier() {
     if (!g_deviceInfoReady) {
-        detectAndroidDevice();
+        detectRenderDevice();
     }
 
     auto const ramGiB =
@@ -436,7 +492,11 @@ std::string deviceDisplayName() {
         : g_deviceInfo.manufacturer;
 
     if (model.empty() && brand.empty()) {
+#if defined(_WIN32)
+        return "Windows PC";
+#else
         return "Android no identificado";
+#endif
     }
     if (model.empty()) {
         return brand;
@@ -495,8 +555,9 @@ unsigned int limitParticlePool(unsigned int requested) {
     return std::min(requested, g_cachedParticleCap);
 }
 
-float readAndroidDisplayRefreshRate() {
-    auto* vm = cocos2d::JniHelper::getJavaVM();
+float readPlatformDisplayRefreshRate() {
+#if defined(__ANDROID__)
+auto* vm = cocos2d::JniHelper::getJavaVM();
     if (!vm) {
         return 0.f;
     }
@@ -623,6 +684,35 @@ float readAndroidDisplayRefreshRate() {
         return 0.f;
     }
     return refreshRate;
+#elif defined(_WIN32)
+    DEVMODEW displayMode{};
+    displayMode.dmSize = sizeof(displayMode);
+
+    wchar_t const* deviceName = nullptr;
+    auto const activeWindow = GetActiveWindow();
+    auto const monitor = activeWindow
+        ? MonitorFromWindow(activeWindow, MONITOR_DEFAULTTONEAREST)
+        : nullptr;
+    MONITORINFOEXW monitorInfo{};
+    monitorInfo.cbSize = sizeof(monitorInfo);
+    if (monitor && GetMonitorInfoW(
+        monitor, reinterpret_cast<LPMONITORINFO>(&monitorInfo)
+    )) {
+        deviceName = monitorInfo.szDevice;
+    }
+
+    if (!EnumDisplaySettingsW(deviceName, ENUM_CURRENT_SETTINGS, &displayMode)) {
+        return 0.f;
+    }
+
+    auto const refreshRate = static_cast<float>(displayMode.dmDisplayFrequency);
+    if (!std::isfinite(refreshRate) || refreshRate < 30.f || refreshRate > 360.f) {
+        return 0.f;
+    }
+    return refreshRate;
+#else
+    return 0.f;
+#endif
 }
 
 rendercore::DrawDivideProfile selectedDrawDivideProfile() {
@@ -660,7 +750,7 @@ void updateDisplayRefreshRate(std::chrono::steady_clock::time_point now) {
     }
 
     g_lastRefreshProbe = now;
-    auto const detected = static_cast<double>(readAndroidDisplayRefreshRate());
+    auto const detected = static_cast<double>(readPlatformDisplayRefreshRate());
 
     if (!std::isfinite(detected) || detected < 30.0 || detected > 360.0) {
         g_displayRefreshHz = 0.0;
@@ -668,7 +758,7 @@ void updateDisplayRefreshRate(std::chrono::steady_clock::time_point now) {
     }
 
     if (std::abs(detected - g_displayRefreshHz) >= 0.1) {
-        log::info("Render detected Android display refresh rate: {:.1f} Hz", detected);
+        log::info("Render detected display refresh rate: {:.1f} Hz", detected);
     }
     g_displayRefreshHz = detected;
 }
@@ -2146,8 +2236,8 @@ class $modify(RenderPauseLayer, PauseLayer) {
     }
 };
 
-// ShaderLayer Android port:
-// setupShader(bool) has no Android hook address in the 2.2091 bindings, so this
+// ShaderLayer compatibility path:
+// setupShader(bool) is not exposed as a stable hook in the 2.2091 bindings, so this
 // hooks the virtual visit() instead. The game's stock setup has already created
 // m_renderTexture by the time it is visited. We replace that target once, keeping
 // aspect ratio and updating the same size fields used by ShaderLayer::visit/update.
@@ -2562,7 +2652,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         restoreObjectGlowReduction();
-        detectAndroidDevice();
+        detectRenderDevice();
         m_fields->ldmLevel = nullptr;
         m_fields->changedLevelLdmToggle = false;
         m_fields->originalLevelLdmToggle = false;
@@ -2700,7 +2790,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
 
         if (Mod::get()->getSettingValue<bool>("show-device-info")) {
             auto label = CCLabelBMFont::create(
-                "Android device | profile | mode", "chatFont.fnt"
+                "Device | profile | mode", "chatFont.fnt"
             );
             if (label) {
                 auto const size = CCDirector::sharedDirector()->getWinSize();

@@ -543,3 +543,24 @@ Actions run `50442050338` pasó metadatos y validación de PNG/21 ajustes, pero 
 - Host tests nuevos cubren el ID Astral, la opción activada/desactivada, el límite 100.000, opt-out y cap 64.
 - Mantener las pruebas de Android64, verificación de paquete y retest físico como estados separados.
 - El perfil Astral aprovecha el ULDM nativo del nivel, pero no debe describirse como una solución completa al overdraw de sus fondos transparentes.
+
+
+## 28. Port Windows x64, metadatos Geode y revisión de textos — v0.10.18-beta.1
+
+**Problemas detectados en la rama render antes del cambio:**
+- `mod.json` identificaba el mod como `Render TESTER`, aunque el repositorio lo presentaba como Render.
+- `mod.json.gd` declaraba solo `android: 2.2091`; faltaba `win`, por lo que el paquete no declaraba soporte de Windows.
+- `about.md` comenzaba con `v0.10.15-beta.1` mientras `mod.json` y `changelog.md` estaban en `v0.10.17-beta.1`.
+- Los nombres de ajustes omitían tildes y el workflow exigía ASCII, impidiendo corregir el español con Unicode.
+- `src/main.cpp` incluía JNI y `unistd.h` sin separar las cabeceras específicas de Android; el refresco de pantalla y la detección de hardware eran solo Android.
+
+**Cambios de v0.10.18-beta.1:**
+- Nombre visible unificado como `Render`; ID `damian.render` sin cambios para conservar las instalaciones y ajustes.
+- Versión `v0.10.18-beta.1` y CMake `0.10.18`; documentación y manifiesto sincronizados.
+- Manifiesto declara GD `2.2091` para Android y Windows.
+- Los includes JNI y POSIX quedan dentro de `__ANDROID__`; Windows usa `GetSystemInfo`, `GlobalMemoryStatusEx`, `MonitorFromWindow` y `EnumDisplaySettingsW`.
+- Detección de dispositivo renombrada a genérica; Windows informa CPU, RAM y refresco sin invocar Java/JNI.
+- Los nombres y descripciones de ajustes se corrigieron en español, con tildes. El validador exige texto UTF-8 no vacío en lugar de ASCII.
+- El workflow construye Android64 en Linux y Win64 en Windows, usa `combine: true` y combina ambas bibliotecas en un mismo `.geode`.
+
+**Verificación pendiente:** CI debe compilar los dos targets, validar que el paquete combinado incluya `damian.render.android64.so` y `damian.render.dll`, y subir el artefacto. La compilación Windows no equivale a una prueba de juego. No declarar el port como probado ni publicado en el índice de Geode hasta completar verificación y pruebas reales.
