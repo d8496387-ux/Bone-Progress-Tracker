@@ -1,35 +1,43 @@
-# Build Render for Android64
+# Build Render — Android ARM64 + Windows x64
 
-## Objetivo
-- Geode SDK 6.1.0
-- Android NDK configurado por la acción oficial de Geode
-- Geometry Dash Android 2.2.1 / 2.2091
-- Rama `render`
+## Versión y plataformas actuales
 
-## Avisos que no deben omitirse
+- Mod ID: `damian.render`
+- Versión fuente prevista: `v0.10.19-beta.1`
+- Geode SDK: `6.1.0`
+- Geometry Dash: `2.2091` para Android y Windows
+- Rama: `render`
+- Salida esperada: un único `damian.render.geode` con `damian.render.android64.so` y `damian.render.dll`
 
-1. **Etiqueta de versión:** `mod.json.version` debe ser `vX.Y.Z` o llevar uno de estos sufijos: `-alpha.N`, `-beta.N`, `-prerelease.N`. Geode no reconoce `-test`; el empaquetador puede crear un ZIP aunque el loader rechace la etiqueta. El workflow valida ahora este formato.
-2. **Versión objetivo de Geode:** en esta rama, `mod.json.geode` debe quedarse en `"6.1.0"`, sin `v`. Aunque `VersionInfo::parse` del loader admite un prefijo `v`, `GeodeFile.cmake` compara el valor acortado conservando ese prefijo, por lo que `"v6.1.0"` falla contra SDK `6.1.0`. Está confirmado por Actions run `50210263945` y el código CMake oficial.
-3. **Versión CMake:** `CMakeLists.txt` guarda solo la base numérica `0.10.13`; debe coincidir con la base de `mod.json.version`.
-4. **Logo:** valida firma, dimensiones, decodificación y CRC de cada chunk PNG. Un logo que parece correcto puede tener un CRC PLTE corrupto.
-5. **Ajustes:** las 20 claves de `mod.json.settings` deben coincidir exactamente con el código; valida tipos, valores predeterminados, rangos y `one-of`. Mantén ASCII en nombres para evitar glifos ausentes en la fuente del juego.
-6. **Integridad de binarios y recursos:** no copies Base64 manualmente. Valida todos los CRC del PNG, descomprime IDAT y compara el logo del paquete con el archivo fuente byte por byte. El PNG fuente actual es una reexportación optimizada de 32 colores del logo original; SHA-256 `747624bc4ca1d248ff07f88d3126e7ca49a086daafd7760a4fb3b39ee26ec5c1`. Confirma ELF AArch64 y SONAME. El artefacto `50218606732` fue rechazado por CRC de PLTE/IDAT pese a que Actions mostrara success; ese es el motivo de los nuevos controles.
+## Instrucciones obligatorias
 
-## Flujo de compilación y entrega
+1. Lee `RENDER_CONTINUITY.md` y `RENDER_AUDIT_2026-12-18.md` antes de editar metadatos, código, empaquetado o instalación.
+2. `mod.json.version` debe seguir la gramática aceptada por Geode: `vX.Y.Z` o sufijos `-alpha.N`, `-beta.N`, `-prerelease.N`. No uses `-test`.
+3. Mantén `mod.json.geode` exactamente en `6.1.0`, sin prefijo `v`, para este SDK.
+4. La versión base de `CMakeLists.txt` debe coincidir con la parte numérica de `mod.json.version`.
+5. Las 25 claves actuales de `mod.json.settings` deben coincidir con el código; valida tipos, valores predeterminados, rangos y listas `one-of`.
+6. El primer encabezado de versión de `about.md` y `changelog.md` debe coincidir con `mod.json.version`. El HUD debe leer `Mod::get()->getVersion().toVString()` y no una versión fija.
+7. Valida el logo PNG: firma, dimensiones 128×128, CRC de todos los chunks, IDAT descomprimible e igualdad byte a byte con el archivo empaquetado.
+8. Mantén JNI/POSIX aislados en Android; el adaptador Windows usa Win32 y enlaza `user32`.
 
-Render se compila en la rama `render`; `main` se mantiene por separado.
+## Flujo de GitHub Actions
 
-1. Lee `RENDER_CONTINUITY.md` y `RENDER_AUDIT_2026-12-18.md`.
-2. Valida metadatos y formato de versión.
-3. Ejecuta las pruebas host de RenderCore (`g++ -std=c++20`); CI debe detenerse si alguna falla.
-4. Ejecuta el build Android64 completo.
-5. Comprueba validación, pruebas host, compilación, verificación interna y subida del artefacto.
-6. Descarga el artefacto de la ejecución ligada al commit exacto.
-7. Valida ZIP, `mod.json`, PNG CRC/decodificación, igualdad byte a byte del logo empaquetado, ajustes, ELF64/AArch64, SONAME, tamaño y SHA-256.
-8. Solo entonces entrega el `.geode`.
-9. La prueba física en el teléfono es un estado separado; nunca la marques aprobada sin confirmación del usuario.
+1. Validar manifiesto, versión, encabezados actuales, paridad de ajustes y guardas por plataforma.
+2. Verificar el PNG y ejecutar las pruebas host C++20 con warnings como errores.
+3. Compilar Android ARM64 y Windows x64 en runners separados.
+4. Combinar ambas bibliotecas en un único paquete Geode.
+5. Verificar que el paquete incluya `damian.render.android64.so` y `damian.render.dll`, además de metadatos correctos en ambas plataformas.
 
+## Auditoría antes de entregar
 
-## RenderCore propio
+- Descargar solo el artefacto asociado al commit exacto que se va a entregar.
+- Comprobar ZIP exterior e interior, `mod.json`, versión, ID, Geode 6.1.0 y GD 2.2091 Android/Windows.
+- Confirmar ELF64 AArch64 y SONAME del SO Android, y presencia de la DLL Windows.
+- Validar CRC/IDAT del logo, igualdad con la fuente, tamaño del `.geode` y SHA-256.
+- Entregar el `.geode` interno, no el ZIP exterior de Actions.
 
-Lee RENDER_CORE_ROADMAP.md antes de tocar el backend. En v0.10.13-beta.1 Draw Divide usa getActualDeltaTime() como el original. Los botones CCMenuItem y GJBaseGameLayer::handleButton activan ventanas temporales de dibujo nativo completo; PauseLayer se excluye desde customSetup y las transiciones fuerzan un dibujo completo.
+La compilación no equivale a una prueba física en teléfono o PC. No marques rendimiento ni compatibilidad real como probados sin confirmación del usuario.
+
+## RenderCore
+
+Lee `RENDER_CORE_ROADMAP.md` antes de modificar el backend. RenderCore sigue siendo un analizador sombra; sus candidatos y ahorros teóricos no son fusiones reales de draw calls.

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.10.19-beta.1 — corregir versión visible y validación de Windows
+
+- Sube mod.json y CMake a v0.10.19-beta.1 / 0.10.19 para distinguir el paquete nuevo del Android-only anterior.
+- Corrige el validador de user32: ahora comprueba la sintaxis sin PRIVATE que realmente usa CMakeLists.txt.
+- Exige que la primera sección de about.md y changelog.md coincida con mod.json, en lugar de aceptar una versión actual enterrada en el historial.
+- Añade una guarda para asegurar que el HUD obtiene la versión desde los metadatos cargados por Geode.
+- Mantiene Android ARM64 y Windows x64 en un paquete combinado; compilación y auditoría todavía pendientes.
+
 ## v0.10.18-beta.1 — port Windows x64 y sincronización de metadatos
 
 - Cambia el nombre visible de «Render TESTER» a «Render».

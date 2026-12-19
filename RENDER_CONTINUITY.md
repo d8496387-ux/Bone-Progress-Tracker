@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-19 (America/Bogota) — Astral Divinity profile and adaptive glow budget v0.10.16-beta.1
+Last updated: 2026-12-19 (America/Bogota) — version display and Windows CI validation fix v0.10.19-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -11,7 +11,7 @@ This file is the persistent project handoff. At the beginning of every Render ta
 - Repository: https://github.com/d8496387-ux/Bone-Progress-Tracker
 - Working branch: `render`
 - Mod ID: `damian.render`
-- Project: Render, an experimental performance/diagnostics mod for Geometry Dash Android
+- Project: Render, an experimental performance/diagnostics mod for Geometry Dash Android and Windows x64
 - Main test phone: Xiaomi 11 Lite 5G NE, 90 Hz
 - Device ABI: Android ARM64 / `arm64-v8a`
 - Geometry Dash Android: 2.2.1, build/version `2.2091`
@@ -36,10 +36,11 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
 {
   "geode": "6.1.0",
   "gd": {
-    "android": "2.2091"
+    "android": "2.2091",
+    "win": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.16-beta.1"
+  "version": "v0.10.19-beta.1"
 }
 ```
 
@@ -100,8 +101,8 @@ Required checks:
 - Test the inner `.geode` as an archive (all members readable).
 - Validate `logo.png` dimensions, decode IDAT, and verify CRC on every PNG chunk (including PLTE); compare its bytes with the packaged copy. Never transcribe binary Base64 manually. The exact original logo SHA-256 is `1097bf603aa742a17d9bd6da325daa6f5d9510e97e646d082d5c71ee2ccde145`.
 - Validate all setting IDs, types, defaults, ranges, and one-of values against the C++ code; check names are ASCII. CI must enforce this.
-- Read the inner `mod.json` and confirm ID `damian.render`, exact intended Render version, Geode `6.1.0`, and Geometry Dash Android `2.2091`.
-- Extract the native library and confirm ELF64 / AArch64 (`arm64-v8a`) and exact SONAME.
+- Read the inner `mod.json` and confirm ID `damian.render`, exact intended Render version, Geode `6.1.0`, and Geometry Dash `2.2091` for Android and Windows.
+- Extract the Android library and confirm ELF64 / AArch64 (`arm64-v8a`) and exact SONAME; verify the Windows DLL is present.
 - Calculate SHA-256 and record package size/hash.
 - Deliver the actual `.geode` file, not the outer Actions ZIP.
 - If any check cannot be completed, say exactly what remains unverified and do not provide a download link.
@@ -133,10 +134,10 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 Read `RENDER_AUDIT_2026-12-18.md` before packaging or reinstalling Render. Do not reuse Actions artifact `50218606732`: it compiled, but independent CRC validation rejected its PNG.
 
 Hard stops for every future release:
-- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.13-beta.1`.
+- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.19-beta.1`.
 - Keep `mod.json.geode` exactly `6.1.0` without `v` for this pinned build. Runtime parser allowance does not override the CMake comparison.
 - Validate every PNG chunk CRC and decode the logo; visual appearance alone does not detect a corrupt PLTE.
-- Confirm all 20 setting IDs exactly match code, validate types/defaults/ranges/one-of, and keep the display names ASCII for the current game font.
+- Confirm all 25 setting IDs exactly match code, validate types/defaults/ranges/one-of, and keep the display names ASCII for the current game font.
 - A user-edited or manually repacked `.geode` is not a CI release. Build from the exact source commit, verify the latest Actions artifact, then keep device testing as a separate unconfirmed state.
 - Keep only one package with mod ID `damian.render`; Geode rejects duplicate IDs during queueing. Source: https://github.com/geode-sdk/geode/blob/3ec5843a9e313a697f15518189be01c3ad7d18d4/loader/src/loader/LoaderImpl.cpp.
 
@@ -572,3 +573,24 @@ Actions run `50442050338` pasó metadatos y validación de PNG/21 ajustes, pero 
 - Exact CMake diagnostic: target `damian.render` already used the plain `target_link_libraries` signature in Geode's `setup_geode_mod`; the added Windows dependency used keyword signature `PRIVATE`, which CMake rejects when mixed.
 - Corrected the Windows User32 dependency to the plain signature: `target_link_libraries(${PROJECT_NAME} user32)`.
 - Android ARM64 build had succeeded in the same run. Windows and combined package must be rebuilt before release.
+
+
+## 30. Version display and Windows CI validation correction — v0.10.19-beta.1 (2026-12-19)
+
+**Reported problem:** Geode/release information appeared to show older Render versions instead of the newest source version.
+
+**Verified source path:**
+- The in-game HUD builds its version label from `Mod::get()->getVersion().toVString()`; it does not hardcode an old release number.
+- `mod.json`, CMake, README, About and Changelog are synchronized to `v0.10.19-beta.1`.
+- CI now requires the first version heading in both About and Changelog to equal `mod.json.version`; checking only for a historical mention is insufficient.
+
+**Root cause of the stale build:**
+- Actions run `50524754639` failed in `Validate manifest, source and settings` before either platform build.
+- Exact diagnostic: `Windows User32 link dependency is missing`.
+- CMake used `target_link_libraries(${PROJECT_NAME} user32)`, while the validator still searched for the obsolete `PRIVATE user32` form. The validator blocked the new build.
+- The validator now checks the plain-signature line and guards the dynamic HUD version source.
+
+**Version bump and delivery boundary:**
+- Source metadata is bumped to `v0.10.19-beta.1` and CMake base `0.10.19` so the combined Android/Windows package is distinct from the previously delivered Android-only `v0.10.18-beta.1` package.
+- The new package is not ready until validation, host tests, both platform builds, combine and artifact inspection pass.
+- Device and PC testing remain separate; do not mark either as physically tested without user confirmation.

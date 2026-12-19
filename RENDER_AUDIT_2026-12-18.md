@@ -320,3 +320,15 @@ Run `50442050338`: metadata, PNG y los 21 ajustes pasaron. La compilación host 
 El registro de Geode v6.1.0 en Android 13 / arm64-v8a señala SIGILL en `libcocos2dcpp.so + 0xd654e8`, con símbolo `cocos2d::CCMenuItem::unselected() + 0x0`. La pila muestra `CCMenuItemSprite::unselected() + 0x10` y un frame intermedio no simbolizado. En la fuente del mod estaba instalado `RenderMenuItem : CCMenuItem`, que interceptaba justamente `unselected()` y llamaba al original. La coincidencia convierte al hook global en sospechoso principal. `Faulty Mod: <Unknown>` no permite atribución absoluta, así que se requiere un retest sin Render y otro con v0.10.15.
 
 La corrección elimina la modificación global CCMenuItem y su include, mantiene el gate de PauseLayer y el cooldown de GJBaseGameLayer, y añade un guard de CI para bloquear la reintroducción del hook. Build y validación de paquete pendientes.
+
+
+## Actualización de versión/CI — v0.10.19-beta.1 (2026-12-19)
+
+Se rastreó el informe de versiones antiguas hasta el flujo de compilación y los archivos de metadatos:
+- El código del HUD usa `Mod::get()->getVersion().toVString()`; el rótulo no contiene una versión fija.
+- Actions run `50524754639`, para el commit `cd95b4043e485d0d606bf804227e16b70c5578e3`, falló antes de iniciar las compilaciones de Android y Windows.
+- `tools/validate_mod.py` buscaba `target_link_libraries(${PROJECT_NAME} PRIVATE user32)`, mientras que CMake ya usaba la sintaxis plain `target_link_libraries(${PROJECT_NAME} user32)`. El validador desactualizado bloqueó el build.
+- Se prepara `v0.10.19-beta.1` con CMake `0.10.19`; ahora CI exige que el primer encabezado de About y Changelog sea la versión del manifiesto.
+- Se conserva el ID `damian.render` y la compatibilidad declarada Android/Windows.
+
+**Estado:** corrección fuente preparada; CI y artefacto combinado pendientes. No atribuir la versión nueva a una instalación sin comprobar el `mod.json` interno del `.geode` y confirmar su instalación.

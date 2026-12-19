@@ -22,8 +22,8 @@ match = re.search(r"^project\(damian\.render VERSION (\d+\.\d+\.\d+)\)$", cmake,
 base_version = version[1:].split("-", 1)[0]
 if not match or match.group(1) != base_version:
     raise SystemExit(f"Version mismatch: mod.json={base_version}, CMake={match.group(1) if match else 'missing'}")
-if "target_link_libraries(${PROJECT_NAME} PRIVATE user32)" not in cmake:
-    raise SystemExit("Windows User32 link dependency is missing")
+if not re.search(r"^target_link_libraries\(\$\{PROJECT_NAME\}\s+user32\)$", cmake, re.M):
+    raise SystemExit("Windows User32 link dependency is missing or has an unexpected CMake signature")
 
 source_files = [p for p in (ROOT / "src").rglob("*") if p.suffix in {".cpp", ".hpp", ".h"}]
 source = "\n".join(p.read_text(encoding="utf-8") for p in source_files)
@@ -58,6 +58,9 @@ for key, item in settings.items():
     if "one-of" in item and default not in item["one-of"]:
         raise SystemExit(f"Setting {key} default is outside one-of")
 
+if "Mod::get()->getVersion().toVString()" not in source:
+    raise SystemExit("HUD must read the loaded mod version from Geode metadata")
+
 if "class $modify(RenderMenuItem, CCMenuItem)" in source:
     raise SystemExit("Unsafe global CCMenuItem hook detected")
 if "#if defined(__ANDROID__)\n#include <Geode/cocos/platform/android/jni/JniHelper.h>" not in source:
@@ -70,6 +73,14 @@ for doc in ("about.md", "changelog.md"):
     content = (ROOT / doc).read_text(encoding="utf-8")
     if version not in content:
         raise SystemExit(f"{doc} does not mention current version {version}")
+    headings = re.findall(
+        r"^##\s+(v\d+\.\d+\.\d+(?:-(?:alpha|beta|prerelease)(?:\.\d+)?)?)\b",
+        content,
+        re.M,
+    )
+    if not headings or headings[0] != version:
+        first = headings[0] if headings else "none"
+        raise SystemExit(f"{doc} latest version heading is {first}; expected {version}")
 
 print(f"{version}")
 print(f"Validated {len(settings)} settings; Android ARM64 + Windows x64 metadata and platform guards are consistent.", file=sys.stderr)

@@ -1,5 +1,15 @@
 # Render
 
+## v0.10.19-beta.1
+
+- Corrige la validación de la dependencia Win32 para que coincida con la sintaxis CMake usada por Geode.
+- CI comprueba que la primera versión de About y Changelog coincida exactamente con mod.json, evitando encabezados antiguos por encima de la versión actual.
+- El HUD conserva la lectura dinámica de la versión del mod cargado por Geode; no usa un número fijo.
+- Mantiene un único paquete combinado para Android ARM64 y Windows x64. La nueva build debe superar CI y la auditoría del artefacto.
+- Conserva el ID damian.render y Geode SDK 6.1.0.
+
+# Render
+
 ## v0.10.18-beta.1
 
 - Unifica el nombre visible del mod como **Render** y sincroniza la versión actual en los metadatos y la documentación que muestra Geode.
