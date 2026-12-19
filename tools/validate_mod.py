@@ -108,6 +108,8 @@ if "g_cachedDrawDivideEnabled = false;" not in main_source:
     raise SystemExit("Saved Draw Divide settings must be ignored while the feature is suspended")
 if "scheduler->CCScheduler::update" in director_source or "this->calculateDeltaTime();" in director_source:
     raise SystemExit("Suspended Draw Divide must not manually advance the scheduler or Director clock")
+if "if (!shouldRender)" in director_source or "shouldRender =" in director_source:
+    raise SystemExit("Suspended Draw Divide must not contain a skipped-frame branch")
 if "CCDirector::drawScene();" not in director_source:
     raise SystemExit("Suspended Draw Divide must use the native complete draw path")
 interaction_start = main_source.find("void noteDrawDivideInteraction(")

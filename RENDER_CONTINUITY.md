@@ -652,7 +652,7 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 **Cambios:**
 - `drawDivideMaySkip()` devuelve siempre false en esta versión, independientemente del estado del ajuste y de los demás indicadores.
 - `refreshRuntimeSettings()` lee el ajuste para compatibilidad, avisa si el usuario lo tenía activado y fuerza `g_cachedDrawDivideEnabled = false`.
-- Los ciclos siguen siempre la ruta original `CCDirector::drawScene()`; la rama de actualización manual del scheduler queda inalcanzable.
+- Los ciclos siguen siempre la ruta original `CCDirector::drawScene()`; se elimina del hook toda la rama de omisión y actualización manual del scheduler.
 - La opción aparece como suspendida en Geode y su descripción aclara que el valor guardado no puede reactivar la función.
 - El test host reemplaza la expectativa de omisión permitida por una prueba que exige fail-closed incluso en gameplay estable. CI valida también que no vuelva la actualización manual del scheduler dentro del hook.
 

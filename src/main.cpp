@@ -2118,52 +2118,12 @@ class $modify(RenderDirector, CCDirector) {
             g_forceFullDrawNext
         );
 
-        bool shouldRender = true;
-        if (maySkipDraw && g_displayRefreshHz >= 30.0
-            && this->getTotalFrames() >= 150) {
-            // The Director's actual delta is stale on skipped cycles because
-            // the native drawScene timing path is not entered there. Use the
-            // monotonic interval between hook entries for the visual pacer.
-            shouldRender = g_drawDividePacer.shouldRender(
-                frameMs / 1000.0, g_displayRefreshHz, g_drawDivideTargetHz
-            );
+        // Defense in depth: even if the eligibility gate is accidentally
+        // changed later, this release never skips a native frame.
+        if (maySkipDraw) {
+            log::error("Draw Divide gate unexpectedly opened; native draw remains mandatory.");
         }
-        else {
-            g_drawDividePacer.reset();
-        }
-
-        if (!shouldRender) {
-            // Advance the Director's clock exactly once on a logic-only cycle.
-            // Otherwise getDeltaTime() can remain the last rendered frame's
-            // value and be reused on every skipped call, accelerating physics.
-            if (!this->isPaused()) {
-                this->calculateDeltaTime();
-                auto* scheduler = this->getScheduler();
-                if (scheduler) {
-                    scheduler->CCScheduler::update(this->getDeltaTime());
-                }
-            }
-
-            // Keep Cocos' native transition behavior, and force a complete
-            // Director draw on the following cycle after switching scenes.
-            if (this->getNextScene()) {
-                this->setNextScene();
-                g_forceFullDrawNext = true;
-                g_drawDividePacer.reset();
-            }
-
-            auto const updatedAt = std::chrono::steady_clock::now();
-            if (g_pauseMenuActive || g_gameplayPaused
-                || updatedAt < g_drawDivideInteractionCooldownUntil) {
-                g_forceFullDrawNext = true;
-                g_drawDividePacer.reset();
-            }
-
-            updateFpsCounter(this, now, frameMs);
-            return;
-        }
-
-        // Full native visit/clear/swap after an interaction or scene transition.
+        g_drawDividePacer.reset();
         g_forceFullDrawNext = false;
         CCDirector::drawScene();
 #if defined(__ANDROID__)

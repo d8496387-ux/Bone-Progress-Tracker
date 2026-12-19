@@ -372,7 +372,7 @@ La primera ejecución Actions `50531667830` se detuvo en la validación porque l
 
 **Nuevo comportamiento reportado:** con Draw Divide encendido, la pantalla se desplaza de lado a lado y regresa; al abrir la pausa aparece estática gris.
 
-**Corrección aplicada:** la función `drawDivideMaySkip()` ahora falla cerrada siempre. Además, `refreshRuntimeSettings()` ignora el valor persistido del ajuste y fuerza el estado de ejecución a false; si Geode conserva true de una instalación anterior, el mod registra un aviso. La ruta de Director continúa llamando a `CCDirector::drawScene()` en cada ciclo, sin actualizar manualmente CCScheduler ni llamar a `calculateDeltaTime()` en ciclos omitidos.
+**Corrección aplicada:** la función `drawDivideMaySkip()` ahora falla cerrada siempre. Además, `refreshRuntimeSettings()` ignora el valor persistido del ajuste y fuerza el estado de ejecución a false; si Geode conserva true de una instalación anterior, el mod registra un aviso. La ruta de Director llama a `CCDirector::drawScene()` en cada ciclo; se elimina del hook toda la rama de frames omitidos y actualización manual de CCScheduler.
 
 **Regresión cubierta:** el test host exige que no se omita un frame incluso si el usuario está en gameplay estable y el ajuste se solicita como true. El validador rechaza cualquier cambio que vuelva a permitir el gate, la actualización manual del scheduler o un default true.
 

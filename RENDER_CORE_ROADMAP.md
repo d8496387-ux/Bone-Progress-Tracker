@@ -145,7 +145,7 @@ Nunca interceptar o saltar `CCSpriteBatchNode::draw` ni emitir un draw alternati
 ### Draw Divide — suspensión temporal fail-closed (v0.10.22-beta.1)
 
 - Se suspende por completo la omisión de dibujos tras el reporte de desplazamiento lateral de la vista y estática gris en pausa.
-- `drawDivideMaySkip()` devuelve siempre false; el renderer nativo conserva todos los ciclos y el scheduler solo avanza dentro de `CCDirector::drawScene()`.
+- `drawDivideMaySkip()` devuelve siempre false; el hook ya no contiene una rama de frames omitidos y todos los ciclos pasan por el renderer nativo.
 - La configuración guardada true se ignora y se registra un aviso; el texto de Geode identifica la función como suspendida.
 - La suite host y CI verifican el gate fail-closed y prohíben la actualización manual del scheduler dentro de `RenderDirector`.
 - La reactivación exige rediseñar el pacing y validar cámara, trayectoria, velocidad, interacción y pausa en un dispositivo real.
