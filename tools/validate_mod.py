@@ -22,7 +22,7 @@ match = re.search(r"^project\(damian\.render VERSION (\d+\.\d+\.\d+)\)$", cmake,
 base_version = version[1:].split("-", 1)[0]
 if not match or match.group(1) != base_version:
     raise SystemExit(f"Version mismatch: mod.json={base_version}, CMake={match.group(1) if match else 'missing'}")
-if not re.search(r"^target_link_libraries\(\$\{PROJECT_NAME\}\s+user32\)$", cmake, re.M):
+if not re.search(r"^[ \t]*target_link_libraries\(\$\{PROJECT_NAME\}[ \t]+user32\)[ \t]*$", cmake, re.M):
     raise SystemExit("Windows User32 link dependency is missing or has an unexpected CMake signature")
 
 source_files = [p for p in (ROOT / "src").rglob("*") if p.suffix in {".cpp", ".hpp", ".h"}]

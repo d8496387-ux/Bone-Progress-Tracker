@@ -332,3 +332,8 @@ Se rastreó el informe de versiones antiguas hasta el flujo de compilación y lo
 - Se conserva el ID `damian.render` y la compatibilidad declarada Android/Windows.
 
 **Estado:** corrección fuente preparada; CI y artefacto combinado pendientes. No atribuir la versión nueva a una instalación sin comprobar el `mod.json` interno del `.geode` y confirmar su instalación.
+
+
+## Corrección del validador — indentación CMake (2026-12-19)
+
+Actions run `50525387392` falló en la validación de User32 porque la expresión regular inicial no admitía la indentación de cuatro espacios de la línea dentro del bloque `if (WIN32)`. El contenido de CMake era correcto; se amplió la expresión para aceptar espacios/tabs alrededor de la llamada, sin admitir la forma obsoleta con `PRIVATE`. El paquete v0.10.19-beta.1 continúa pendiente: esta ejecución no compiló ninguna plataforma.

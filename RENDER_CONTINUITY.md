@@ -594,3 +594,8 @@ Actions run `50442050338` pasó metadatos y validación de PNG/21 ajustes, pero 
 - Source metadata is bumped to `v0.10.19-beta.1` and CMake base `0.10.19` so the combined Android/Windows package is distinct from the previously delivered Android-only `v0.10.18-beta.1` package.
 - The new package is not ready until validation, host tests, both platform builds, combine and artifact inspection pass.
 - Device and PC testing remain separate; do not mark either as physically tested without user confirmation.
+
+
+## 31. CI follow-up — indentation in the User32 validation regex (2026-12-19)
+
+Actions run `50525387392` reached the updated validator but stopped with `Windows User32 link dependency is missing or has an unexpected CMake signature`. The CMake line was correct and indented inside `if (WIN32)`; the new regex incorrectly required it to start at column zero. The pattern now allows leading/trailing spaces and tabs while still checking the plain CMake signature. The current source version remains `v0.10.19-beta.1`; no package was produced by the failed run. Re-run full CI and verify both platform binaries before delivery.
