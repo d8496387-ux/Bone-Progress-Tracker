@@ -132,3 +132,11 @@ Nunca interceptar o saltar `CCSpriteBatchNode::draw` ni emitir un draw alternati
 - No se infiere que el contexto GL de escritorio sea GLES2 ni se reutilizan constantes/funciones GLES sin una implementación desktop específica.
 - Un futuro inventario OpenGL de Windows deberá investigar las APIs y extensiones que realmente usa Geometry Dash Windows, mantener las consultas en el hilo GL correcto y tener sus propias pruebas.
 - Esta separación es de compatibilidad de compilación/diagnóstico; no cambia la ruta nativa de dibujo ni activa el backend RenderCore.
+
+
+### Draw Divide — reloj por ciclo e input general (v0.10.21-beta.1)
+
+- El intervalo del pacer proviene de `steady_clock` medido entre entradas a `CCDirector::drawScene`; `getActualDeltaTime()` no se usa para pacing mientras se omite la ruta nativa.
+- Antes de cada `CCScheduler::update` de un ciclo omitido se llama `CCDirector::calculateDeltaTime()`, manteniendo sincronizado el reloj interno y evitando reutilizar el delta del último dibujo completo.
+- `CCDirector::noteInput` y `GJBaseGameLayer::handleButton` fuerzan un dibujo nativo completo y reinician la fase durante 250 ms. No se añade un hook global de CCMenuItem.
+- El ajuste queda apagado por defecto hasta que se validen artefactos visuales, velocidad y trayectoria en el dispositivo real.

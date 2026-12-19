@@ -402,6 +402,26 @@ void testDrawDividePacerTargetsNinetyHzFromTwoHundredFortyHz() {
     assert(rendered <= 91);
 }
 
+void testDrawDividePacerUsesPerLoopElapsedTimeWithJitter() {
+    rendercore::DrawDividePacer pacer;
+    std::size_t rendered = 0;
+    double totalElapsed = 0.0;
+
+    // 225 loop calls with alternating 300 Hz / 180 Hz intervals total
+    // approximately one second. The target follows elapsed time, not call count.
+    for (int i = 0; i < 225; ++i) {
+        auto const delta = (i % 2 == 0) ? (1.0 / 300.0) : (1.0 / 180.0);
+        totalElapsed += delta;
+        if (pacer.shouldRender(delta, 90.0)) {
+            ++rendered;
+        }
+    }
+
+    assert(totalElapsed > 0.99 && totalElapsed < 1.01);
+    assert(rendered >= 89);
+    assert(rendered <= 91);
+}
+
 void testDrawDividePacerStartsWithFullFrameAndReanchorsOnRefreshChange() {
     rendercore::DrawDividePacer pacer;
 
@@ -533,6 +553,7 @@ int main() {
     testTopScoreSelectorKeepsTwentyLargestAndStableTies();
     testTopScoreSelectorRejectsInvalidScoresAndOrdersLargestFirst();
     testDrawDividePacerTargetsNinetyHzFromTwoHundredFortyHz();
+    testDrawDividePacerUsesPerLoopElapsedTimeWithJitter();
     testDrawDividePacerFailsOpenAndResetsAfterHitch();
     testDrawDividePacerStartsWithFullFrameAndReanchorsOnRefreshChange();
     testDrawDividePacerFailsOpenForInvalidInputs();
@@ -542,6 +563,6 @@ int main() {
     testDrawDivideProfilesClampAndReset();
     testDrawDividePacerCanTargetFortyFiveFramesFromTwoFortyCalls();
     testDrawDivideSafetyGateRequiresStableIdleGameplay();
-    std::cout << "Render platform-neutral tests passed (29 cases).\n";
+    std::cout << "Render platform-neutral tests passed (30 cases).\n";
     return 0;
 }

@@ -178,9 +178,10 @@ private:
     bool m_configurationReady = false;
 };
 
-// Frame pacer for Draw Divide. Call once per director loop with real elapsed
-// wall time. It fails open on invalid rates and long stalls, and resets phase
-// when the display refresh rate changes.
+// Frame pacer for Draw Divide. Call once per director loop with the monotonic
+// wall-time interval between hook entries. Do not feed getActualDeltaTime here:
+// the Director clock is not advanced by a skipped native drawScene call.
+// Invalid rates and long stalls fail open; refresh/target changes re-anchor.
 class DrawDividePacer {
 public:
     bool shouldRender(double deltaSeconds, double refreshHz, double requestedTargetHz = 0.0) {

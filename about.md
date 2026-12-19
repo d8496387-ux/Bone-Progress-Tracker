@@ -1,5 +1,12 @@
 # Render
 
+## v0.10.21-beta.1
+
+- Corrige el reloj de Draw Divide: cada ciclo omitido actualiza el delta del Director antes de ejecutar el scheduler, evitando reutilizar el tiempo del último dibujo y acelerar la simulación.
+- El pacing visual usa el intervalo monotónico medido entre entradas a drawScene, no un getActualDeltaTime que queda desactualizado durante los ciclos omitidos.
+- El hook general de entrada del Director y el input de gameplay fuerzan un dibujo nativo completo durante el cooldown; esto protege también las rutas táctiles que no pasan por GJBaseGameLayer::handleButton.
+- Draw Divide queda desactivado por defecto mientras se completa el retest físico de artefactos y sincronización.
+
 ## v0.10.20-beta.1
 
 - Aísla el inventario GLES2 por plataforma: Android conserva las consultas activas y Windows compila un stub sin dependencias GLES.

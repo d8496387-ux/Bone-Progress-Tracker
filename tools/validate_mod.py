@@ -34,6 +34,10 @@ if set(settings) != code_keys:
         f"Setting key mismatch: manifest-only={sorted(set(settings)-code_keys)}, "
         f"code-only={sorted(code_keys-set(settings))}"
     )
+draw_divide_setting = settings.get("draw-divide", {})
+if draw_divide_setting.get("default") is not False:
+    raise SystemExit("Draw Divide must remain disabled by default until device retesting passes")
+
 for key, item in settings.items():
     name, description = item.get("name"), item.get("description")
     if not isinstance(name, str) or not name.strip() or name != name.strip():
@@ -80,6 +84,30 @@ if "Mod::get()->getVersion().toVString()" not in source:
 
 if "class $modify(RenderMenuItem, CCMenuItem)" in source:
     raise SystemExit("Unsafe global CCMenuItem hook detected")
+
+director_start = main_source.find("class $modify(RenderDirector, CCDirector)")
+director_end = main_source.find("class $modify(RenderPauseLayer, PauseLayer)")
+if director_start < 0 or director_end <= director_start:
+    raise SystemExit("RenderDirector Draw Divide hook is missing")
+director_source = main_source[director_start:director_end]
+if "void noteInput()" not in director_source or "CCDirector::noteInput();" not in director_source:
+    raise SystemExit("Draw Divide must force a full draw for general Director input")
+if "g_drawDividePacer.shouldRender(\\n                frameMs / 1000.0" not in director_source:
+    raise SystemExit("Draw Divide pacer must use monotonic per-loop elapsed time")
+if "this->getActualDeltaTime()" in director_source:
+    raise SystemExit("Draw Divide must not reuse Director actual delta while skipping frames")
+skip_start = director_source.find("if (!shouldRender)")
+skip_end = director_source.find("updateFpsCounter(this, now, frameMs);", skip_start)
+skip_source = director_source[skip_start:skip_end]
+if "this->calculateDeltaTime();" not in skip_source:
+    raise SystemExit("Skipped Draw Divide cycles must advance the Director clock before Scheduler::update")
+if skip_source.find("this->calculateDeltaTime();") > skip_source.find("scheduler->CCScheduler::update"):
+    raise SystemExit("Director delta must be refreshed before each skipped-cycle scheduler update")
+interaction_start = main_source.find("void noteDrawDivideInteraction(")
+interaction_end = main_source.find("#if defined(__ANDROID__)", interaction_start)
+interaction_source = main_source[interaction_start:interaction_end]
+if "g_forceFullDrawNext = true;" not in interaction_source:
+    raise SystemExit("Draw Divide input must force the next complete frame")
 if "#if defined(__ANDROID__)\n#include <Geode/cocos/platform/android/jni/JniHelper.h>" not in source:
     raise SystemExit("JNI headers must remain isolated to Android builds")
 if "#elif defined(_WIN32)" not in source or "EnumDisplaySettingsW" not in source:

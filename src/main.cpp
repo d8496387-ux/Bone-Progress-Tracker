@@ -174,12 +174,14 @@ void updatePerformanceGraph();
 void dismissFpsExtremesOverlay();
 
 void noteDrawDivideInteraction(
-    std::chrono::milliseconds cooldown = std::chrono::milliseconds(80)
+    std::chrono::milliseconds cooldown = std::chrono::milliseconds(250)
 ) {
     auto const until = std::chrono::steady_clock::now() + cooldown;
     if (until > g_drawDivideInteractionCooldownUntil) {
         g_drawDivideInteractionCooldownUntil = until;
     }
+    // The next Director call must present a complete native frame.
+    g_forceFullDrawNext = true;
     g_drawDividePacer.reset();
 }
 
@@ -2076,6 +2078,12 @@ void openPerformanceGraph(
 } // namespace
 
 class $modify(RenderDirector, CCDirector) {
+    void noteInput() {
+        // Catch all Director input, including touch paths outside gameplay.
+        noteDrawDivideInteraction(std::chrono::milliseconds(250));
+        CCDirector::noteInput();
+    }
+
     void drawScene() {
         auto const now = std::chrono::steady_clock::now();
         double frameMs = 0.0;
@@ -2108,11 +2116,11 @@ class $modify(RenderDirector, CCDirector) {
         bool shouldRender = true;
         if (maySkipDraw && g_displayRefreshHz >= 30.0
             && this->getTotalFrames() >= 150) {
-            // Match upstream Draw Divide: use the Director's actual clock.
-            // frameMs stays diagnostic-only and never drives the render phase.
+            // The Director's actual delta is stale on skipped cycles because
+            // the native drawScene timing path is not entered there. Use the
+            // monotonic interval between hook entries for the visual pacer.
             shouldRender = g_drawDividePacer.shouldRender(
-                this->getActualDeltaTime(), g_displayRefreshHz,
-                g_drawDivideTargetHz
+                frameMs / 1000.0, g_displayRefreshHz, g_drawDivideTargetHz
             );
         }
         else {
@@ -2120,8 +2128,11 @@ class $modify(RenderDirector, CCDirector) {
         }
 
         if (!shouldRender) {
-            // Match original Draw Divide's logic-only cycle.
+            // Advance the Director's clock exactly once on a logic-only cycle.
+            // Otherwise getDeltaTime() can remain the last rendered frame's
+            // value and be reused on every skipped call, accelerating physics.
             if (!this->isPaused()) {
+                this->calculateDeltaTime();
                 auto* scheduler = this->getScheduler();
                 if (scheduler) {
                     scheduler->CCScheduler::update(this->getDeltaTime());
@@ -2883,7 +2894,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
 
 class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     void handleButton(bool down, int button, bool isPlayer1) {
-        noteDrawDivideInteraction(std::chrono::milliseconds(80));
+        noteDrawDivideInteraction(std::chrono::milliseconds(250));
         GJBaseGameLayer::handleButton(down, button, isPlayer1);
     }
 

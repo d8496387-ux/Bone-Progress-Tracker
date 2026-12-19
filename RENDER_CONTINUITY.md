@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-19 (America/Bogota) — Windows GLES capability isolation v0.10.20-beta.1
+Last updated: 2026-12-19 (America/Bogota) — Draw Divide clock/input safety v0.10.21-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -616,3 +616,23 @@ Actions run `50525387392` reached the updated validator but stopped with `Window
 - Bump the source to `v0.10.20-beta.1` / CMake `0.10.20` so the eventual combined package is distinguishable from the Android-only `v0.10.19-beta.1` build.
 
 **Status:** source correction committed; full Android64 + Win64 build, combine, artifact inspection and PC runtime test remain separate gates. The native Geometry Dash renderer and RenderCore shadow-planning semantics are unchanged.
+
+
+## 33. Draw Divide — corregir delta de simulación y artefactos al tocar (v0.10.21-beta.1)
+
+**Reporte del tester (2026-12-19):** con Draw Divide activado aparece estática gris al tocar; la partida se acelera y el jugador cambia de posición.
+
+**Causa raíz identificada en el hook:**
+- El pacer leía `getActualDeltaTime()` aunque la ruta nativa de `CCDirector::drawScene` no se ejecuta en un ciclo omitido. Por tanto, ese valor no representa el intervalo entre llamadas omitidas.
+- En cada ciclo omitido se llamaba `CCScheduler::update(getDeltaTime())` sin refrescar primero el reloj del Director. `getDeltaTime()` podía conservar el delta de la última llamada nativa y reutilizarlo varias veces, avanzando la simulación más tiempo del transcurrido.
+- La protección anterior observaba `GJBaseGameLayer::handleButton`, pero no cubría por sí sola todas las rutas táctiles/teclado del Director.
+
+**Corrección preparada en v0.10.21-beta.1:**
+- El pacer recibe `frameMs / 1000`, medido con `steady_clock` entre entradas consecutivas al hook.
+- Antes del scheduler, cada ciclo omitido ejecuta `CCDirector::calculateDeltaTime()` para avanzar el reloj interno una sola vez y usar el delta actual de ese ciclo.
+- Se engancha `CCDirector::noteInput`; toda entrada fuerza el próximo dibujo nativo completo y rearma el pacer. El cooldown de gameplay se amplía a 250 ms.
+- Se mantiene el gate de pausa, escena pendiente y transición; no se reintroduce el hook global `CCMenuItem` que coincidió con el SIGILL histórico.
+- Draw Divide vuelve a quedar desactivado por defecto hasta el retest físico.
+- Se agrega un caso host con intervalos de llamada variables y validación CI para exigir el reloj, el scheduler y la protección de input.
+
+**Validación:** fuente preparada; host tests, compilaciones Android ARM64 + Windows x64, paquete combinado, auditoría del artefacto y retest físico siguen pendientes. No afirmar que la aceleración ni la estática ya estén resueltas en dispositivo antes de esa prueba.

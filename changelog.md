@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.10.21-beta.1 — sincronización de Draw Divide e input
+
+- Refresca el reloj de CCDirector en cada ciclo de simulación omitido antes de actualizar CCScheduler; evita que getDeltaTime repita el delta del último frame dibujado y acelere la física.
+- El pacer usa el tiempo monotónico real entre entradas a drawScene, porque getActualDeltaTime no se actualiza mientras se omite la ruta nativa.
+- Añade protección de input en CCDirector::noteInput y fuerza un dibujo completo tras cualquier entrada; amplía el cooldown de press/release de gameplay.
+- Añade prueba host con intervalos variables y guardas CI para el reloj, el input y el valor seguro por defecto.
+- Draw Divide queda desactivado por defecto hasta completar la validación física en Android y Windows.
+
 ## v0.10.20-beta.1 — aislamiento de diagnóstico GLES para Windows
 
 - Aísla `GLES2/gl2.h` y las llamadas GLES dentro de `__ANDROID__`.

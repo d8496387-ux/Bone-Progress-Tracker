@@ -3,7 +3,7 @@
 ## Versión y plataformas actuales
 
 - Mod ID: `damian.render`
-- Versión fuente prevista: `v0.10.20-beta.1`
+- Versión fuente prevista: `v0.10.21-beta.1`
 - Geode SDK: `6.1.0`
 - Geometry Dash: `2.2091` para Android y Windows
 - Rama: `render`
@@ -19,6 +19,7 @@
 6. El primer encabezado de versión de `about.md` y `changelog.md` debe coincidir con `mod.json.version`. El HUD debe leer `Mod::get()->getVersion().toVString()` y no una versión fija.
 7. Valida el logo PNG: firma, dimensiones 128×128, CRC de todos los chunks, IDAT descomprimible e igualdad byte a byte con el archivo empaquetado.
 8. Mantén JNI/POSIX y GLES2 aislados en Android; Windows usa Win32 y enlaza `user32`. El sondeo GLES2 devuelve un stub seguro y el panel indica "solo en Android" en PC.
+9. Draw Divide usa intervalos monotónicos entre llamadas a `drawScene`; cada ciclo omitido debe llamar `calculateDeltaTime()` antes de actualizar el scheduler. `CCDirector::noteInput` y `GJBaseGameLayer::handleButton` fuerzan dibujo completo tras la entrada. La opción queda apagada por defecto hasta validación física.
 
 ## Flujo de GitHub Actions
 

@@ -6,7 +6,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.20-beta.1",
+  "version": "v0.10.21-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android y Windows.",
   "links": {
@@ -182,9 +182,9 @@
     },
     "draw-divide": {
       "name": "Draw Divide (experimental)",
-      "description": "Activa Draw Divide durante el juego. Omite dibujos nativos redundantes y conserva el scheduler en cada ciclo omitido. Se desactiva automáticamente durante la pausa, las interacciones y las transiciones. Desactívalo si causa incompatibilidades.",
+      "description": "Opción experimental: limita los dibujos completos al objetivo elegido, pero conserva un ciclo de simulación por llamada. Cada entrada, pausa o transición fuerza un dibujo nativo completo. Mantén esta opción apagada si observas aceleración, saltos o artefactos.",
       "type": "bool",
-      "default": true
+      "default": false
     },
     "astral-divinity-auto-ldm": {
       "name": "Astral Divinity: ULDM automático",
