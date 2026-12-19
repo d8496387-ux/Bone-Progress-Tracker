@@ -489,3 +489,8 @@ Resultado: v0.10.7-beta.1 (source commit `09f958999cba18a16164426c2b83924f9c4ca8
 **Pruebas añadidas:** un caso para primer dibujo/reset/cambio de 90 a 120 Hz y otro para NaN, infinito, cero, negativo y Hz fuera de rango. La suite pasa de 23 a 25 casos.
 
 **Estado al crear este commit:** validación host, CI, compilación Android64, inspección del paquete y prueba física en Xiaomi pendientes. No afirmar que la estática esté resuelta en dispositivo hasta recibir confirmación.
+
+
+### Primer intento de CI v0.10.14 — corrección de registro de pruebas
+
+Actions run `50442050338` pasó metadatos y validación de PNG/21 ajustes, pero falló al compilar las pruebas host: los dos casos nuevos estaban definidos y el ejecutable no los invocaba desde `main()`; `-Werror=unused-function` detuvo el job. Se añadieron ambas llamadas al registro de casos. Android64 no se ejecutó en ese intento porque el job host falla antes.

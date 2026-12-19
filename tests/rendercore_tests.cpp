@@ -468,6 +468,8 @@ int main() {
     testTopScoreSelectorRejectsInvalidScoresAndOrdersLargestFirst();
     testDrawDividePacerTargetsNinetyHzFromTwoHundredFortyHz();
     testDrawDividePacerFailsOpenAndResetsAfterHitch();
+    testDrawDividePacerStartsWithFullFrameAndReanchorsOnRefreshChange();
+    testDrawDividePacerFailsOpenForInvalidInputs();
     testDrawDivideSafetyGateRequiresStableIdleGameplay();
     std::cout << "Render mobile optimization tests passed (25 cases).\n";
     return 0;

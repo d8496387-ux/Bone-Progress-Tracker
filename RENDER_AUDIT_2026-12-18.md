@@ -308,3 +308,8 @@ La revisión añade una garantía de presentación al rearmar Draw Divide: al in
 La validación de entrada conserva el comportamiento fail-open ante delta o Hz no finitos, delta no positivo y refrescos fuera de 30–360 Hz. Los hitches mayores de cuatro intervalos siguen generando un dibujo inmediato. El ajuste Draw Divide permanece desactivado por defecto. Se añaden dos pruebas host y el total pasa de 23 a 25.
 
 **Estado:** pendiente de CI/Android64, paquete, hashes y prueba física.
+
+
+### Diagnóstico del primer intento CI v0.10.14
+
+Run `50442050338`: metadata, PNG y los 21 ajustes pasaron. La compilación host falló porque las dos pruebas nuevas no estaban registradas en `main()`, provocando `-Werror=unused-function`. Se corrigió el registro; el build Android64 y la auditoría del paquete aún no se habían ejecutado.

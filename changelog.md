@@ -6,7 +6,7 @@
 - El acumulador empieza desde ese frame completo; evita que la primera llamada con delta pequeño se omita al salir de cooldown, pausa o cambio de modo de pantalla.
 - Conserva el fallback ante delta/Hz inválidos y los hitches; Draw Divide continúa desactivado por defecto.
 - Añade dos pruebas host: reactivación/reanclaje y fail-open para NaN, infinito, cero, negativo y Hz fuera de rango.
-- CI, build Android64 y auditoría del paquete pendientes.
+- Primer intento CI `50442050338`: validación de metadatos/recursos pasó; las pruebas host fallaron porque los dos casos nuevos no estaban invocados desde `main()`. Se registraron ambos casos; repetir CI, build Android64 y auditoría del paquete.
 ## v0.10.13-beta.1 — corrección de artefactos visuales al interactuar
 
 - El pacing usa CCDirector::getActualDeltaTime(), igual que el Draw Divide original.
