@@ -2,6 +2,7 @@
 #include "RenderCapabilities.hpp"
 #include "PerformanceExtremes.hpp"
 #include "MobileRenderOptimizations.hpp"
+#include "DrawDivideFrameGate.hpp"
 #include "DisplaySyncPlanner.hpp"
 
 #include <array>
@@ -497,16 +498,143 @@ void testDrawDividePacerCanTargetFortyFiveFramesFromTwoFortyCalls() {
     assert(pacer.shouldRender(1.0 / 240.0, 90.0, 30.0));
 }
 
-void testDrawDivideIsSuspendedAndAlwaysUsesNativeFrames() {
-    using rendercore::drawDivideMaySkip;
-    // Even the previously eligible state must stay on native full-frame drawing.
-    assert(!drawDivideMaySkip(true, true, false, false, false, false));
-    assert(!drawDivideMaySkip(false, true, false, false, false, false));
-    assert(!drawDivideMaySkip(true, false, false, false, false, false));
-    assert(!drawDivideMaySkip(true, true, true, false, false, false));
-    assert(!drawDivideMaySkip(true, true, false, true, false, false));
-    assert(!drawDivideMaySkip(true, true, false, false, true, false));
-    assert(!drawDivideMaySkip(true, true, false, false, false, true));
+rendercore::DrawDivideFrameContext makeEligibleDrawDivideContext() {
+    rendercore::DrawDivideFrameContext context{};
+    context.enabled = true;
+    context.inGameplay = true;
+    context.cachedSceneReady = true;
+    context.sceneSupportsReplay = true;
+    context.sceneVisible = true;
+    context.directorFrame = 200;
+    context.elapsedSeconds = 1.0 / 240.0;
+    context.refreshHz = 90.0;
+    context.targetHz = 45.0;
+    return context;
+}
+
+void testDrawDivideFrameGateRequiresWarmupAndCachedScene() {
+    rendercore::DrawDivideFrameGate gate;
+    auto context = makeEligibleDrawDivideContext();
+    context.directorFrame = 149;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.directorFrame = 150;
+    context.cachedSceneReady = false;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.cachedSceneReady = true;
+    assert(!gate.shouldReplayCachedScene(context)); // first eligible frame anchors
+    context.sceneVisible = false;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.sceneVisible = true;
+    assert(!gate.shouldReplayCachedScene(context));
+}
+
+void testDrawDivideFrameGateFailsOpenOutsideSafeGameplayStates() {
+    rendercore::DrawDivideFrameGate gate;
+    auto context = makeEligibleDrawDivideContext();
+    assert(!gate.shouldReplayCachedScene(context)); // first frame is complete
+    context.paused = true;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.paused = false;
+    context.sceneTransitionPending = true;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.sceneTransitionPending = false;
+    context.interactionCooldown = true;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.interactionCooldown = false;
+    context.forceFullDraw = true;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.forceFullDraw = false;
+    context.sceneSupportsReplay = false;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.sceneSupportsReplay = true;
+    context.sceneVisible = false;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.sceneVisible = true;
+    context.inGameplay = false;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.inGameplay = true;
+    context.enabled = false;
+    assert(!gate.shouldReplayCachedScene(context));
+}
+
+void testDrawDivideFrameGateReplaysAtFortyFiveHzFromTwoFortyHzLoop() {
+    rendercore::DrawDivideFrameGate gate;
+    auto context = makeEligibleDrawDivideContext();
+    std::size_t drawn = 0;
+    std::size_t replayed = 0;
+    for (int i = 0; i < 240; ++i) {
+        context.directorFrame = static_cast<unsigned int>(200 + i);
+        if (gate.shouldReplayCachedScene(context)) ++replayed;
+        else ++drawn;
+    }
+    assert(drawn >= 44 && drawn <= 46);
+    assert(replayed >= 194 && replayed <= 196);
+    assert(drawn + replayed == 240);
+}
+
+void testDrawDivideFrameGateHandlesThirtySevenPointFiveHzOnSixtyHzLoop() {
+    rendercore::DrawDivideFrameGate gate;
+    auto context = makeEligibleDrawDivideContext();
+    context.refreshHz = 75.0;
+    context.targetHz = 37.5;
+    context.elapsedSeconds = 1.0 / 60.0;
+    std::size_t drawn = 0;
+    std::size_t replayed = 0;
+    for (int i = 0; i < 600; ++i) {
+        context.directorFrame = static_cast<unsigned int>(200 + i);
+        if (gate.shouldReplayCachedScene(context)) ++replayed;
+        else ++drawn;
+    }
+    assert(drawn >= 370 && drawn <= 380);
+    assert(replayed + drawn == 600);
+}
+
+void testDrawDivideFrameGateReanchorsAfterInputAndHitch() {
+    rendercore::DrawDivideFrameGate gate;
+    auto context = makeEligibleDrawDivideContext();
+    assert(!gate.shouldReplayCachedScene(context));
+    bool replayed = false;
+    for (int i = 0; i < 8 && !replayed; ++i) {
+        replayed = gate.shouldReplayCachedScene(context);
+    }
+    assert(replayed);
+
+    context.forceFullDraw = true;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.forceFullDraw = false;
+    assert(!gate.shouldReplayCachedScene(context));
+    replayed = false;
+    for (int i = 0; i < 8 && !replayed; ++i) {
+        replayed = gate.shouldReplayCachedScene(context);
+    }
+    assert(replayed);
+
+    context.elapsedSeconds = 0.2;
+    assert(!gate.shouldReplayCachedScene(context)); // hitch fails open and resets
+    context.elapsedSeconds = 1.0 / 240.0;
+    assert(!gate.shouldReplayCachedScene(context)); // next frame re-anchors
+}
+
+void testDrawDivideFrameGateFailsOpenForInvalidPacingValues() {
+    rendercore::DrawDivideFrameGate gate;
+    auto context = makeEligibleDrawDivideContext();
+    assert(!gate.shouldReplayCachedScene(context));
+    context.elapsedSeconds = 0.0;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.elapsedSeconds = -1.0;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.elapsedSeconds = 1.0 / 240.0;
+    context.refreshHz = 0.0;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.refreshHz = 90.0;
+    context.targetHz = 1001.0;
+    assert(!gate.shouldReplayCachedScene(context));
+}
+
+void testDrawDividePacerAcceptsOneThousandFpsCustomTarget() {
+    rendercore::DrawDividePacer pacer;
+    assert(pacer.shouldRender(1.0 / 1000.0, 1000.0, 1000.0));
+    assert(pacer.shouldRender(1.0 / 1000.0, 1000.0, 1000.0));
 }
 
 void testAstralDivinityProfileMatchesOnlyItsOfficialLevelId() {
@@ -571,7 +699,13 @@ int main() {
     testDisplaySyncPlannerManualProfilesClampAndFlagCadence();
     testDisplaySyncPlannerRejectsUnsupportedRatesAndTargets();
     testDrawDividePacerCanTargetFortyFiveFramesFromTwoFortyCalls();
-    testDrawDivideIsSuspendedAndAlwaysUsesNativeFrames();
-    std::cout << "Render platform-neutral tests passed (32 cases).\n";
+    testDrawDivideFrameGateRequiresWarmupAndCachedScene();
+    testDrawDivideFrameGateFailsOpenOutsideSafeGameplayStates();
+    testDrawDivideFrameGateReplaysAtFortyFiveHzFromTwoFortyHzLoop();
+    testDrawDivideFrameGateHandlesThirtySevenPointFiveHzOnSixtyHzLoop();
+    testDrawDivideFrameGateReanchorsAfterInputAndHitch();
+    testDrawDivideFrameGateFailsOpenForInvalidPacingValues();
+    testDrawDividePacerAcceptsOneThousandFpsCustomTarget();
+    std::cout << "Render platform-neutral tests passed (40 cases).\n";
     return 0;
 }

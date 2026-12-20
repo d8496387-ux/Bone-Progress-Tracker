@@ -6,7 +6,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.23-beta.1",
+  "version": "v0.10.24-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android y Windows.",
   "links": {
@@ -181,8 +181,8 @@
       "default": true
     },
     "draw-divide": {
-      "name": "Draw Divide (suspendido)",
-      "description": "Temporalmente suspendido por regresiones visuales. Activar este interruptor NO reactiva la omisión de cuadros: Render siempre usa el dibujo nativo completo y no altera el reloj, el scheduler ni la física del juego.",
+      "name": "Draw Divide (replay de escena)",
+      "description": "Reduce la frecuencia de reconstrucción visual reutilizando una captura completa de la última escena. El CCDirector y su scheduler nativos siguen ejecutándose en todos los ciclos, por lo que las actualizaciones, colisiones, entrada y física no se omiten. Las animaciones visuales se actualizan menos veces y pueden verse menos fluidas. Experimental y desactivado por defecto; requiere confirmación en cada nueva versión.",
       "type": "bool",
       "default": false
     },
@@ -214,8 +214,8 @@
       "enable-if": "reduce-object-glow"
     },
     "draw-divide-profile": {
-      "name": "Perfil del sincronizador (solo diagnóstico)",
-      "description": "Calcula un objetivo según los Hz detectados. Auto alinea el objetivo con divisores enteros de la pantalla. Fijo y Personalizado pueden usar cadencias fraccionarias; se solicita confirmación antes de guardar. No cambia los Hz físicos ni activa Draw Divide, que sigue suspendido.",
+      "name": "Perfil de dibujo de Draw Divide",
+      "description": "Auto elige un objetivo alineado con divisores enteros de los Hz detectados. Los perfiles fijos y Personalizado pueden generar cadencia fraccionaria y piden confirmación. Solo controla la frecuencia de reconstrucción visual; el Director y scheduler nativos siguen ejecutándose en cada ciclo.",
       "type": "string",
       "default": "Auto agresivo (60/45/30)",
       "one-of": [
@@ -229,7 +229,7 @@
     },
     "draw-divide-custom-hz": {
       "name": "Objetivo personalizado (FPS)",
-      "description": "Solo se usa con el perfil Personalizado. Rango 20–1000 FPS; el objetivo nunca supera los Hz detectados. Si el perfil está activo, cada cambio solicita confirmación. Es solo diagnóstico mientras Draw Divide siga suspendido.",
+      "description": "Objetivo de frecuencia visual cuando se selecciona Personalizado. Rango 20–1000 FPS, limitado a los Hz detectados. No cambia la frecuencia física de la pantalla y puede producir cadencia irregular si no coincide con un divisor entero.",
       "type": "int",
       "default": 60,
       "min": 20,

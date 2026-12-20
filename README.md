@@ -1,6 +1,6 @@
 # Render — Geometry Dash (Android + Windows)
 
-**Versión candidata: `v0.10.23-beta.1`**
+**Versión candidata: `v0.10.24-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash 2.2091 · Android ARM64 (`arm64-v8a`) y Windows x64 (`Win64`).
 
@@ -11,13 +11,15 @@ El flujo de GitHub Actions compila ambas plataformas y combina las bibliotecas e
 ## Actualización
 
 - Mantén el ID `damian.render`; cambiarlo crearía otra instalación y otra configuración.
-- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.22-beta.1`.
+- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.24-beta.1`.
 - Si Geode conserva una copia antigua, reinstala el paquete combinado del mismo ID. No instales paquetes Android-only y Windows-only con el mismo ID uno encima del otro.
-- Los ajustes ya guardados pueden conservar valores anteriores: revisa Draw Divide y el perfil seleccionado después de actualizar. La nueva configuración predeterminada mantiene Draw Divide apagado.
+- Los ajustes ya guardados pueden conservar valores anteriores: revisa Draw Divide y el perfil seleccionado después de actualizar. Si Draw Divide estaba activado en una versión anterior, se restablece y requiere confirmación para esta versión.
 
 ## Draw Divide y optimización
 
-Draw Divide sigue suspendido y el juego conserva el dibujo nativo completo en cada ciclo. El nuevo planificador detecta 30–1000 Hz y calcula objetivos de sincronización, pero no controla el renderer ni modifica la simulación. Auto elige divisores enteros de la pantalla; los perfiles fijos y personalizados muestran una confirmación de riesgo. Render nunca cambia los Hz físicos del teléfono/monitor. No se omiten ciclos ni se actualiza el scheduler manualmente; el movimiento de cámara, los controles y la pausa deben probarse físicamente antes de reactivar cualquier ruta de omisión.
+Draw Divide usa una captura RGBA de la última escena completa para los ciclos visuales intermedios. La escena no se reconstruye en esos ciclos, pero CCDirector::drawScene() sigue ejecutándose: Geometry Dash calcula el delta real, actualiza el CCScheduler, procesa las actualizaciones de gameplay y realiza la presentación nativa. Render no llama al scheduler ni al reloj manualmente.
+
+La captura se renueva tras cada visita completa del nodo raíz y se presenta como un sprite de pantalla completa. Pausa, entrada, transiciones, grid, framebuffer no predeterminado, resolución distinta o textura inválida fuerzan el dibujo nativo. Auto usa divisores enteros de la frecuencia detectada. El ajuste permanece apagado por defecto y requiere confirmación explícita para esta versión; una frecuencia de dibujo menor reduce la fluidez de las animaciones sin saltarse la simulación del juego.
 
 RenderCore sigue siendo un analizador en sombra: sus candidatos y ahorros teóricos no se presentan como fusiones reales de draw calls.
 

@@ -12,6 +12,9 @@
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/cocos/draw_nodes/CCDrawNode.h>
+#include <Geode/cocos/sprite_nodes/CCSprite.h>
+#include <Geode/cocos/textures/CCTexture2D.h>
+#include <Geode/cocos/layers_scenes_transitions_nodes/CCTransition.h>
 #include <Geode/cocos/CCCamera.h>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/CCDirector.hpp>
@@ -19,11 +22,14 @@
 #include <Geode/modify/ShaderLayer.hpp>
 #include <Geode/cocos/misc_nodes/CCRenderTexture.h>
 #if defined(__ANDROID__)
+#include <GLES2/gl2.h>
+#include <EGL/egl.h>
 #include <Geode/cocos/platform/android/jni/JniHelper.h>
 #include <jni.h>
 #include <unistd.h>
 #elif defined(_WIN32)
 #include <windows.h>
+#include <gl/GL.h>
 #endif
 
 #include <algorithm>
@@ -32,6 +38,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <thread>
 #include <utility>
@@ -39,6 +46,7 @@
 #include "renderer/PerformanceExtremes.hpp"
 #include "renderer/MobileRenderOptimizations.hpp"
 #include "renderer/DisplaySyncPlanner.hpp"
+#include "renderer/DrawDivideFrameGate.hpp"
 #include "renderer/RenderCapabilities.hpp"
 #include <vector>
 
@@ -48,7 +56,7 @@ namespace {
 
 CCLabelBMFont* g_fpsLabel = nullptr;
 bool g_fpsSampleReady = false;
-unsigned int g_lastDirectorFrame = 0;
+std::uint64_t g_lastDirectorFrame = 0;
 std::chrono::steady_clock::time_point g_lastFpsSample{};
 
 double g_displayRefreshHz = 0.0;
@@ -84,8 +92,22 @@ unsigned int g_cachedParticleCap = 64;
 std::uint8_t g_cachedParticleInterval = 1;
 bool g_cachedShaderRtEnabled = false;
 bool g_cachedDrawDivideEnabled = false;
-rendercore::DrawDividePacer g_drawDividePacer{};
+bool g_confirmedDrawDivideEnabled = false;
+std::string g_drawDivideConfirmedVersion;
+rendercore::DrawDivideFrameGate g_drawDivideFrameGate{};
 rendercore::DisplaySyncPlanner g_displaySyncPlanner{};
+bool g_replayDrawDivideSnapshot = false;
+bool g_captureDrawDivideSnapshot = false;
+bool g_drawDivideSnapshotReady = false;
+CCTexture2D* g_drawDivideSnapshotTexture = nullptr;
+CCSprite* g_drawDivideSnapshotSprite = nullptr;
+CCNode* g_drawDivideSnapshotOwner = nullptr;
+CCNode* g_drawDivideVisitRoot = nullptr;
+std::uintptr_t g_drawDivideSnapshotContext = 0;
+int g_drawDivideSnapshotWidth = 0;
+int g_drawDivideSnapshotHeight = 0;
+std::uint64_t g_sceneDrawFrames = 0;
+std::chrono::steady_clock::time_point g_lastSceneDrawStart{};
 double g_drawDivideTargetHz = 0.0;
 bool g_drawDivideTargetAligned = false;
 std::string g_confirmedDrawDivideProfile = "Auto agresivo (60/45/30)";
@@ -178,6 +200,200 @@ std::uint32_t g_optimizedObjectGlowCount = 0;
 void updatePerformanceGraph();
 void dismissFpsExtremesOverlay();
 
+std::uintptr_t currentDrawDivideContextIdentity() noexcept {
+#if defined(__ANDROID__)
+    return reinterpret_cast<std::uintptr_t>(eglGetCurrentContext());
+#elif defined(_WIN32)
+    return reinterpret_cast<std::uintptr_t>(wglGetCurrentContext());
+#else
+    return 0;
+#endif
+}
+
+void releaseDrawDivideSnapshot(bool contextLost = false) {
+    if (g_drawDivideSnapshotSprite) {
+        g_drawDivideSnapshotSprite->release();
+        g_drawDivideSnapshotSprite = nullptr;
+    }
+    if (g_drawDivideSnapshotTexture) {
+        // Never let a wrapper delete a GL name from a different or absent context.
+        bool const ownsCurrentContext =
+            g_drawDivideSnapshotContext != 0
+            && currentDrawDivideContextIdentity() == g_drawDivideSnapshotContext;
+        if (contextLost || !ownsCurrentContext) {
+            g_drawDivideSnapshotTexture->m_uName = 0;
+        }
+        g_drawDivideSnapshotTexture->release();
+        g_drawDivideSnapshotTexture = nullptr;
+    }
+    g_drawDivideSnapshotOwner = nullptr;
+    g_drawDivideSnapshotContext = 0;
+    g_drawDivideSnapshotWidth = 0;
+    g_drawDivideSnapshotHeight = 0;
+    g_drawDivideSnapshotReady = false;
+}
+
+bool createDrawDivideSnapshotTexture(
+    int width,
+    int height,
+    CCSize const& windowSize
+) {
+    if (width <= 0 || height <= 0
+        || static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height)
+            > 16777216ull) {
+        return false;
+    }
+
+    auto* texture = new CCTexture2D();
+    if (!texture->initWithData(
+        nullptr,
+        kCCTexture2DPixelFormat_RGBA8888,
+        static_cast<unsigned int>(width),
+        static_cast<unsigned int>(height),
+        CCSizeMake(static_cast<float>(width), static_cast<float>(height))
+    )) {
+        texture->release();
+        return false;
+    }
+
+    auto* sprite = CCSprite::createWithTexture(texture);
+    if (!sprite) {
+        texture->release();
+        return false;
+    }
+    sprite->retain();
+    sprite->setAnchorPoint({0.f, 0.f});
+    sprite->setPosition({0.f, 0.f});
+    auto const textureSize = sprite->getContentSize();
+    if (textureSize.width <= 0.f || textureSize.height <= 0.f) {
+        sprite->release();
+        texture->release();
+        return false;
+    }
+    sprite->setScaleX(windowSize.width / textureSize.width);
+    sprite->setScaleY(windowSize.height / textureSize.height);
+    // glCopyTexSubImage2D stores the framebuffer's bottom row at v=0.
+    sprite->setFlipY(true);
+    sprite->setBlendFunc({GL_ONE, GL_ZERO});
+    texture->setAntiAliasTexParameters();
+
+    g_drawDivideSnapshotTexture = texture;
+    g_drawDivideSnapshotSprite = sprite;
+    g_drawDivideSnapshotWidth = width;
+    g_drawDivideSnapshotHeight = height;
+    return true;
+}
+
+bool isDefaultDrawDivideFramebufferBound() {
+#if defined(__ANDROID__)
+    GLint framebufferBinding = -1;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebufferBinding);
+    return framebufferBinding == 0;
+#elif defined(_WIN32)
+    auto const* extensions = reinterpret_cast<char const*>(glGetString(GL_EXTENSIONS));
+    if (!extensions) return false;
+    bool const supportsFramebufferObjects =
+        std::strstr(extensions, "GL_ARB_framebuffer_object") != nullptr
+        || std::strstr(extensions, "GL_EXT_framebuffer_object") != nullptr;
+    if (!supportsFramebufferObjects) return true;
+    GLint framebufferBinding = -1;
+    // GL_FRAMEBUFFER_BINDING_EXT / GL_FRAMEBUFFER_BINDING = 0x8CA6.
+    glGetIntegerv(0x8CA6, &framebufferBinding);
+    return framebufferBinding == 0;
+#else
+    return false;
+#endif
+}
+
+bool captureDrawDivideSnapshot(CCNode* sceneRoot) {
+#if defined(__ANDROID__) || defined(_WIN32)
+    auto const contextIdentity = currentDrawDivideContextIdentity();
+    if (contextIdentity == 0) {
+        g_drawDivideSnapshotReady = false;
+        return false;
+    }
+    if (g_drawDivideSnapshotTexture
+        && g_drawDivideSnapshotContext != 0
+        && g_drawDivideSnapshotContext != contextIdentity) {
+        releaseDrawDivideSnapshot(true);
+    }
+    auto* director = CCDirector::sharedDirector();
+    if (!director || !sceneRoot || sceneRoot != director->getRunningScene()) {
+        return false;
+    }
+
+    GLint viewport[4] = {0, 0, 0, 0};
+    GLint maximumTextureSize = 0;
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maximumTextureSize);
+    if (viewport[2] <= 0 || viewport[3] <= 0 || maximumTextureSize <= 0
+        || viewport[2] > maximumTextureSize || viewport[3] > maximumTextureSize) {
+        g_drawDivideSnapshotReady = false;
+        return false;
+    }
+
+    // Do not copy from an off-screen render target. The cached image must be
+    // the complete, final scene on the default framebuffer on both platforms.
+    if (!isDefaultDrawDivideFramebufferBound()) {
+        g_drawDivideSnapshotReady = false;
+        return false;
+    }
+
+    auto const winSize = director->getWinSize();
+    bool const dimensionsChanged =
+        !g_drawDivideSnapshotTexture
+        || viewport[2] != g_drawDivideSnapshotWidth
+        || viewport[3] != g_drawDivideSnapshotHeight;
+    if (dimensionsChanged) {
+        releaseDrawDivideSnapshot();
+        if (!createDrawDivideSnapshotTexture(viewport[2], viewport[3], winSize)) {
+            return false;
+        }
+    }
+
+    if (!g_drawDivideSnapshotTexture
+        || !glIsTexture(g_drawDivideSnapshotTexture->getName())
+        || g_drawDivideSnapshotTexture->getPixelsWide()
+            < static_cast<unsigned int>(viewport[2])
+        || g_drawDivideSnapshotTexture->getPixelsHigh()
+            < static_cast<unsigned int>(viewport[3])) {
+        releaseDrawDivideSnapshot(true);
+        return false;
+    }
+
+    // Record ownership before copying, including when the driver rejects the copy.
+    g_drawDivideSnapshotContext = contextIdentity;
+    // Use Cocos' GL state cache rather than raw glBindTexture calls. Reset
+    // unit 0 to a known state after the copy so later sprite draws cannot be
+    // skipped by a stale cached binding.
+    ccGLBindTexture2D(g_drawDivideSnapshotTexture->getName());
+    glCopyTexSubImage2D(
+        GL_TEXTURE_2D,
+        0,
+        0,
+        0,
+        viewport[0],
+        viewport[1],
+        viewport[2],
+        viewport[3]
+    );
+    auto const copyError = glGetError();
+    ccGLBindTexture2D(0);
+    if (copyError != GL_NO_ERROR) {
+        g_drawDivideSnapshotReady = false;
+        return false;
+    }
+
+    g_drawDivideSnapshotContext = contextIdentity;
+    g_drawDivideSnapshotOwner = sceneRoot;
+    g_drawDivideSnapshotReady = true;
+    return true;
+#else
+    (void)sceneRoot;
+    return false;
+#endif
+}
+
 void noteDrawDivideInteraction(
     std::chrono::milliseconds cooldown = std::chrono::milliseconds(250)
 ) {
@@ -185,9 +401,15 @@ void noteDrawDivideInteraction(
     if (until > g_drawDivideInteractionCooldownUntil) {
         g_drawDivideInteractionCooldownUntil = until;
     }
-    // The next Director call must present a complete native frame.
+    // The next Director call must render a complete scene, then refresh the cache.
     g_forceFullDrawNext = true;
-    g_drawDividePacer.reset();
+    g_drawDivideFrameGate.reset();
+    if (g_replayDrawDivideSnapshot) {
+        g_replayDrawDivideSnapshot = false;
+        g_captureDrawDivideSnapshot =
+            g_cachedDrawDivideEnabled && PlayLayer::get()
+            && !g_pauseMenuActive && !g_gameplayPaused;
+    }
 }
 
 #if defined(__ANDROID__)
@@ -481,12 +703,7 @@ void refreshRuntimeSettings() {
         !g_ultraLowDetailActive
         && mod->getSettingValue<bool>("shader-rt-cap")
         && !g_shaderRtFaulted;
-    if (mod->getSettingValue<bool>("draw-divide")) {
-        log::warn(
-            "Draw Divide is temporarily suspended; keeping native full-frame rendering."
-        );
-    }
-    g_cachedDrawDivideEnabled = false;
+    g_cachedDrawDivideEnabled = mod->getSettingValue<bool>("draw-divide");
 
     g_autoPauseOnCriticalLag =
         mod->getSettingValue<bool>("auto-pause-critical-lag");
@@ -741,12 +958,35 @@ double selectedDrawDivideCustomHz(){
     auto const mod=Mod::get();if(!mod)return 60.0;
     return static_cast<double>(std::clamp<std::int64_t>(mod->getSettingValue<std::int64_t>("draw-divide-custom-hz"),20,1000));
 }
-void updateDrawDivideTarget(double measuredFps){
-    auto const plan=g_displaySyncPlanner.update(measuredFps,g_displayRefreshHz,selectedDrawDivideProfile(),selectedDrawDivideCustomHz());
-    if(!plan.valid){g_drawDivideTargetHz=0.0;g_drawDivideTargetAligned=false;return;}
-    if(std::abs(plan.targetHz-g_drawDivideTargetHz)>=0.5||plan.refreshAligned!=g_drawDivideTargetAligned)
-        log::info("Render sync plan: {:.2f} FPS target on {:.2f} Hz display, {} cadence (divisor {})",plan.targetHz,plan.displayRefreshHz,plan.refreshAligned?"integer-divisor":"fractional",plan.refreshDivisor);
-    g_drawDivideTargetHz=plan.targetHz;g_drawDivideTargetAligned=plan.refreshAligned;
+void updateDrawDivideTarget(double measuredFps) {
+    auto const plan = g_displaySyncPlanner.update(
+        measuredFps,
+        g_displayRefreshHz,
+        selectedDrawDivideProfile(),
+        selectedDrawDivideCustomHz()
+    );
+    if (!plan.valid) {
+        g_drawDivideTargetHz = 0.0;
+        g_drawDivideTargetAligned = false;
+        g_drawDivideFrameGate.reset();
+        return;
+    }
+
+    bool const targetChanged =
+        std::abs(plan.targetHz - g_drawDivideTargetHz) >= 0.5
+        || plan.refreshAligned != g_drawDivideTargetAligned;
+    if (targetChanged) {
+        g_drawDivideFrameGate.reset();
+        log::info(
+            "Render Draw Divide target: {:.2f} scene FPS on {:.2f} Hz display, {} cadence (divisor {})",
+            plan.targetHz,
+            plan.displayRefreshHz,
+            plan.refreshAligned ? "integer-divisor" : "fractional",
+            plan.refreshDivisor
+        );
+    }
+    g_drawDivideTargetHz = plan.targetHz;
+    g_drawDivideTargetAligned = plan.refreshAligned;
 }
 
 void updateDisplayRefreshRate(std::chrono::steady_clock::time_point now) {
@@ -761,6 +1001,7 @@ void updateDisplayRefreshRate(std::chrono::steady_clock::time_point now) {
     if (!std::isfinite(detected) || detected < 30.0 || detected > 1000.0) {
         g_displayRefreshHz = 0.0;
         g_displaySyncPlanner.reset();
+        g_drawDivideFrameGate.reset();
         g_drawDivideTargetHz = 0.0;
         g_drawDivideTargetAligned = false;
         return;
@@ -768,6 +1009,7 @@ void updateDisplayRefreshRate(std::chrono::steady_clock::time_point now) {
 
     if (std::abs(detected - g_displayRefreshHz) >= 0.1) {
         log::info("Render detected display refresh rate: {:.1f} Hz", detected);
+        g_drawDivideFrameGate.reset();
     }
     g_displayRefreshHz = detected;
 }
@@ -803,7 +1045,8 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
         return;
     }
 
-    auto const target = g_displayRefreshHz;
+    auto const target = g_cachedDrawDivideEnabled && g_drawDivideTargetHz >= 20.0
+        ? g_drawDivideTargetHz : g_displayRefreshHz;
     auto const oldInterval = g_autoParticleInterval;
     bool const severeFrame = g_lastFrameMs >= 250.0
         || static_cast<double>(fps) < target * 0.60;
@@ -1043,7 +1286,8 @@ void updateFpsCounter(
         g_sessionPeakFrameMs = std::max(g_sessionPeakFrameMs, frameMs);
     }
 
-    auto const currentFrame = director->getTotalFrames();
+    // FPS reports full scene presentations; TPS below reports native gameplay loop calls.
+    auto const currentFrame = g_sceneDrawFrames;
     if (!g_fpsSampleReady) {
         g_lastDirectorFrame = currentFrame;
         g_lastGameplayLoopCalls = g_gameplayLoopCalls;
@@ -2085,6 +2329,60 @@ void openPerformanceGraph(
 void registerDrawDivideSettingListeners() {
     auto* mod=Mod::get(); if(!mod)return;
     g_confirmedDrawDivideProfile=mod->getSettingValue<std::string>("draw-divide-profile");
+    g_drawDivideConfirmedVersion =
+        mod->getSavedValue<std::string>("draw-divide-confirmed-version", "");
+    auto const currentVersion = mod->getVersion().toVString();
+    if (g_drawDivideConfirmedVersion != currentVersion) {
+        // Never carry an old, previously suspended "true" value into a new
+        // renderer implementation without a fresh explicit confirmation.
+        if (mod->getSettingValue<bool>("draw-divide")) {
+            mod->setSettingValue<bool>("draw-divide", false);
+        }
+        g_confirmedDrawDivideEnabled = false;
+    }
+    else {
+        g_confirmedDrawDivideEnabled = mod->getSettingValue<bool>("draw-divide");
+    }
+    g_cachedDrawDivideEnabled = g_confirmedDrawDivideEnabled;
+    listenForSettingChanges<bool>("draw-divide",[](bool enabled) {
+        if (enabled == g_confirmedDrawDivideEnabled) return;
+        auto* currentMod = Mod::get();
+        if (!currentMod) return;
+        if (!enabled) {
+            g_confirmedDrawDivideEnabled = false;
+            g_cachedDrawDivideEnabled = false;
+            g_drawDivideFrameGate.reset();
+            g_forceFullDrawNext = true;
+            g_replayDrawDivideSnapshot = false;
+            g_captureDrawDivideSnapshot = false;
+            releaseDrawDivideSnapshot();
+            return;
+        }
+
+        currentMod->setSettingValue<bool>("draw-divide", false);
+        createQuickPopup(
+            "Activar Draw Divide experimental",
+            "Render reutilizará una captura de la escena para reducir los dibujos completos. Geometry Dash seguirá ejecutando su Director, scheduler, controles y físicas nativos en cada ciclo. Las animaciones se actualizarán visualmente con menos frecuencia, por lo que el juego puede verse menos fluido. La captura ocupa memoria de vídeo y añade una copia de pantalla. No se ha probado aún en tu dispositivo. ¿Quieres activarlo?",
+            "Cancelar",
+            "Activar",
+            [](auto, bool confirmed) {
+                if (!confirmed) return;
+                auto* acceptedMod = Mod::get();
+                if (!acceptedMod) return;
+                g_confirmedDrawDivideEnabled = true;
+                g_drawDivideConfirmedVersion = acceptedMod->getVersion().toVString();
+                acceptedMod->setSavedValue<std::string>(
+                    "draw-divide-confirmed-version", g_drawDivideConfirmedVersion
+                );
+                acceptedMod->setSettingValue<bool>("draw-divide", true);
+                g_cachedDrawDivideEnabled = true;
+                g_drawDivideFrameGate.reset();
+                g_forceFullDrawNext = true;
+                g_replayDrawDivideSnapshot = false;
+                g_captureDrawDivideSnapshot = false;
+            }
+        );
+    });
     g_confirmedDrawDivideCustomHz=std::clamp<std::int64_t>(mod->getSettingValue<std::int64_t>("draw-divide-custom-hz"),20,1000);
     listenForSettingChanges<std::string>("draw-divide-profile",[](std::string value){
         if(value==g_confirmedDrawDivideProfile)return;
@@ -2092,7 +2390,7 @@ void registerDrawDivideSettingListeners() {
         if(value=="Auto agresivo (60/45/30)"||value=="Hz nativo"){g_confirmedDrawDivideProfile=value;return;}
         currentMod->setSettingValue<std::string>("draw-divide-profile",g_confirmedDrawDivideProfile);
         createQuickPopup("Confirmar perfil manual",
-            "Este perfil solo cambia el objetivo del planificador de diagnóstico. Draw Divide sigue suspendido: no se omiten cuadros, no se cambia la frecuencia física del teléfono/monitor y no se modifica la física del juego. Un objetivo que no coincida con un divisor entero de la pantalla podría producir cadencia irregular en una futura ruta de dibujo. No se garantiza que una implementación experimental esté libre de errores. ¿Quieres continuar?",
+            "Este perfil cambia la frecuencia de actualización visual. En los ciclos intermedios Render muestra la última captura completa de la escena; Geometry Dash sigue ejecutando su Director y scheduler nativos en todos los ciclos. La animación visual puede sentirse menos fluida y la copia de pantalla tiene un coste propio. Render no cambia los Hz físicos de la pantalla. ¿Quieres continuar?",
             "Cancelar","Estoy seguro",[value=std::move(value)](auto,bool confirmed){
                 if(!confirmed)return;g_confirmedDrawDivideProfile=value;
                 if(auto* acceptedMod=Mod::get())acceptedMod->setSettingValue<std::string>("draw-divide-profile",value);
@@ -2105,7 +2403,7 @@ void registerDrawDivideSettingListeners() {
         if(value==g_confirmedDrawDivideCustomHz)return;
         if(g_confirmedDrawDivideProfile!="Personalizado"){g_confirmedDrawDivideCustomHz=value;return;}
         currentMod->setSettingValue<std::int64_t>("draw-divide-custom-hz",g_confirmedDrawDivideCustomHz);
-        auto const warning="Vas a guardar "+std::to_string(value)+" FPS como objetivo personalizado. Esto no cambia los Hz reales de tu pantalla ni activa Draw Divide en esta versión. Si supera la frecuencia detectada, el planificador lo limitará a los Hz disponibles. Si no coincide con un divisor entero de la pantalla, la cadencia podría ser irregular. No se garantiza que una futura implementación esté libre de errores. ¿Confirmas?";
+        auto const warning="Vas a guardar "+std::to_string(value)+" FPS como objetivo visual. Los ciclos intermedios mostrarán la última captura completa; el Director y scheduler nativos seguirán ejecutándose en cada ciclo. El objetivo se limitará a los Hz disponibles y una cadencia no alineada puede verse irregular. No se cambia la frecuencia física de la pantalla. ¿Confirmas?";
         createQuickPopup("Confirmar objetivo personalizado",warning.c_str(),"Cancelar","Confirmar",[value](auto,bool confirmed){
             if(!confirmed)return;g_confirmedDrawDivideCustomHz=value;
             if(auto* acceptedMod=Mod::get())acceptedMod->setSettingValue<std::int64_t>("draw-divide-custom-hz",value);
@@ -2121,20 +2419,45 @@ $on_mod(Loaded) {
 
 class $modify(RenderDirector, CCDirector) {
     void noteInput() {
-        // Catch all Director input, including touch paths outside gameplay.
         noteDrawDivideInteraction(std::chrono::milliseconds(250));
         CCDirector::noteInput();
     }
 
     void drawScene() {
         auto const now = std::chrono::steady_clock::now();
-        double frameMs = 0.0;
+        double loopFrameMs = 0.0;
         if (g_lastDrawStart.time_since_epoch().count() != 0) {
-            frameMs = std::chrono::duration<double, std::milli>(
+            loopFrameMs = std::chrono::duration<double, std::milli>(
                 now - g_lastDrawStart
             ).count();
         }
         g_lastDrawStart = now;
+
+        // A long suspension can invalidate EGL/WGL texture names. Drop the
+        // snapshot without deleting a potentially reused name in the new context.
+        if (loopFrameMs > 1000.0) {
+            // A long pause can recycle a native context handle. Delete the GL
+            // name only when the current context is demonstrably still its owner.
+            bool const contextStillOwnsSnapshot =
+                g_drawDivideSnapshotContext != 0
+                && g_drawDivideSnapshotContext == currentDrawDivideContextIdentity();
+            releaseDrawDivideSnapshot(!contextStillOwnsSnapshot);
+            g_drawDivideFrameGate.reset();
+            g_forceFullDrawNext = true;
+        }
+        if (g_drawDivideSnapshotTexture
+            && g_drawDivideSnapshotContext != currentDrawDivideContextIdentity()) {
+            releaseDrawDivideSnapshot(true);
+            g_drawDivideFrameGate.reset();
+            g_forceFullDrawNext = true;
+        }
+
+        auto* runningScene = this->getRunningScene();
+        if (g_drawDivideSnapshotOwner
+            && g_drawDivideSnapshotOwner != runningScene) {
+            releaseDrawDivideSnapshot();
+            g_drawDivideFrameGate.reset();
+        }
 
         bool const inGameplay =
             PlayLayer::get() && !LevelEditorLayer::get()
@@ -2146,23 +2469,88 @@ class $modify(RenderDirector, CCDirector) {
         bool const hasPendingScene = this->getNextScene() != nullptr;
         bool const interactionCooldown =
             now < g_drawDivideInteractionCooldownUntil;
-        bool const maySkipDraw = rendercore::drawDivideMaySkip(
-            g_cachedDrawDivideEnabled,
-            inGameplay,
-            g_pauseMenuActive || g_gameplayPaused,
-            hasPendingScene,
-            interactionCooldown,
-            g_forceFullDrawNext
-        );
-
-        // Defense in depth: even if the eligibility gate is accidentally
-        // changed later, this release never skips a native frame.
-        if (maySkipDraw) {
-            log::error("Draw Divide gate unexpectedly opened; native draw remains mandatory.");
+        if (hasPendingScene) {
+            releaseDrawDivideSnapshot();
+            g_drawDivideFrameGate.reset();
         }
-        g_drawDividePacer.reset();
-        g_forceFullDrawNext = false;
+        if (!g_cachedDrawDivideEnabled && g_drawDivideSnapshotTexture) {
+            releaseDrawDivideSnapshot();
+            g_drawDivideFrameGate.reset();
+        }
+
+        bool snapshotReady = g_drawDivideSnapshotReady
+            && g_drawDivideSnapshotTexture
+            && g_drawDivideSnapshotSprite
+            && g_drawDivideSnapshotOwner == runningScene;
+        if (snapshotReady) {
+            GLint viewport[4] = {0, 0, 0, 0};
+            glGetIntegerv(GL_VIEWPORT, viewport);
+            if (viewport[2] != g_drawDivideSnapshotWidth
+                || viewport[3] != g_drawDivideSnapshotHeight) {
+                releaseDrawDivideSnapshot();
+                g_drawDivideFrameGate.reset();
+                g_forceFullDrawNext = true;
+                snapshotReady = false;
+            }
+        }
+        rendercore::DrawDivideFrameContext gateContext{};
+        gateContext.enabled = g_cachedDrawDivideEnabled;
+        gateContext.inGameplay = inGameplay;
+        gateContext.paused = g_pauseMenuActive || g_gameplayPaused || this->isPaused();
+        gateContext.sceneTransitionPending = hasPendingScene;
+        gateContext.interactionCooldown = interactionCooldown;
+        gateContext.forceFullDraw = g_forceFullDrawNext;
+        gateContext.cachedSceneReady = snapshotReady;
+        gateContext.sceneSupportsReplay =
+            runningScene
+            && runningScene->getGrid() == nullptr
+            && !typeinfo_cast<CCTransitionScene*>(runningScene);
+        gateContext.sceneVisible = runningScene && runningScene->isVisible();
+        gateContext.directorFrame = this->getTotalFrames();
+        gateContext.elapsedSeconds = loopFrameMs / 1000.0;
+        gateContext.refreshHz = g_displayRefreshHz;
+        gateContext.targetHz = g_drawDivideTargetHz;
+
+        g_replayDrawDivideSnapshot =
+            g_drawDivideFrameGate.shouldReplayCachedScene(gateContext);
+        g_captureDrawDivideSnapshot =
+            g_cachedDrawDivideEnabled
+            && inGameplay
+            && !hasPendingScene
+            && runningScene
+            && runningScene->getGrid() == nullptr
+            && !typeinfo_cast<CCTransitionScene*>(runningScene)
+            && runningScene->isVisible()
+            && g_displayRefreshHz >= 30.0
+            && g_drawDivideTargetHz >= 20.0;
+
+        // Clear only the previous request, before entering the native scheduler.
+        // Any input event raised during this scheduler update can set it again.
+        if (!g_replayDrawDivideSnapshot) {
+            g_forceFullDrawNext = false;
+        }
+
+        double renderedFrameMs = 0.0;
+        if (!g_replayDrawDivideSnapshot) {
+            if (g_lastSceneDrawStart.time_since_epoch().count() != 0) {
+                renderedFrameMs = std::chrono::duration<double, std::milli>(
+                    now - g_lastSceneDrawStart
+                ).count();
+            }
+            g_lastSceneDrawStart = now;
+            ++g_sceneDrawFrames;
+        }
+
+        // CRITICAL INVARIANT: every loop still enters the original Director.
+        // It calculates delta time, updates the native scheduler once, handles
+        // scene transitions, clears/presents the framebuffer and increments frames.
+        // Render only replaces the root scene's visit with a cached full-frame sprite.
+        g_drawDivideVisitRoot = runningScene;
         CCDirector::drawScene();
+        g_drawDivideVisitRoot = nullptr;
+
+        g_replayDrawDivideSnapshot = false;
+        g_captureDrawDivideSnapshot = false;
 #if defined(__ANDROID__)
         if (!g_glesCapabilities.ready && now >= g_nextGlesProbe) {
             g_nextGlesProbe = now + std::chrono::seconds(1);
@@ -2183,7 +2571,55 @@ class $modify(RenderDirector, CCDirector) {
             }
         }
 #endif
-        updateFpsCounter(this, now, frameMs);
+        updateFpsCounter(this, now, renderedFrameMs);
+    }
+};
+
+class $modify(RenderDrawDivideSceneNode, CCNode) {
+    void visit() {
+        // This hook is shared by all Cocos nodes, so keep the hot path to a
+        // single pointer comparison. Only the active root scene is special.
+        bool const isRunningRoot = this == g_drawDivideVisitRoot;
+
+        if (isRunningRoot && !this->isVisible()) {
+            releaseDrawDivideSnapshot();
+            g_drawDivideFrameGate.reset();
+            g_replayDrawDivideSnapshot = false;
+            g_captureDrawDivideSnapshot = false;
+        }
+
+        if (isRunningRoot && g_replayDrawDivideSnapshot
+            && this->isVisible()) {
+            bool const snapshotUsable =
+                g_drawDivideSnapshotReady
+                && g_drawDivideSnapshotSprite
+                && g_drawDivideSnapshotTexture;
+
+            if (snapshotUsable
+                && this->getGrid() == nullptr
+                && !typeinfo_cast<CCTransitionScene*>(this)) {
+                // This node is only a screen-space cached image. The native
+                // Director has already run the scheduler for this exact loop.
+                g_drawDivideSnapshotSprite->visit();
+                return;
+            }
+
+            // Fail open: never swap an empty frame if the cache is unavailable.
+            releaseDrawDivideSnapshot();
+            g_drawDivideFrameGate.reset();
+            g_replayDrawDivideSnapshot = false;
+            g_captureDrawDivideSnapshot = g_cachedDrawDivideEnabled;
+        }
+
+        CCNode::visit();
+
+        // Capture after the complete scene traversal but before the Director's
+        // notification overlay and buffer presentation. HUD notifications remain live.
+        if (isRunningRoot && g_captureDrawDivideSnapshot && this->isVisible()) {
+            if (!captureDrawDivideSnapshot(this)) {
+                g_drawDivideSnapshotReady = false;
+            }
+        }
     }
 };
 
@@ -2735,7 +3171,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_gameplayLoopCalls = 0;
         g_lastGameplayLoopCalls = 0;
         g_measuredTps = 0.0;
-        g_drawDividePacer.reset();
+        g_drawDivideFrameGate.reset();
         g_displaySyncPlanner.reset();
         g_drawDivideTargetHz = 0.0;
         g_drawDivideTargetAligned = false;
@@ -2874,7 +3310,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_pauseMenuActive = false;
         g_forceFullDrawNext = false;
         g_drawDivideInteractionCooldownUntil = {};
-        g_drawDividePacer.reset();
+        g_drawDivideFrameGate.reset();
         g_displaySyncPlanner.reset();
         g_drawDivideTargetHz = 0.0;
         g_drawDivideTargetAligned = false;

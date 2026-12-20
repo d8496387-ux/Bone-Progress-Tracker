@@ -1,12 +1,20 @@
 # Changelog
 
-## v0.10.23-beta.1 — planificador de Hz separado y seguro
+## v0.10.24-beta.1 — Draw Divide con replay de escena
 
-- Amplía la detección de frecuencia de pantalla de 30–360 a 30–1000 Hz en Android y Windows.
-- El modo automático calcula objetivos alineados con divisores enteros de la pantalla; se prueban frecuencias comunes y altas mediante tests host.
-- Añade modo personalizado 20–1000 FPS, límite automático a los Hz detectados y confirmaciones emergentes para cambios manuales.
-- El planificador es solo diagnóstico: no salta dibujos, no actualiza el scheduler manualmente y no cambia los Hz físicos del dispositivo.
-- Draw Divide continúa suspendido hasta que exista una ruta de presentación independiente y pruebas físicas.
+- Sustituye la omisión de ciclos del Director por la reproducción de una captura completa de la escena.
+- Mantiene exactamente una entrada al CCDirector nativo por ciclo: delta, CCScheduler, transiciones, presentación y contadores continúan en la ruta de Geometry Dash.
+- La visita raíz usa una imagen RGBA en los ciclos intermedios; entrada, pausa, transición, grid, viewport no coincidente, framebuffer no predeterminado o textura inválida fuerzan dibujo completo.
+- Añade consentimiento versionado para que un ajuste true guardado en versiones anteriores no active esta ruta sin confirmación.
+- Separa FPS de escena y TPS de gameplay, añade seis regresiones de gate y actualiza el enlace OpenGL de Windows.
+- El ajuste queda desactivado por defecto hasta probarlo físicamente en Android y Windows.
+
+## v0.10.23-beta.1 — planificador de Hz separado
+
+- Amplía la detección de frecuencia de pantalla de 30–360 a 30–1000 Hz.
+- Auto calcula objetivos mediante divisores enteros y Personalizado admite 20–1000 FPS, limitado a los Hz detectados.
+- Los perfiles manuales requieren confirmación y Render no cambia los Hz físicos del dispositivo.
+
 ## v0.10.22-beta.1 — suspensión de emergencia de Draw Divide
 
 - Desactiva los ciclos de dibujo omitidos incluso cuando el ajuste guardado de Geode está activado.

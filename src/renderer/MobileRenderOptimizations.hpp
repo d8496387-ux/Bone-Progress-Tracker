@@ -37,27 +37,6 @@ inline std::size_t effectiveGlowBudget(
     return std::min(kMaxGlowOptimizationCount, base * 2);
 }
 
-// Emergency fail-closed suspension after reported camera drift and gray
-// pause-screen artifacts. Keep the API for tests/future redesign, but always
-// use Geometry Dash's complete native draw path in this release.
-inline bool drawDivideMaySkip(
-    bool enabled,
-    bool inGameplay,
-    bool pauseMenuVisible,
-    bool sceneTransitionPending,
-    bool interactionCooldown,
-    bool forceFullDraw
-) noexcept {
-    (void)enabled;
-    (void)inGameplay;
-    (void)pauseMenuVisible;
-    (void)sceneTransitionPending;
-    (void)interactionCooldown;
-    (void)forceFullDraw;
-    return false;
-}
-
-
 // Keeps the highest-scoring Capacity entries in descending order.
 // Equal scores preserve input order; invalid/non-positive scores are ignored.
 template <typename Value, std::size_t Capacity>
@@ -98,9 +77,8 @@ private:
     std::size_t m_size = 0;
 };
 
-// Frame pacer for Draw Divide. Call once per director loop with the monotonic
-// wall-time interval between hook entries. Do not feed getActualDeltaTime here:
-// the Director clock is not advanced by a skipped native drawScene call.
+// Frame pacer for Draw Divide's scene replay path. The native Director and scheduler
+// still run on every loop; only the scene traversal is replaced by a cached frame.
 // Invalid rates and long stalls fail open; refresh/target changes re-anchor.
 class DrawDividePacer {
 public:
@@ -108,7 +86,7 @@ public:
         if (!std::isfinite(refreshHz) || refreshHz < 30.0 || refreshHz > 1000.0
             || !std::isfinite(deltaSeconds) || deltaSeconds <= 0.0
             || !std::isfinite(requestedTargetHz) || requestedTargetHz < 0.0
-            || requestedTargetHz > 360.0
+            || requestedTargetHz > 1000.0
             || (requestedTargetHz > 0.0 && requestedTargetHz < 20.0)) {
             reset();
             return true;

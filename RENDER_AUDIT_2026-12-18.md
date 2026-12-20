@@ -394,3 +394,44 @@ La primera ejecución Actions `50531667830` se detuvo en la validación porque l
 - Se añaden pruebas host para 17 frecuencias, cambios adaptativos de divisor, objetivos manuales/no alineados y rangos inválidos.
 - Draw Divide permanece fail-closed. No se reactiva la omisión de cuadros ni la actualización manual del scheduler.
 - CI y el artefacto combinado Android64 + Windows x64 deben superar Actions. Las pruebas físicas de cámara, controles, velocidad/posición, pausa y reanudación siguen pendientes.
+
+
+## Auditoría Draw Divide con replay de escena — v0.10.24-beta.1 (2026-12-19)
+
+### Invariante de simulación
+
+- RenderDirector::drawScene llama siempre a CCDirector::drawScene exactamente una vez.
+- Se elimina toda ruta manual a CCScheduler::update y calculateDeltaTime.
+- El motor mantiene su delta, update de scheduler, cambios de escena, notificaciones, contadores y presentación.
+- No se omite el ciclo de juego ni se ralentiza directamente la física, colisiones o lectura de input.
+
+### Invariante de presentación
+
+- Solo se sustituye la visita del nodo raíz por una textura RGBA de la escena anterior.
+- La captura se actualiza después de una visita raíz nativa completa y antes de los avisos del Director.
+- El sprite de replay es opaco (GL_ONE, GL_ZERO) para no depender del alpha del framebuffer.
+- Se sincroniza el binding de textura mediante ccGLBindTexture2D.
+- Se comprueba el framebuffer predeterminado en Android y en Windows cuando la extensión FBO está disponible.
+
+### Protección y límites
+
+- Se excluyen escenas con transición, grid, invisibilidad, pausa o input reciente.
+- Un cambio del tamaño del viewport invalida el caché antes de reproducirlo.
+- Textura no válida, falta de captura y suspensión larga fuerzan dibujo completo.
+- Se limita la captura a 16.7 MP; su coste de memoria puede alcanzar unos 64 MiB, además de la copia de imagen en cada reconstrucción visual.
+- El toggle permanece apagado por defecto. El permiso guardado se asocia a la versión exacta; una actualización no hereda automáticamente el consentimiento previo.
+
+### Pendiente
+
+- CI debe validar fuente, tests host, Android ARM64, Windows x64 y el paquete combinado.
+- Falta prueba física de rotación/resolución, orientación de la textura, cambio/recreación del contexto GL, shaders y FBO, cámara, jugador, input táctil, pausa, reanudación y transiciones.
+- No anunciar Draw Divide como probado hasta superar esas pruebas físicas.
+
+
+### Extensión de contexto GL y verificación de copia — v0.10.24-beta.1
+
+- Se enlaza EGL explícitamente en Android y OpenGL32 en Windows para consultar el contexto actual y copiar texturas.
+- Cada captura recuerda el EGLContext/HGLRC propietario. Al cambiar, Render invalida el nombre antiguo sin intentar eliminarlo en el contexto nuevo.
+- El resultado de glCopyTexSubImage2D se comprueba mediante glGetError; ante error, no se marca la captura como lista y el siguiente frame vuelve a la escena nativa.
+- Se eliminan las consultas glIsTexture por cada visita intermedia; la validación se conserva en la captura completa, reduciendo llamadas GL en el bucle de replay.
+- El validador ahora comprueba la dependencia EGL/OpenGL, los encabezados específicos de Android, el contexto propietario y los siete tests puros del gate. La suite ejecuta 40 casos únicos según el registro de main.

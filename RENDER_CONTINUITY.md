@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-19 (America/Bogota) — pure display-sync planner, Draw Divide still suspended v0.10.23-beta.1
+Last updated: 2026-12-19 (America/Bogota) — Draw Divide cached-scene replay redesign v0.10.24-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -40,7 +40,7 @@ For the current Geode 6.1.0 SDK build, use these exact values in `mod.json`:
     "win": "2.2091"
   },
   "id": "damian.render",
-  "version": "v0.10.19-beta.1"
+  "version": "v0.10.24-beta.1"
 }
 ```
 
@@ -134,10 +134,10 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 Read `RENDER_AUDIT_2026-12-18.md` before packaging or reinstalling Render. Do not reuse Actions artifact `50218606732`: it compiled, but independent CRC validation rejected its PNG.
 
 Hard stops for every future release:
-- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.19-beta.1`.
+- Reject `-test` and undocumented prerelease suffixes before building. Use the strict workflow regex; current candidate is `v0.10.24-beta.1`.
 - Keep `mod.json.geode` exactly `6.1.0` without `v` for this pinned build. Runtime parser allowance does not override the CMake comparison.
 - Validate every PNG chunk CRC and decode the logo; visual appearance alone does not detect a corrupt PLTE.
-- Confirm all 25 setting IDs exactly match code, validate types/defaults/ranges/one-of, and keep the display names ASCII for the current game font.
+- Confirm all 26 setting IDs exactly match code, validate types/defaults/ranges/one-of, and keep the display names ASCII for the current game font.
 - A user-edited or manually repacked `.geode` is not a CI release. Build from the exact source commit, verify the latest Actions artifact, then keep device testing as a separate unconfirmed state.
 - Keep only one package with mod ID `damian.render`; Geode rejects duplicate IDs during queueing. Source: https://github.com/geode-sdk/geode/blob/3ec5843a9e313a697f15518189be01c3ad7d18d4/loader/src/loader/LoaderImpl.cpp.
 
@@ -677,3 +677,21 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 **Límite:** Draw Divide continúa suspendido. `drawDivideMaySkip()` debe seguir devolviendo false; `RenderDirector::drawScene()` debe ejecutar `CCDirector::drawScene()` en todos los ciclos; no se permite avanzar el scheduler manualmente. El planificador no ejecuta ninguna ruta de simulación ni cambia la física del jugador.
 
 **Pruebas host nuevas:** frecuencias 30, 48, 50, 60, 72, 75, 90, 120, 144, 165, 240, 360, 400, 480, 500, 540 y 1000 Hz; step-down adaptativo; modos fijos, límites y valores no alineados; valores y refrescos inválidos. Las pruebas no sustituyen el test físico en Xiaomi ni en Windows.
+
+
+## 36. Draw Divide con replay de escena — v0.10.24-beta.1 (2026-12-19)
+
+**Arquitectura:** se elimina la ruta que salía antes de la llamada nativa al Director. Cada entrada a RenderDirector::drawScene acaba llamando exactamente una vez a CCDirector::drawScene. El delta, el único update del CCScheduler, los cambios de escena, la visita de notificaciones, el contador del Director y la presentación permanecen dentro de la implementación de Geometry Dash.
+
+**Replay visual:** un hook en CCNode::visit compara el nodo actual con g_drawDivideVisitRoot, que solo se establece alrededor de la llamada nativa. El hook tiene una comparación de puntero en los nodos normales y solo sustituye la visita del nodo raíz activo. En los ciclos intermedios, se visita un sprite opaco que muestra una copia RGBA del último frame completo.
+
+**Captura:** después de la visita raíz nativa y antes de las notificaciones del Director, Render copia el viewport con glCopyTexSubImage2D. La textura usa las dimensiones físicas del viewport y el sprite se escala al tamaño lógico de la ventana, invierte Y para corresponder a la orientación del framebuffer y utiliza blend GL_ONE, GL_ZERO para que un canal alpha no válido no haga transparente la captura. Los bindings pasan por ccGLBindTexture2D para mantener la caché de estado Cocos sincronizada.
+
+**Fail-open:** no se reproduce una captura durante pausa, cooldown de input, transición, scene grid, escena invisible, viewport cambiado, framebuffer fuera de pantalla, textura inválida o captura ausente. Tras un gap largo se invalida el nombre GL sin borrarlo en un contexto posiblemente nuevo. Un ajuste true de versiones anteriores se resetea; solo se recuerda una confirmación asociada a la versión exacta del mod.
+
+**Métricas:** FPS cuenta visitas completas de escena; TPS cuenta las llamadas del bucle de gameplay. Cuando Draw Divide está activo, el gobernador de partículas compara contra el objetivo visual para no interpretar el límite de dibujo como una pérdida de capacidad del juego.
+
+**Pruebas host:** se prueban warm-up, caché ausente, estado invisible, pausa, transición, input, grid, 240→45 FPS, 60→37.5 FPS, invalidación y límites. No pueden validar GL, el contexto EGL/WGL ni la presentación física. El toggle permanece apagado por defecto hasta que se pruebe en dispositivos reales.
+
+
+- 2026-12-19: v0.10.24-beta.1 Draw Divide redesign prepared on branch render. The Director's native call, delta, scheduler, transitions and present remain active on every loop; only the root-scene visit may replay an opaque RGBA texture. Added EGL/WGL context identity checks, framebuffer and viewport validation, GL-copy error handling, version-specific user consent, a pure frame gate, and host regression tests. CMake explicitly links EGL on Android and user32/opengl32 on Windows. CI and physical tests pending; do not call this device-verified.
