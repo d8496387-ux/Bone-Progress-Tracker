@@ -11,7 +11,7 @@ namespace rendercore {
 
 inline constexpr int kAstralDivinityLevelId = 58811846;
 inline constexpr std::size_t kMaxGlowOptimizationCount = 64;
-inline constexpr std::size_t kHeavyLevelObjectThreshold = 100000;
+inline constexpr std::size_t kHeavyLevelObjectThreshold = 50000;
 
 inline bool isAstralDivinityLevel(int levelId) noexcept {
     return levelId == kAstralDivinityLevelId;
