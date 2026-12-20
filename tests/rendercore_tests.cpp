@@ -652,8 +652,8 @@ void testAstralDivinityProfileMatchesOnlyItsOfficialLevelId() {
 
 void testAdaptiveGlowBudgetScalesOnlyDenseLevelsAndStaysBounded() {
     using rendercore::effectiveGlowBudget;
-    assert(effectiveGlowBudget(20, 99999, true) == 20);
-    assert(effectiveGlowBudget(20, 100000, true) == 40);
+    assert(effectiveGlowBudget(20, 49999, true) == 20);
+    assert(effectiveGlowBudget(20, 50000, true) == 40);
     assert(effectiveGlowBudget(20, 150000, false) == 20);
     assert(effectiveGlowBudget(40, 150000, true) == 64);
     assert(effectiveGlowBudget(100, 150000, true) == 64);
