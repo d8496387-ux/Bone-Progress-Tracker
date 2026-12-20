@@ -2168,8 +2168,13 @@ void installPauseGraphButton(
     PauseLayer* layer, CCObject* target, SEL_MenuHandler selector
 ) {
     if (!layer) return;
+#if GEODE_COMP_GD_VERSION >= 22090
     auto* root = static_cast<CCNode*>(layer->m_mainLayer);
     if (!root) root = layer;
+#else
+    // GD 2.2081 exposes no PauseLayer::m_mainLayer field.
+    auto* root = static_cast<CCNode*>(layer);
+#endif
     if (root->getChildByID("render-pause-graph-menu")) return;
 
     auto* label = CCLabelBMFont::create("GRAFICA", "chatFont.fnt");
@@ -2492,10 +2497,12 @@ $on_mod(Loaded) {
 }
 
 class $modify(RenderDirector, CCDirector) {
+#if GEODE_COMP_GD_VERSION >= 22090
     void noteInput() {
         noteDrawDivideInteraction(std::chrono::milliseconds(250));
         CCDirector::noteInput();
     }
+#endif
 
     void drawScene() {
         auto const now = std::chrono::steady_clock::now();
@@ -3193,7 +3200,11 @@ class $modify(RenderPlayLayer, PlayLayer) {
         this->pauseGame(false);
     }
 
+#if GEODE_COMP_GD_VERSION >= 22090
     bool init(GJGameLevel* level, bool dontCreateObjects) {
+#else
+    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
+#endif
         restoreObjectGlowReduction();
         detectRenderDevice();
         m_fields->ldmLevel = nullptr;
@@ -3232,7 +3243,11 @@ class $modify(RenderPlayLayer, PlayLayer) {
         }
 
         refreshRuntimeSettings();
+#if GEODE_COMP_GD_VERSION >= 22090
         if (!PlayLayer::init(level, dontCreateObjects)) {
+#else
+        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) {
+#endif
             if (m_fields->changedLevelLdmToggle && m_fields->ldmLevel) {
                 m_fields->ldmLevel->m_lowDetailModeToggled =
                     m_fields->originalLevelLdmToggle;
