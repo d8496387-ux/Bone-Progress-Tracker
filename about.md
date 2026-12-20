@@ -1,5 +1,11 @@
 # Render
 
+## v0.10.27-beta.1
+
+- Refuerza la optimización de decoración: duplica el presupuesto de brillos desde 50.000 objetos y lo limita a 64.
+- Ante lag crítico, el alivio automático puede ocultar temporalmente hasta 64 de los sprites de brillo más grandes; restaura el presupuesto configurado tras 4 segundos de FPS estables.
+- Mantiene el filtrado High Detail por LDM nativo y no elimina objetos de gameplay, triggers, colisiones ni físicas.
+
 ## v0.10.26-beta.1
 
 - Refuerza la caché de Draw Divide: compara origen X/Y, dimensiones físicas y tamaño lógico.
