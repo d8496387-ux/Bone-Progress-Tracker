@@ -725,3 +725,13 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - No se cambia Director/scheduler, delta, simulación, input ni presentación. El gate conserva su comportamiento fail-open.
 - Dos tests host cubren desplazamiento del viewport, cambio de tamaño lógico/físico, valores inválidos y tolerancia.
 - Versión `v0.10.26-beta.1`; 42 pruebas host. Draw Divide sigue desactivado por defecto, no disponible en iOS y pendiente de prueba visual en Android/Windows.
+
+## 39. Alivio adaptativo de decoración — v0.10.27-beta.1 (2026-12-20)
+
+- El presupuesto de glow adaptativo se activa desde 50.000 objetos cargados y duplica el límite configurado con tope de 64.
+- Se añade alivio visual temporal al gobernador existente: ante un fotograma de al menos 250 ms o FPS por debajo del 60 % del objetivo, si `automatic-emergency-relief` y `reduce-object-glow` están activos y el límite de brillos es mayor que cero, Render restaura la selección previa y oculta hasta los 64 sprites de brillo más grandes.
+- Tras ocho muestras estables (aprox. cuatro segundos), reconstruye la selección con el presupuesto normal del usuario. También revierte el alivio al desactivar el ajuste o salir del nivel.
+- La selección solo modifica `m_glowSprite->setVisible`; no elimina `GameObject`, no toca la capa principal, hitboxes, triggers, colisiones, scheduler ni física.
+- El LDM sigue usando el camino nativo de Geometry Dash para filtrar únicamente objetos marcados High Detail; los niveles Platformer siguen excluidos del ULDM automático.
+- Se actualizan textos de ajustes, README, About y pruebas de instalación. Las pruebas host conservan 42 casos y CI valida el umbral y la ruta del gobernador.
+- CI y pruebas físicas Android/Windows/iOS pendientes para esta versión; la compilación no equivale a validar el rendimiento real.
