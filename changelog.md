@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.10.26-beta.1 — invalidación completa de la caché Draw Divide
+
+- La captura ahora se identifica por origen X/Y y dimensiones del viewport físico, además del tamaño lógico de la ventana.
+- Si cambia cualquiera de esos datos, Render descarta el frame almacenado, fuerza una visita nativa completa y crea una captura nueva.
+- Añade dos pruebas host para origen, dimensiones, tamaño lógico, valores inválidos y tolerancia de coma flotante.
+- No cambia el ciclo del Director ni del scheduler; Draw Divide permanece desactivado por defecto y requiere confirmación versionada.
+- La prueba real en Android/Windows queda pendiente; CI no comprueba el comportamiento visual de OpenGL en dispositivo.
+
 ## v0.10.25-beta.2 — fusión multiplataforma con iOS
 
 - Añade el target oficial Geode iOS en runner macOS y compila ARM64 junto a Android64 y Win64.

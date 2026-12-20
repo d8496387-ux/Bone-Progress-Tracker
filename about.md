@@ -1,5 +1,11 @@
 # Render
 
+## v0.10.26-beta.1
+
+- Refuerza la caché de Draw Divide: compara origen X/Y, dimensiones físicas y tamaño lógico.
+- Ante rotación, desplazamiento del viewport o cambio de resolución, descarta la captura antigua, dibuja una escena nativa completa y vuelve a capturar.
+- Añade dos pruebas host para invalidación de geometría y tolerancia de redondeo. Sigue experimental, desactivada por defecto y sin validación física.
+
 ## v0.10.25-beta.2
 
 - Amplía el flujo oficial de compilación y fusión a Android ARM64, Windows x64 e iOS ARM64.

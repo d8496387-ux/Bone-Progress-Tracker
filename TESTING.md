@@ -1,4 +1,4 @@
-# Render v0.10.25-beta.1 — instalación y pruebas
+# Render v0.10.26-beta.1 — instalación y pruebas
 
 > **Antes de instalar:** usa únicamente el archivo `.geode` de la última ejecución Actions completa y exitosa. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.25-beta.1`, Geode `6.1.0` sin prefijo `v` y Geometry Dash Android `2.2091`.
 
@@ -39,3 +39,11 @@
 3. La compilación correcta no equivale a prueba real: falta instalación y carga de Geode en iPhone/iPad y comprobar HUD, menú, rendimiento y estabilidad.
 4. Confirma que el ajuste Draw Divide se mantenga desactivado en iOS y que un intento de activarlo se rechace con el aviso correspondiente. No declarar replay visual en iOS hasta portar EAGL.
 5. Mantén las pruebas físicas de Android y Windows separadas; los resultados de una plataforma no validan las otras.
+
+## Draw Divide — invalidación de geometría de captura (v0.10.26-beta.1)
+
+1. Con Draw Divide confirmado manualmente, inicia un nivel y verifica que los ciclos completos siguen actualizando la captura.
+2. Cambia la orientación de pantalla o el modo/tamaño de ventana mientras el juego está en ejecución; Render debe abandonar el replay, mostrar una escena nativa completa y crear una captura nueva.
+3. Cambia el origen X/Y del viewport manteniendo ancho y alto; la captura anterior no debe continuar reproduciéndose.
+4. Cambia el tamaño lógico de la ventana sin cambiar las dimensiones físicas y comprueba que también invalide la caché.
+5. Repite pausa, entrada táctil, reanudar y transición. No marques la prueba como aprobada sin comprobación visual en Android y Windows.

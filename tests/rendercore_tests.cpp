@@ -3,6 +3,7 @@
 #include "PerformanceExtremes.hpp"
 #include "MobileRenderOptimizations.hpp"
 #include "DrawDivideFrameGate.hpp"
+#include "DrawDivideSnapshotGeometry.hpp"
 #include "DisplaySyncPlanner.hpp"
 
 #include <array>
@@ -659,6 +660,38 @@ void testAdaptiveGlowBudgetScalesOnlyDenseLevelsAndStaysBounded() {
     assert(effectiveGlowBudget(0, 150000, true) == 0);
 }
 
+void testDrawDivideSnapshotGeometryTracksViewportAndLogicalWindow() {
+    using rendercore::DrawDivideSnapshotGeometry;
+    using rendercore::sameDrawDivideSnapshotGeometry;
+    DrawDivideSnapshotGeometry const original{0, 0, 1080, 2400, 360.f, 800.f};
+    assert(rendercore::isValidDrawDivideSnapshotGeometry(original));
+    assert(sameDrawDivideSnapshotGeometry(original, original));
+    auto shiftedX = original; shiftedX.viewportX = 12;
+    assert(!sameDrawDivideSnapshotGeometry(original, shiftedX));
+    auto shiftedY = original; shiftedY.viewportY = 8;
+    assert(!sameDrawDivideSnapshotGeometry(original, shiftedY));
+    auto resizedViewport = original; resizedViewport.viewportWidth = 2400; resizedViewport.viewportHeight = 1080;
+    assert(!sameDrawDivideSnapshotGeometry(original, resizedViewport));
+    auto resizedLogicalWindow = original; resizedLogicalWindow.logicalWidth = 400.f; resizedLogicalWindow.logicalHeight = 900.f;
+    assert(!sameDrawDivideSnapshotGeometry(original, resizedLogicalWindow));
+}
+
+void testDrawDivideSnapshotGeometryRejectsInvalidValuesAndAllowsFloatNoise() {
+    using rendercore::DrawDivideSnapshotGeometry;
+    using rendercore::isValidDrawDivideSnapshotGeometry;
+    using rendercore::sameDrawDivideSnapshotGeometry;
+    DrawDivideSnapshotGeometry const original{-4, 2, 1920, 1080, 640.f, 360.f};
+    auto rounded = original; rounded.logicalWidth += 0.005f; rounded.logicalHeight -= 0.005f;
+    assert(sameDrawDivideSnapshotGeometry(original, rounded));
+    auto changedBeyondTolerance = original; changedBeyondTolerance.logicalWidth += 0.02f;
+    assert(!sameDrawDivideSnapshotGeometry(original, changedBeyondTolerance));
+    auto invalidPixels = original; invalidPixels.viewportWidth = 0;
+    assert(!isValidDrawDivideSnapshotGeometry(invalidPixels));
+    auto invalidLogicalSize = original; invalidLogicalSize.logicalHeight = 0.f;
+    assert(!isValidDrawDivideSnapshotGeometry(invalidLogicalSize));
+    auto nonFiniteLogicalSize = original; nonFiniteLogicalSize.logicalWidth = std::numeric_limits<float>::infinity();
+    assert(!isValidDrawDivideSnapshotGeometry(nonFiniteLogicalSize));
+}
 void testDrawDividePacerFailsOpenAndResetsAfterHitch() {
     rendercore::DrawDividePacer pacer;
     assert(pacer.shouldRender(1.0 / 60.0, 90.0));
@@ -709,7 +742,9 @@ int main() {
     testDrawDivideFrameGateHandlesThirtySevenPointFiveHzOnSixtyHzLoop();
     testDrawDivideFrameGateReanchorsAfterInputAndHitch();
     testDrawDivideFrameGateFailsOpenForInvalidPacingValues();
+    testDrawDivideSnapshotGeometryTracksViewportAndLogicalWindow();
+    testDrawDivideSnapshotGeometryRejectsInvalidValuesAndAllowsFloatNoise();
     testDrawDividePacerAcceptsOneThousandFpsCustomTarget();
-    std::cout << "Render platform-neutral tests passed (40 cases).\n";
+    std::cout << "Render platform-neutral tests passed (42 cases).\n";
     return 0;
 }

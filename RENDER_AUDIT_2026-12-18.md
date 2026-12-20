@@ -472,3 +472,12 @@ La primera ejecución Actions `50531667830` se detuvo en la validación porque l
 - El validador comprueba que no queden llamadas CCMenuItemLabel::create, que el helper multiplataforma exista y que toggleAntiAlias solo quede en el bloque #else no-Apple.
 - Se conserva Draw Divide desactivado por defecto en iOS. La captura de escena EGL/WGL no se declara compatible con EAGL.
 - Esta corrección todavía requiere un run completo de validación, 40 tests, Android ARM64, Windows x64, iOS ARM64 y empaquetado de tres plataformas.
+
+## Draw Divide — validación de geometría del snapshot (v0.10.26-beta.1)
+
+- Hallazgo: la versión previa comparaba solamente ancho y alto del viewport. No detectaba cambios del origen X/Y ni del tamaño lógico de la ventana cuando las dimensiones físicas se mantenían.
+- Cambio: `DrawDivideSnapshotGeometry` compara origen X/Y, ancho/alto físico y ancho/alto lógico. Los tamaños lógicos deben ser finitos y positivos; se toleran diferencias de redondeo de hasta 0.01 unidades.
+- Integración: antes del replay y durante la captura se usa la misma comparación. Una diferencia libera la textura anterior, rearma el gate y obliga a presentar primero una escena nativa completa.
+- Pruebas: dos casos host cubren origen, dimensiones físicas, tamaño lógico, datos inválidos y ruido de coma flotante. La suite pasa de 40 a 42 casos.
+- Invariantes: cada ciclo sigue entrando una vez en `CCDirector::drawScene()`; no se añade actualización manual del scheduler ni se cambia la física. Draw Divide sigue fuera de iOS.
+- Estado: CI y pruebas físicas Android/Windows pendientes. El ajuste sigue apagado por defecto y pide consentimiento para v0.10.26-beta.1.

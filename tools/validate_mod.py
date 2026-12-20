@@ -139,6 +139,10 @@ if "auto const copyError = glGetError();" not in main_source:
     raise SystemExit("Snapshot copy must fail open when OpenGL reports an error")
 if "currentDrawDivideContextIdentity()" not in main_source:
     raise SystemExit("Snapshot textures must be tied to the current platform GL context")
+if '"renderer/DrawDivideSnapshotGeometry.hpp"' not in main_source:
+    raise SystemExit("Draw Divide must validate complete snapshot geometry")
+if "sameDrawDivideSnapshotGeometry" not in main_source or "g_drawDivideSnapshotGeometry" not in main_source:
+    raise SystemExit("Snapshot reuse must validate viewport origin, dimensions and logical window size")
 if "g_drawDivideConfirmedVersion" not in main_source or "draw-divide-confirmed-version" not in main_source:
     raise SystemExit("Old saved Draw Divide values must require version-specific confirmation")
 if 'g_cachedDrawDivideEnabled = mod->getSettingValue<bool>("draw-divide");' not in main_source:
@@ -168,14 +172,18 @@ required_draw_divide_tests = (
     "testDrawDivideFrameGateReanchorsAfterInputAndHitch",
     "testDrawDivideFrameGateFailsOpenForInvalidPacingValues",
     "testDrawDividePacerAcceptsOneThousandFpsCustomTarget",
+    "testDrawDivideSnapshotGeometryTracksViewportAndLogicalWindow",
+    "testDrawDivideSnapshotGeometryRejectsInvalidValuesAndAllowsFloatNoise",
 )
 if '#include "DrawDivideFrameGate.hpp"' not in tests_source:
     raise SystemExit("Host tests must include the pure Draw Divide frame gate")
+if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
+    raise SystemExit("Host tests must include the Draw Divide snapshot geometry validator")
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (40 cases)." not in tests_source:
-    raise SystemExit("Host test count has not been updated for the Draw Divide redesign")
+if "Render platform-neutral tests passed (42 cases)." not in tests_source:
+    raise SystemExit("Host test count has not been updated for Draw Divide snapshot geometry validation")
 
 interaction_start = main_source.find("void noteDrawDivideInteraction(")
 interaction_end = main_source.find("#if defined(__ANDROID__)", interaction_start)

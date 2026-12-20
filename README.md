@@ -1,6 +1,6 @@
 # Render — Geometry Dash (Android + Windows + iOS)
 
-**Versión candidata: `v0.10.25-beta.2`**
+**Versión candidata: `v0.10.26-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash 2.2091 · Android ARM64 (`arm64-v8a`), Windows x64 (`Win64`) e iOS ARM64.
 
@@ -26,7 +26,7 @@ Draw Divide no está disponible en la compilación iOS de esta versión: su ruta
 
 Draw Divide usa una captura RGBA de la última escena completa para los ciclos visuales intermedios. La escena no se reconstruye en esos ciclos, pero CCDirector::drawScene() sigue ejecutándose: Geometry Dash calcula el delta real, actualiza el CCScheduler, procesa las actualizaciones de gameplay y realiza la presentación nativa. Render no llama al scheduler ni al reloj manualmente.
 
-La captura se renueva tras cada visita completa del nodo raíz y se presenta como un sprite de pantalla completa. Pausa, entrada, transiciones, grid, framebuffer no predeterminado, resolución distinta o textura inválida fuerzan el dibujo nativo. Auto usa divisores enteros de la frecuencia detectada. El ajuste permanece apagado por defecto y requiere confirmación explícita para esta versión; una frecuencia de dibujo menor reduce la fluidez de las animaciones sin saltarse la simulación del juego.
+La captura se renueva tras cada visita completa del nodo raíz y se presenta como un sprite de pantalla completa. La caché se invalida cuando cambia el origen X/Y o el tamaño del viewport físico, o cuando cambia el tamaño lógico de la ventana; así no se reutiliza una imagen con escala o encuadre antiguos tras una rotación o cambio de resolución. Pausa, entrada, transiciones, grid, framebuffer no predeterminado o textura inválida fuerzan el dibujo nativo. Auto usa divisores enteros de la frecuencia detectada. El ajuste permanece apagado por defecto y requiere confirmación explícita para esta versión; una frecuencia de dibujo menor reduce la fluidez de las animaciones sin saltarse la simulación del juego.
 
 RenderCore sigue siendo un analizador en sombra: sus candidatos y ahorros teóricos no se presentan como fusiones reales de draw calls.
 

@@ -7,7 +7,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.25-beta.2",
+  "version": "v0.10.26-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
   "links": {
@@ -183,7 +183,7 @@
     },
     "draw-divide": {
       "name": "Draw Divide (replay de escena)",
-      "description": "Reduce la frecuencia de reconstrucción visual reutilizando una captura completa de la última escena. El CCDirector y su scheduler nativos siguen ejecutándose en todos los ciclos. Experimental y desactivado por defecto; requiere confirmación en cada nueva versión. No está disponible en iOS hasta completar el port seguro del contexto gráfico.",
+      "description": "Reduce la frecuencia de reconstrucción visual reutilizando una captura completa de la última escena. Invalida la caché si cambia el origen o tamaño físico del viewport o el tamaño lógico de la ventana. El CCDirector y su scheduler nativos siguen ejecutándose en todos los ciclos. Experimental y desactivado por defecto; requiere confirmación en cada nueva versión. No está disponible en iOS hasta completar el port seguro del contexto gráfico.",
       "type": "bool",
       "default": false
     },

@@ -52,6 +52,7 @@
 #include "renderer/MobileRenderOptimizations.hpp"
 #include "renderer/DisplaySyncPlanner.hpp"
 #include "renderer/DrawDivideFrameGate.hpp"
+#include "renderer/DrawDivideSnapshotGeometry.hpp"
 #include "renderer/RenderCapabilities.hpp"
 #include <vector>
 
@@ -111,8 +112,7 @@ CCSprite* g_drawDivideSnapshotSprite = nullptr;
 CCNode* g_drawDivideSnapshotOwner = nullptr;
 CCNode* g_drawDivideVisitRoot = nullptr;
 std::uintptr_t g_drawDivideSnapshotContext = 0;
-int g_drawDivideSnapshotWidth = 0;
-int g_drawDivideSnapshotHeight = 0;
+rendercore::DrawDivideSnapshotGeometry g_drawDivideSnapshotGeometry{};
 std::uint64_t g_sceneDrawFrames = 0;
 std::chrono::steady_clock::time_point g_lastSceneDrawStart{};
 double g_drawDivideTargetHz = 0.0;
@@ -235,8 +235,7 @@ void releaseDrawDivideSnapshot(bool contextLost = false) {
     }
     g_drawDivideSnapshotOwner = nullptr;
     g_drawDivideSnapshotContext = 0;
-    g_drawDivideSnapshotWidth = 0;
-    g_drawDivideSnapshotHeight = 0;
+    g_drawDivideSnapshotGeometry = {};
     g_drawDivideSnapshotReady = false;
 }
 
@@ -286,8 +285,6 @@ bool createDrawDivideSnapshotTexture(
 
     g_drawDivideSnapshotTexture = texture;
     g_drawDivideSnapshotSprite = sprite;
-    g_drawDivideSnapshotWidth = width;
-    g_drawDivideSnapshotHeight = height;
     return true;
 }
 
@@ -347,23 +344,29 @@ bool captureDrawDivideSnapshot(CCNode* sceneRoot) {
     }
 
     auto const winSize = director->getWinSize();
-    bool const dimensionsChanged =
-        !g_drawDivideSnapshotTexture
-        || viewport[2] != g_drawDivideSnapshotWidth
-        || viewport[3] != g_drawDivideSnapshotHeight;
-    if (dimensionsChanged) {
+    rendercore::DrawDivideSnapshotGeometry const geometry{
+        viewport[0], viewport[1], viewport[2], viewport[3],
+        winSize.width, winSize.height
+    };
+    if (!rendercore::isValidDrawDivideSnapshotGeometry(geometry)) {
+        g_drawDivideSnapshotReady = false;
+        return false;
+    }
+    bool const geometryChanged = !g_drawDivideSnapshotTexture
+        || !rendercore::sameDrawDivideSnapshotGeometry(g_drawDivideSnapshotGeometry, geometry);
+    if (geometryChanged) {
         releaseDrawDivideSnapshot();
-        if (!createDrawDivideSnapshotTexture(viewport[2], viewport[3], winSize)) {
+        if (!createDrawDivideSnapshotTexture(geometry.viewportWidth, geometry.viewportHeight, winSize))
             return false;
-        }
+        g_drawDivideSnapshotGeometry = geometry;
     }
 
     if (!g_drawDivideSnapshotTexture
         || !glIsTexture(g_drawDivideSnapshotTexture->getName())
         || g_drawDivideSnapshotTexture->getPixelsWide()
-            < static_cast<unsigned int>(viewport[2])
+            < static_cast<unsigned int>(geometry.viewportWidth)
         || g_drawDivideSnapshotTexture->getPixelsHigh()
-            < static_cast<unsigned int>(viewport[3])) {
+            < static_cast<unsigned int>(geometry.viewportHeight)) {
         releaseDrawDivideSnapshot(true);
         return false;
     }
@@ -2566,8 +2569,12 @@ class $modify(RenderDirector, CCDirector) {
         if (snapshotReady) {
             GLint viewport[4] = {0, 0, 0, 0};
             glGetIntegerv(GL_VIEWPORT, viewport);
-            if (viewport[2] != g_drawDivideSnapshotWidth
-                || viewport[3] != g_drawDivideSnapshotHeight) {
+            auto const logicalWindowSize = this->getWinSize();
+            rendercore::DrawDivideSnapshotGeometry const currentGeometry{
+                viewport[0], viewport[1], viewport[2], viewport[3],
+                logicalWindowSize.width, logicalWindowSize.height
+            };
+            if (!rendercore::sameDrawDivideSnapshotGeometry(g_drawDivideSnapshotGeometry, currentGeometry)) {
                 releaseDrawDivideSnapshot();
                 g_drawDivideFrameGate.reset();
                 g_forceFullDrawNext = true;

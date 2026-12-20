@@ -716,3 +716,12 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 
 
 - 2026-12-20: v0.10.25-beta.2 removes the two iOS link failures observed in run 100. All five CCMenuItemLabel target factories now use an iOS-inline CCMenuItem factory with the label attached as a child and a scale-aware hitbox. The ShaderLayer modifier applies CCTexture2D filtering directly on Apple builds, while Android/Windows still use the original toggleAntiAlias method. The validator now enforces those platform guards. Run 101 pending.
+
+## 38. Draw Divide — invalidación por geometría completa de pantalla (v0.10.26-beta.1)
+
+- La caché anterior comparaba solo ancho y alto físicos. Un cambio de origen X/Y o tamaño lógico con dimensiones físicas constantes podía dejar reutilizable una captura con escala o encuadre antiguos.
+- Nuevo helper puro `DrawDivideSnapshotGeometry.hpp`: valida origen X/Y, ancho/alto físicos y ancho/alto lógico. Los tamaños lógicos deben ser finitos y positivos; se permite 0.01 unidades de tolerancia para redondeo.
+- `RenderDirector::drawScene` invalida la caché antes del gate si cambia cualquier componente. La captura vuelve a validar los datos antes de crear/copiar textura. El siguiente dibujo sigue la ruta nativa y renueva la captura.
+- No se cambia Director/scheduler, delta, simulación, input ni presentación. El gate conserva su comportamiento fail-open.
+- Dos tests host cubren desplazamiento del viewport, cambio de tamaño lógico/físico, valores inválidos y tolerancia.
+- Versión `v0.10.26-beta.1`; 42 pruebas host. Draw Divide sigue desactivado por defecto, no disponible en iOS y pendiente de prueba visual en Android/Windows.
