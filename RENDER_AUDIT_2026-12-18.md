@@ -435,3 +435,10 @@ La primera ejecución Actions `50531667830` se detuvo en la validación porque l
 - El resultado de glCopyTexSubImage2D se comprueba mediante glGetError; ante error, no se marca la captura como lista y el siguiente frame vuelve a la escena nativa.
 - Se eliminan las consultas glIsTexture por cada visita intermedia; la validación se conserva en la captura completa, reduciendo llamadas GL en el bucle de replay.
 - El validador ahora comprueba la dependencia EGL/OpenGL, los encabezados específicos de Android, el contexto propietario y los siete tests puros del gate. La suite ejecuta 40 casos únicos según el registro de main.
+
+
+### Error de integración del hook CCNode — v0.10.24-beta.1
+
+- Actions run 98: validación de manifest/settings, PNG y 40 tests host pasaron.
+- Android ARM64 compiló dependencias y fuentes previas, pero main.cpp falló en el nuevo hook RenderDrawDivideSceneNode porque Geode exige incluir explícitamente <Geode/modify/CCNode.hpp> para cada clase modificada.
+- La corrección añade ese header y el validador comprueba su presencia antes de iniciar builds. No se produjo paquete de ese run; Windows no debe darse por aprobado.

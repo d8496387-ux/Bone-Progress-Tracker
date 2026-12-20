@@ -113,6 +113,8 @@ if "if (!shouldRender)" in director_source or "shouldRender =" in director_sourc
     raise SystemExit("Draw Divide must not return early from the native Director loop")
 if "g_drawDivideVisitRoot = runningScene;" not in director_source:
     raise SystemExit("The root-scene hook must be scoped to the native Director draw call")
+if "#include <Geode/modify/CCNode.hpp>" not in main_source:
+    raise SystemExit("Draw Divide CCNode visit hook must include the Geode CCNode modifier header")
 scene_hook_start = main_source.find("class $modify(RenderDrawDivideSceneNode, CCNode)")
 scene_hook_end = main_source.find("class $modify(RenderPauseLayer, PauseLayer)")
 if scene_hook_start < 0 or scene_hook_end <= scene_hook_start:

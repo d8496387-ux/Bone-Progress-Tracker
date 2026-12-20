@@ -18,6 +18,7 @@
 #include <Geode/cocos/CCCamera.h>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/CCDirector.hpp>
+#include <Geode/modify/CCNode.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 #include <Geode/modify/ShaderLayer.hpp>
 #include <Geode/cocos/misc_nodes/CCRenderTexture.h>

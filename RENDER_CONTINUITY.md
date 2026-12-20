@@ -698,3 +698,6 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 
 
 - 2026-12-19: Actions run 97 (50557413276, commit 1ed4c135de69531022def631ac169ef3b7fd8278) passed manifest/settings validation and PNG CRC/decompression checks. The host test suite failed only in testDrawDivideFrameGateReanchorsAfterInputAndHitch: after a long hitch the pacer correctly forces a full draw, then resumes cached replay once the target interval accumulates; the test incorrectly expected the very next loop to be another full draw. The test was corrected to assert the actual cadence. Android/Windows build jobs were skipped because host tests failed; no package was produced. Rerun pending.
+
+
+- 2026-12-19: Actions run 98 (50557503432, commit 2d1c0898e2f592cd8a2cdf473318fb0ecc037493) passed metadata validation, PNG validation and all 40 host tests. Android ARM64 then failed compiling src/main.cpp because the new CCNode $modify hook lacked the required Geode modifier header. Added the exact include <Geode/modify/CCNode.hpp> and a static validator guard. Windows build was still active when Android failed; no combined package was produced. CI rerun pending.
