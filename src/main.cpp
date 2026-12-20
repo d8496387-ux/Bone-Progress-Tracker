@@ -3493,7 +3493,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_governorParticleRelief = false;
         g_governorGlowRelief = false;
         g_severeFpsSamples = 0;
-        g_levelStartedAt = {}
+        g_levelStartedAt = {};
         g_lastDrawStart = {};
         g_lastGameplayPostUpdate = {};
         g_autoPauseCooldownUntil = {};
