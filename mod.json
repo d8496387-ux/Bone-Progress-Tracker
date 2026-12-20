@@ -7,7 +7,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.26-beta.1",
+  "version": "v0.10.27-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
   "links": {
@@ -159,7 +159,7 @@
     },
     "automatic-emergency-relief": {
       "name": "Alivio automático de partículas ante lag crítico",
-      "description": "En modo Estabilidad, cuando detecta un fotograma de al menos 250 ms o una caída extrema, omite temporalmente la simulación y el dibujo de partículas y aumenta su intervalo. Restaura los efectos tras 4 segundos estables. Solo cambia efectos visuales.",
+      "description": "Ante un fotograma de al menos 250 ms o una caída extrema, el alivio automático omite temporalmente partículas y oculta brillos decorativos adicionales si su optimización está activa. Restaura los efectos y el presupuesto normal de brillos tras 4 segundos estables. Solo cambia efectos visuales; no altera objetos, colisiones ni físicas.",
       "type": "bool",
       "default": true
     },
@@ -171,7 +171,7 @@
     },
     "reduce-object-glow": {
       "name": "Optimizar brillos de objetos",
-      "description": "Selecciona los sprites de brillo visibles con mayor área y oculta solo esos brillos para reducir el exceso de dibujo (overdraw). No cambia los sprites principales, las colisiones ni las físicas; restaura la visibilidad al salir del nivel.",
+      "description": "Selecciona los sprites de brillo visibles con mayor área para reducir el overdraw sin ocultar el objeto principal. Ante lag crítico, el alivio automático puede ampliar temporalmente la selección hasta 64 brillos y restaurar el presupuesto normal cuando vuelven los FPS estables. No cambia colisiones ni físicas.",
       "type": "bool",
       "default": true
     },
@@ -209,7 +209,7 @@
     },
     "adaptive-glow-budget": {
       "name": "Aumentar el presupuesto de brillos en niveles densos",
-      "description": "En niveles con 100.000 objetos o más, duplica el límite configurado hasta un máximo de 64. Solo reduce sprites de brillo visibles y puede cambiar la apariencia.",
+      "description": "En niveles con 50.000 objetos o más, duplica el límite configurado hasta un máximo de 64. Solo reduce sprites de brillo visibles y puede cambiar la apariencia.",
       "type": "bool",
       "default": true,
       "enable-if": "reduce-object-glow"
