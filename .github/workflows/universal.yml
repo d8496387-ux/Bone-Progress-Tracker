@@ -102,31 +102,37 @@ jobs:
       matrix:
         include:
           - family: geode5
+            sdk: "5.11.2"
             platform: android64
             gd: "2.2081"
             target: Android64
             runner: ubuntu-latest
           - family: geode5
+            sdk: "5.11.2"
             platform: win64
             gd: "2.2081"
             target: Win64
             runner: windows-latest
           - family: geode5
+            sdk: "5.11.2"
             platform: ios
             gd: "2.2081"
             target: iOS
             runner: macos-latest
           - family: geode6
+            sdk: "6.1.0"
             platform: android64
             gd: "2.2091"
             target: Android64
             runner: ubuntu-latest
           - family: geode6
+            sdk: "6.1.0"
             platform: win64
             gd: "2.2091"
             target: Win64
             runner: windows-latest
           - family: geode6
+            sdk: "6.1.0"
             platform: ios
             gd: "2.2091"
             target: iOS
@@ -146,7 +152,7 @@ jobs:
         uses: geode-sdk/build-geode-mod@main
         with:
           path: .build-universal/${{ matrix.family }}
-          sdk: given
+          sdk: ${{ matrix.sdk }}
           target: ${{ matrix.target }}
           build-config: Release
           combine: false
