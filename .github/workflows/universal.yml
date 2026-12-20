@@ -1,0 +1,286 @@
+name: Build Render Universal (Geode 5 + Geode 6)
+
+on:
+  push:
+    branches: [render]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate source manifest and settings
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(python3 tools/validate_mod.py)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Validated Render $VERSION source manifest."
+
+      - name: Validate logo PNG
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import binascii, struct, zlib
+          from pathlib import Path
+          data = Path("logo.png").read_bytes()
+          if data[:8] != b"\x89PNG\r\n\x1a\n":
+              raise SystemExit("logo.png has an invalid PNG signature")
+          pos, idat, width, height, saw_end = 8, [], None, None, False
+          while pos < len(data):
+              if pos + 12 > len(data):
+                  raise SystemExit("Truncated PNG chunk header")
+              size = struct.unpack(">I", data[pos:pos+4])[0]
+              kind = data[pos+4:pos+8]
+              end = pos + 12 + size
+              if end > len(data):
+                  raise SystemExit("Truncated PNG chunk payload")
+              payload = data[pos+8:pos+8+size]
+              stored_crc = struct.unpack(">I", data[pos+8+size:end])[0]
+              if stored_crc != (binascii.crc32(kind + payload) & 0xffffffff):
+                  raise SystemExit(f"Bad PNG CRC in {kind!r}")
+              if kind == b"IHDR":
+                  width, height = struct.unpack(">II", payload[:8])
+              elif kind == b"IDAT":
+                  idat.append(payload)
+              elif kind == b"IEND":
+                  saw_end = True
+                  pos = end
+                  break
+              pos = end
+          if not saw_end or pos != len(data) or (width, height) != (128, 128):
+              raise SystemExit("logo.png structure/dimensions are invalid")
+          zlib.decompress(b"".join(idat))
+          print("logo.png: CRC-valid, IDAT-valid, 128x128")
+          PY
+
+      - name: Run RenderCore host tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic \
+            -Isrc/renderer \
+            tests/rendercore_tests.cpp src/renderer/RenderCore.cpp src/renderer/RenderCapabilities.cpp \
+            -o /tmp/rendercore-tests
+          /tmp/rendercore-tests
+
+      - name: Validate both staged compatibility manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/prepare_universal_build.py geode5
+          python3 tools/prepare_universal_build.py geode6
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          expected = {
+              "geode5": ("5.11.2", "2.2081"),
+              "geode6": ("6.1.0", "2.2091"),
+          }
+          for family, (geode, gd) in expected.items():
+              data = json.loads((Path(".build-universal") / family / "mod.json").read_text())
+              assert data["geode"] == geode, (family, data["geode"])
+              assert data["gd"] == {"android": gd, "win": gd, "ios": gd}, (family, data["gd"])
+              assert data["id"] == "damian.render"
+              print(f"{family}: Geode {geode} / GD {gd}: manifest OK")
+          PY
+
+  build:
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - family: geode5
+            platform: android64
+            gd: "2.2081"
+            target: Android64
+            runner: ubuntu-latest
+          - family: geode5
+            platform: win64
+            gd: "2.2081"
+            target: Win64
+            runner: windows-latest
+          - family: geode5
+            platform: ios
+            gd: "2.2081"
+            target: iOS
+            runner: macos-latest
+          - family: geode6
+            platform: android64
+            gd: "2.2091"
+            target: Android64
+            runner: ubuntu-latest
+          - family: geode6
+            platform: win64
+            gd: "2.2091"
+            target: Win64
+            runner: windows-latest
+          - family: geode6
+            platform: ios
+            gd: "2.2091"
+            target: iOS
+            runner: macos-latest
+    name: Build ${{ matrix.family } / ${{ matrix.target }} (GD ${{ matrix.gd }})
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare isolated source and manifest
+        shell: bash
+        run: python3 tools/prepare_universal_build.py "${{ matrix.family }}"
+
+      - name: Build Geode package
+        id: build
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          path: .build-universal/${{ matrix.family }}
+          sdk: given
+          target: ${{ matrix.target }}
+          build-config: Release
+          combine: false
+          ccache-variant: ""
+          use-cpm-cache: false
+
+      - name: Upload platform package for universal assembly
+        uses: actions/upload-artifact@v4
+        with:
+          name: Render-${{ matrix.family }}-${{ matrix.platform }}
+          path: ${{ steps.build.outputs.build-output }}/*.geode
+          if-no-files-found: error
+          retention-days: 7
+
+  package-universal:
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download Geode 5 Android package
+        uses: actions/download-artifact@v4
+        with:
+          name: Render-geode5-android64
+          path: artifacts/geode5/android64
+
+      - name: Download Geode 5 Windows package
+        uses: actions/download-artifact@v4
+        with:
+          name: Render-geode5-win64
+          path: artifacts/geode5/win64
+
+      - name: Download Geode 5 iOS package
+        uses: actions/download-artifact@v4
+        with:
+          name: Render-geode5-ios
+          path: artifacts/geode5/ios
+
+      - name: Download Geode 6 Android package
+        uses: actions/download-artifact@v4
+        with:
+          name: Render-geode6-android64
+          path: artifacts/geode6/android64
+
+      - name: Download Geode 6 Windows package
+        uses: actions/download-artifact@v4
+        with:
+          name: Render-geode6-win64
+          path: artifacts/geode6/win64
+
+      - name: Download Geode 6 iOS package
+        uses: actions/download-artifact@v4
+        with:
+          name: Render-geode6-ios
+          path: artifacts/geode6/ios
+
+      - name: Setup Geode CLI
+        uses: geode-sdk/cli/.github/actions/setup@main
+        with:
+          version: latest
+
+      - name: Merge platform binaries and create one universal ZIP
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PACKAGE="damian.render.geode"
+          for family in geode5 geode6; do
+            test -s "artifacts/$family/android64/$PACKAGE"
+            test -s "artifacts/$family/win64/$PACKAGE"
+            test -s "artifacts/$family/ios/$PACKAGE"
+            geode package merge --zstd --optimize-pngs \
+              "artifacts/$family/android64/$PACKAGE" \
+              "artifacts/$family/win64/$PACKAGE" \
+              "artifacts/$family/ios/$PACKAGE"
+          done
+
+          mkdir -p release
+          cp "artifacts/geode5/android64/$PACKAGE" "release/Render-Geode5-GD2.2081.geode"
+          cp "artifacts/geode6/android64/$PACKAGE" "release/Render-Geode6-GD2.2091.geode"
+
+          for spec in "geode5:5.11.2:2.2081" "geode6:6.1.0:2.2091"; do
+            IFS=: read -r family geode_version gd_version <<< "$spec"
+            if [ "$family" = "geode5" ]; then
+              file="release/Render-Geode5-GD2.2081.geode"
+            else
+              file="release/Render-Geode6-GD2.2091.geode"
+            fi
+            unzip -Z1 "$file" > "/tmp/$family-files.txt"
+            grep -Fxq "damian.render.android64.so" "/tmp/$family-files.txt"
+            grep -Fxq "damian.render.dll" "/tmp/$family-files.txt"
+            grep -Fxq "damian.render.ios.dylib" "/tmp/$family-files.txt"
+            unzip -p "$file" mod.json > "/tmp/$family-mod.json"
+            jq -e --arg geode "$geode_version" --arg gd "$gd_version" --arg version "$VERSION" '
+              .id == "damian.render" and
+              .name == "Render" and
+              .version == $version and
+              .geode == $geode and
+              .gd.android == $gd and
+              .gd.win == $gd and
+              .gd.ios == $gd
+            ' "/tmp/$family-mod.json" >/dev/null
+            echo "$family: Geode $geode_version / GD $gd_version: three platform binaries and manifest verified"
+          done
+
+          cat > release/LEEME.txt <<EOF
+          Render $VERSION — paquete universal
+
+          Este ZIP contiene dos variantes. Instala SOLAMENTE una, la que coincida
+          con tu versión de Geometry Dash y Geode.
+
+          Render-Geode5-GD2.2081.geode
+            Geode 5.11.2 — Geometry Dash 2.2081
+
+          Render-Geode6-GD2.2091.geode
+            Geode 6.1.0 — Geometry Dash 2.2091
+
+          Cada variante incluye Android ARM64, Windows x64 e iOS ARM64.
+          No instales ambas variantes a la vez: comparten el ID damian.render.
+
+          La compilación CI comprueba compatibilidad de compilación y el contenido
+          del paquete. No sustituye las pruebas en dispositivos reales.
+          EOF
+
+          (cd release && zip -9 -r "../Render-Universal-$VERSION.zip" .)
+          sha256sum "Render-Universal-$VERSION.zip"
+          unzip -l "Render-Universal-$VERSION.zip"
+
+      - name: Upload Render Universal ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Render-Universal-${{ needs.validate.outputs.version }}
+          path: Render-Universal-${{ needs.validate.outputs.version }}.zip
+          if-no-files-found: error
+          retention-days: 90
