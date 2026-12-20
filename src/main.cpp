@@ -94,6 +94,7 @@ bool g_ultraLowDetailRequested = false;
 bool g_ultraLowDetailSkippedPlatformer = false;
 bool g_cachedParticlesDisabled = false;
 bool g_cachedLimitParticles = true;
+bool g_cachedReduceObjectGlow = false;
 unsigned int g_cachedParticleCap = 64;
 std::uint8_t g_cachedParticleInterval = 1;
 bool g_cachedShaderRtEnabled = false;
@@ -121,6 +122,7 @@ std::string g_confirmedDrawDivideProfile = "Auto agresivo (60/45/30)";
 std::int64_t g_confirmedDrawDivideCustomHz = 60;
 bool g_emergencyParticleReliefEnabled = true;
 bool g_governorParticleRelief = false;
+bool g_governorGlowRelief = false;
 std::uint8_t g_severeFpsSamples = 0;
 
 bool g_autoPauseOnCriticalLag = true;
@@ -206,6 +208,7 @@ std::vector<std::pair<GameObject*, bool>> g_originalObjectGlowVisibility;
 std::uint32_t g_optimizedObjectGlowCount = 0;
 void updatePerformanceGraph();
 void dismissFpsExtremesOverlay();
+void updateEmergencyDecorationRelief(bool enabled);
 
 std::uintptr_t currentDrawDivideContextIdentity() noexcept {
 #if defined(__ANDROID__)
@@ -694,6 +697,7 @@ void refreshRuntimeSettings() {
         g_cachedParticlesDisabled = g_ultraLowDetailActive;
         g_emergencyParticleReliefEnabled = false;
         g_cachedLimitParticles = g_ultraLowDetailActive;
+        g_cachedReduceObjectGlow = false;
         g_cachedParticleCap = g_ultraLowDetailActive ? 8u : 64u;
         g_cachedParticleInterval = g_ultraLowDetailActive ? 4u : 1u;
         g_cachedShaderRtEnabled = false;
@@ -705,6 +709,9 @@ void refreshRuntimeSettings() {
         g_ultraLowDetailActive || mod->getSettingValue<bool>("disable-particles");
     g_emergencyParticleReliefEnabled =
         mod->getSettingValue<bool>("automatic-emergency-relief");
+    g_cachedReduceObjectGlow =
+        mod->getSettingValue<bool>("reduce-object-glow")
+        && mod->getSettingValue<int64_t>("glow-object-limit") > 0;
     g_cachedLimitParticles =
         g_ultraLowDetailActive || mod->getSettingValue<bool>("limit-particles");
     g_cachedParticleCap = g_ultraLowDetailActive ? 8u : effectiveParticleCap();
@@ -1040,6 +1047,7 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
     if (g_ultraLowDetailActive) {
         g_autoParticleInterval = 4;
         g_governorParticleRelief = false;
+        updateEmergencyDecorationRelief(false);
         g_lowFpsSamples = 0;
         g_stableFpsSamples = 0;
         g_severeFpsSamples = 0;
@@ -1049,6 +1057,7 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
     if (!enabled || g_displayRefreshHz < 30.0 || !PlayLayer::get()) {
         g_autoParticleInterval = baseline;
         g_governorParticleRelief = false;
+        updateEmergencyDecorationRelief(false);
         g_lowFpsSamples = 0;
         g_stableFpsSamples = 0;
         g_severeFpsSamples = 0;
@@ -1068,12 +1077,20 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
         g_stableFpsSamples = 0;
         g_autoParticleInterval = maximumInterval;
 
-        if (g_emergencyParticleReliefEnabled && !g_governorParticleRelief) {
-            g_governorParticleRelief = true;
-            log::warn(
-                "Render emergency particle relief enabled ({:.1f} ms, {} FPS)",
-                g_lastFrameMs, fps
-            );
+        if (g_emergencyParticleReliefEnabled) {
+            if (!g_governorParticleRelief) {
+                g_governorParticleRelief = true;
+                log::warn(
+                    "Render emergency particle relief enabled ({:.1f} ms, {} FPS)",
+                    g_lastFrameMs, fps
+                );
+            }
+            // Preserve the main object and its hitbox; only expand the glow-sprite reduction.
+            updateEmergencyDecorationRelief(true);
+        }
+        else {
+            g_governorParticleRelief = false;
+            updateEmergencyDecorationRelief(false);
         }
     }
     else if (static_cast<double>(fps) < target * 0.90) {
@@ -1098,6 +1115,9 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
                 g_governorParticleRelief = false;
                 log::info("Render emergency particle relief disabled after recovery");
             }
+            if (g_governorGlowRelief) {
+                updateEmergencyDecorationRelief(false);
+            }
             if (g_autoParticleInterval > baseline) {
                 --g_autoParticleInterval;
             }
@@ -1108,6 +1128,14 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
         g_lowFpsSamples = 0;
         g_severeFpsSamples = 0;
         g_stableFpsSamples = 0;
+    }
+
+    if (g_governorGlowRelief
+        && (!g_emergencyParticleReliefEnabled || !g_cachedReduceObjectGlow)) {
+        updateEmergencyDecorationRelief(false);
+    }
+    if (!g_emergencyParticleReliefEnabled && g_governorParticleRelief) {
+        g_governorParticleRelief = false;
     }
 
     if (oldInterval != g_autoParticleInterval) {
@@ -1967,7 +1995,7 @@ void restoreObjectGlowReduction() {
     g_optimizedObjectGlowCount = 0;
 }
 
-void applyObjectGlowReduction(PlayLayer* layer) {
+void applyObjectGlowReduction(PlayLayer* layer, std::size_t budgetOverride = 0) {
     constexpr std::size_t kMaxOptimizedGlowObjects = 64;
     struct GlowCandidate {
         GameObject* object = nullptr;
@@ -1981,13 +2009,16 @@ void applyObjectGlowReduction(PlayLayer* layer) {
     auto const count = layer->m_objects->count();
     auto const configuredLimit = mod->getSettingValue<int64_t>("glow-object-limit");
     auto const adaptiveBudget = mod->getSettingValue<bool>("adaptive-glow-budget");
-    auto const budget = rendercore::effectiveGlowBudget(
+    auto const configuredBudget = rendercore::effectiveGlowBudget(
         static_cast<std::size_t>(
             std::clamp<int64_t>(configuredLimit, 0, 64)
         ),
         count,
         adaptiveBudget
     );
+    auto const budget = budgetOverride > 0
+        ? std::min(budgetOverride, rendercore::kMaxGlowOptimizationCount)
+        : configuredBudget;
     if (budget == 0) return;
 
     rendercore::TopScoreSelector<
@@ -2038,6 +2069,34 @@ void applyObjectGlowReduction(PlayLayer* layer) {
         "on {} of {} loaded objects (adaptive budget: {})",
         budget, g_optimizedObjectGlowCount, count, adaptiveBudget ? "on" : "off"
     );
+}
+
+void updateEmergencyDecorationRelief(bool enabled) {
+    bool const shouldEnable = enabled && g_cachedReduceObjectGlow;
+    if (shouldEnable == g_governorGlowRelief) return;
+
+    auto* layer = PlayLayer::get();
+    if (!layer || !g_cachedReduceObjectGlow) {
+        g_governorGlowRelief = false;
+        restoreObjectGlowReduction();
+        return;
+    }
+
+    g_governorGlowRelief = shouldEnable;
+    // Rebuild from original visibility so recovery restores the configured budget.
+    applyObjectGlowReduction(
+        layer,
+        shouldEnable ? rendercore::kMaxGlowOptimizationCount : 0
+    );
+    if (shouldEnable) {
+        log::warn(
+            "Render emergency decoration relief enabled: up to {} large glow sprites hidden",
+            rendercore::kMaxGlowOptimizationCount
+        );
+    }
+    else {
+        log::info("Render emergency decoration relief disabled after FPS recovery");
+    }
 }
 
 
@@ -3213,6 +3272,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
 #endif
         restoreObjectGlowReduction();
+        g_governorGlowRelief = false;
         detectRenderDevice();
         m_fields->ldmLevel = nullptr;
         m_fields->changedLevelLdmToggle = false;
@@ -3431,8 +3491,9 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_autoPauseTriggered = false;
         g_autoPauseFrameMs = 0.0;
         g_governorParticleRelief = false;
+        g_governorGlowRelief = false;
         g_severeFpsSamples = 0;
-        g_levelStartedAt = {};
+        g_levelStartedAt = {}
         g_lastDrawStart = {};
         g_lastGameplayPostUpdate = {};
         g_autoPauseCooldownUntil = {};
