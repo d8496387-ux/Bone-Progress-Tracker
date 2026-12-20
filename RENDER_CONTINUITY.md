@@ -695,3 +695,6 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 
 
 - 2026-12-19: v0.10.24-beta.1 Draw Divide redesign prepared on branch render. The Director's native call, delta, scheduler, transitions and present remain active on every loop; only the root-scene visit may replay an opaque RGBA texture. Added EGL/WGL context identity checks, framebuffer and viewport validation, GL-copy error handling, version-specific user consent, a pure frame gate, and host regression tests. CMake explicitly links EGL on Android and user32/opengl32 on Windows. CI and physical tests pending; do not call this device-verified.
+
+
+- 2026-12-19: Actions run 97 (50557413276, commit 1ed4c135de69531022def631ac169ef3b7fd8278) passed manifest/settings validation and PNG CRC/decompression checks. The host test suite failed only in testDrawDivideFrameGateReanchorsAfterInputAndHitch: after a long hitch the pacer correctly forces a full draw, then resumes cached replay once the target interval accumulates; the test incorrectly expected the very next loop to be another full draw. The test was corrected to assert the actual cadence. Android/Windows build jobs were skipped because host tests failed; no package was produced. Rerun pending.

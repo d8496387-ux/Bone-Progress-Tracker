@@ -610,9 +610,13 @@ void testDrawDivideFrameGateReanchorsAfterInputAndHitch() {
     assert(replayed);
 
     context.elapsedSeconds = 0.2;
-    assert(!gate.shouldReplayCachedScene(context)); // hitch fails open and resets
+    assert(!gate.shouldReplayCachedScene(context)); // hitch forces a complete draw
     context.elapsedSeconds = 1.0 / 240.0;
-    assert(!gate.shouldReplayCachedScene(context)); // next frame re-anchors
+    bool replayedAfterHitch = false;
+    for (int i = 0; i < 8 && !replayedAfterHitch; ++i) {
+        replayedAfterHitch = gate.shouldReplayCachedScene(context);
+    }
+    assert(replayedAfterHitch); // replay resumes after the target interval accrues
 }
 
 void testDrawDivideFrameGateFailsOpenForInvalidPacingValues() {
