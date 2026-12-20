@@ -1,6 +1,6 @@
 # Render — Geometry Dash (Android + Windows + iOS)
 
-**Versión candidata: `v0.10.26-beta.1`**
+**Versión candidata: `v0.10.27-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash 2.2091 · Android ARM64 (`arm64-v8a`), Windows x64 (`Win64`) e iOS ARM64.
 
@@ -11,7 +11,7 @@ El flujo de GitHub Actions compila Android ARM64, Windows x64 e iOS ARM64 en run
 ## Actualización
 
 - Mantén el ID `damian.render`; cambiarlo crearía otra instalación y otra configuración.
-- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.25-beta.2`.
+- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.27-beta.1`.
 - Si Geode conserva una copia antigua, reinstala el paquete combinado del mismo ID. No instales paquetes separados por plataforma con el mismo ID uno encima del otro.
 - Los ajustes ya guardados pueden conservar valores anteriores: revisa Draw Divide y el perfil seleccionado después de actualizar. Si Draw Divide estaba activado en una versión anterior, se restablece y requiere confirmación para esta versión.
 
@@ -27,6 +27,13 @@ Draw Divide no está disponible en la compilación iOS de esta versión: su ruta
 Draw Divide usa una captura RGBA de la última escena completa para los ciclos visuales intermedios. La escena no se reconstruye en esos ciclos, pero CCDirector::drawScene() sigue ejecutándose: Geometry Dash calcula el delta real, actualiza el CCScheduler, procesa las actualizaciones de gameplay y realiza la presentación nativa. Render no llama al scheduler ni al reloj manualmente.
 
 La captura se renueva tras cada visita completa del nodo raíz y se presenta como un sprite de pantalla completa. La caché se invalida cuando cambia el origen X/Y o el tamaño del viewport físico, o cuando cambia el tamaño lógico de la ventana; así no se reutiliza una imagen con escala o encuadre antiguos tras una rotación o cambio de resolución. Pausa, entrada, transiciones, grid, framebuffer no predeterminado o textura inválida fuerzan el dibujo nativo. Auto usa divisores enteros de la frecuencia detectada. El ajuste permanece apagado por defecto y requiere confirmación explícita para esta versión; una frecuencia de dibujo menor reduce la fluidez de las animaciones sin saltarse la simulación del juego.
+
+## Reducción de decoración y efectos
+
+- El LDM nativo de Geometry Dash filtra los objetos marcados como High Detail por el creador; Extra LDM y el límite de partículas reducen más efectos visuales.
+- La optimización de brillos oculta únicamente sprites de resplandor grandes. En niveles de 50.000 objetos o más, el presupuesto adaptativo se duplica hasta 64.
+- Si el gobernador detecta lag crítico y el alivio automático está activo, Render puede ampliar temporalmente la reducción hasta 64 brillos; después de 4 segundos de FPS estables restaura el presupuesto normal.
+- Render no elimina GameObjects, cubos, obstáculos, triggers ni colisiones. No se promete una subida fija de FPS; el resultado depende del nivel y del dispositivo.
 
 RenderCore sigue siendo un analizador en sombra: sus candidatos y ahorros teóricos no se presentan como fusiones reales de draw calls.
 
