@@ -85,6 +85,13 @@ if "GlesCapabilities queryCurrentGlesCapabilities() {\n    return {};\n}" not in
 if "kGlesCapabilityProbeSupported" not in source or "kGlesCapabilityStatusText" not in source:
     raise SystemExit("Platform-specific GLES capability status is missing")
 main_source = (ROOT / "src/main.cpp").read_text(encoding="utf-8")
+mobile_optimizations_source = (ROOT / "src/renderer/MobileRenderOptimizations.hpp").read_text(encoding="utf-8")
+if "kHeavyLevelObjectThreshold = 50000" not in mobile_optimizations_source:
+    raise SystemExit("Adaptive glow reduction must scale on dense levels from 50,000 objects")
+if ("g_governorGlowRelief" not in main_source
+    or "updateEmergencyDecorationRelief" not in main_source
+    or "rendercore::kMaxGlowOptimizationCount" not in main_source):
+    raise SystemExit("Emergency decoration relief must temporarily scale only the largest glow sprites")
 if not re.search(
     r"#if defined\(__ANDROID__\)\s+if \(!g_glesCapabilities\.ready && now >= g_nextGlesProbe\)",
     main_source,
