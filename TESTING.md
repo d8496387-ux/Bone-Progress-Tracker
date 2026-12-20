@@ -1,10 +1,10 @@
-# Render v0.10.26-beta.1 — instalación y pruebas
+# Render v0.10.27-beta.1 — instalación y pruebas
 
-> **Antes de instalar:** usa únicamente el archivo `.geode` de la última ejecución Actions completa y exitosa. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.25-beta.1`, Geode `6.1.0` sin prefijo `v` y Geometry Dash Android `2.2091`.
+> **Antes de instalar:** usa únicamente el archivo `.geode` de la última ejecución Actions completa y exitosa. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.27-beta.1`, Geode `6.1.0` sin prefijo `v` y Geometry Dash Android `2.2091`.
 
 1. Mantén una sola copia del mod ID `damian.render`.
 2. Instala el `.geode` de la última ejecución Actions y reinicia Geometry Dash si Geode lo solicita.
-3. Confirma `v0.10.13-beta.1` en la fila **Version** y en el HUD.
+3. Confirma `v0.10.27-beta.1` en la fila **Version** y en el HUD.
 4. Abre el perfilador en el mismo nivel de prueba.
 5. Comprueba que las métricas estén separadas y abre el botón EXTREMOS. Verifica que MINIMO y MAXIMO muestren FPS, objetos, porcentaje y frame time del mismo punto histórico, y que el encabezado indique SOLO JUEGO.
 6. Las filas usan cadenas más breves y escalas preferidas mayores; el autoajuste sigue impidiendo que una etiqueta larga salga del panel.
@@ -12,7 +12,15 @@
 8. Prueba un nivel normal, uno con muchos efectos y uno Platformer; comprueba pausa, checkpoints, completar, salir y volver a entrar.
 9. Envía una captura de la gráfica y cualquier mensaje de error de Geode.
 
-**Límites:** esta revisión reorganiza la presentación del perfilador. No modifica planificación, barrera Z ni renderer, y no promete aumentos de FPS.
+## Reducción adaptativa de decoración
+
+1. Entra a un nivel decorado normal y comprueba que Render oculta solo los brillos grandes seleccionados; los objetos principales y sus colisiones deben seguir activos.
+2. En niveles con 50.000 objetos o más, el presupuesto adaptativo debe duplicar el límite configurado hasta 64.
+3. Durante una caída real de FPS, si el alivio automático y la optimización de brillos están activos, se amplía temporalmente la reducción hasta 64 brillos.
+4. Después de 4 segundos de FPS estables, se recupera el presupuesto normal; salir del nivel también restaura la visibilidad original.
+5. Comprueba por separado un nivel con LDM nativo, un nivel normal y un nivel Platformer. No declares la prueba aprobada sin comprobarlo en el dispositivo.
+
+**Límites:** esta optimización solo oculta capas de brillo. No elimina GameObjects ni cambia hitboxes, triggers, colisiones, velocidad o físicas; CI no sustituye la prueba real.
 
 
 10. Revisa que el porcentaje de nivel corresponda al momento muestreado, tanto en niveles normales como Platformer. Si no existe una muestra válida, debe aparecer N/D en vez de un valor inventado.
@@ -24,7 +32,7 @@
 11. Deja el perfilador abierto durante gameplay, entra en pausa durante más de 0.5 s y vuelve a abrir EXTREMOS. Comprueba que la muestra de pausa no se convierta en FPS máximo; verifica que el encabezado muestre cuántas muestras de gameplay válidas se usaron. La curva de FPS del historial puede seguir reflejando el menú de pausa.
 
 
-## Regresión visual de Draw Divide — v0.10.13-beta.1
+## Regresión visual de Draw Divide — v0.10.27-beta.1
 
 1. Activa Draw Divide y entra a un nivel. Pulsa y suelta los botones de gameplay repetidamente; no debe aparecer estática al hacer press/release.
 2. Abre pausa; comprueba que se muestra un dibujo completo mientras aparece el menú. Selecciona, deselecciona y activa botones (reanudar, reiniciar, salir); la interfaz no debe parpadear ni dejar buffers antiguos.
@@ -32,7 +40,7 @@
 4. Repite con Draw Divide desactivado como baseline. No declarar la estática resuelta hasta tener confirmación física en el Xiaomi.
 
 
-## Matriz de compilación iOS — v0.10.25-beta.1
+## Matriz de compilación iOS — v0.10.27-beta.1
 
 1. Verifica que Actions compile el target oficial iOS en un runner macos-latest.
 2. Comprueba la presencia de damian.render.ios.dylib en el paquete final y que el manifiesto incluya gd.ios: 2.2091.
