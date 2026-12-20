@@ -20,3 +20,12 @@ endif()
 
 add_subdirectory($ENV{GEODE_SDK} ${CMAKE_CURRENT_BINARY_DIR}/geode)
 setup_geode_mod(${PROJECT_NAME})
+
+# Geode 5.11.2's iOS bindings unity target does not inherit its FMOD PCH.
+# The generated binding wrappers use FMOD_* declarations, so provide the
+# SDK's own public FMOD header directly for that target on legacy iOS builds.
+if (APPLE AND CMAKE_SYSTEM_NAME STREQUAL "iOS"
+    AND GEODE_VERSION VERSION_LESS "6.0.0"
+    AND TARGET GeodeBindings)
+    target_compile_options(GeodeBindings PRIVATE "-include" "fmod.hpp")
+endif()
