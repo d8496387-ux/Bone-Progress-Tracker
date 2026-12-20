@@ -14,8 +14,9 @@ if manifest.get("id") != "damian.render" or manifest.get("name") != "Render":
 if manifest.get("geode") != "6.1.0":
     raise SystemExit("Geode SDK version must be 6.1.0")
 gd = manifest.get("gd", {})
-if gd.get("android") != "2.2091" or gd.get("win") != "2.2091":
-    raise SystemExit("Both Android and Windows must target Geometry Dash 2.2091")
+if (gd.get("android") != "2.2091" or gd.get("win") != "2.2091"
+    or gd.get("ios") != "2.2091"):
+    raise SystemExit("Android, Windows and iOS must target Geometry Dash 2.2091")
 
 cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
 match = re.search(r"^project\(damian\.render VERSION (\d+\.\d+\.\d+)\)$", cmake, re.M)
@@ -178,8 +179,22 @@ if not re.search(
     source,
 ):
     raise SystemExit("GLES2/EGL/JNI headers must remain isolated to Android builds")
+if not re.search(
+    r"#elif defined\(__APPLE__\)\s+#include <TargetConditionals\.h>\s+#include <OpenGLES/ES2/gl\.h>\s+#include <OpenGLES/ES2/glext\.h>",
+    source,
+):
+    raise SystemExit("iOS builds must include the Apple OpenGLES ES2 headers")
+if not re.search(r"#if defined\(__APPLE__\).*?Draw Divide no disponible en iOS", source, re.S):
+    raise SystemExit("Draw Divide must remain explicitly unavailable on iOS until EAGL context support exists")
+if "#if !defined(__APPLE__)\nclass $modify(RenderDrawDivideSceneNode, CCNode)" not in main_source:
+    raise SystemExit("The CCNode cached-scene replay hook must be excluded from iOS builds")
 if "wglGetCurrentContext()" not in main_source or "eglGetCurrentContext()" not in main_source:
     raise SystemExit("Draw Divide must validate the owning EGL/WGL context before reusing a texture")
+workflow_source = (ROOT / ".github/workflows/android64.yml").read_text(encoding="utf-8")
+if not re.search(r"- target: iOS\s+runner: macos-latest\s+label: iOS ARM64", workflow_source):
+    raise SystemExit("GitHub Actions must build the official iOS target on macOS")
+if "damian.render.ios.dylib" not in workflow_source:
+    raise SystemExit("The combined package must verify the iOS dylib")
 if "#elif defined(_WIN32)" not in source or "EnumDisplaySettingsW" not in source:
     raise SystemExit("Windows display adapter is missing")
 if "GlobalMemoryStatusEx" not in source or "GetSystemInfo" not in source:

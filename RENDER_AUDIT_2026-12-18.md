@@ -442,3 +442,24 @@ La primera ejecución Actions `50531667830` se detuvo en la validación porque l
 - Actions run 98: validación de manifest/settings, PNG y 40 tests host pasaron.
 - Android ARM64 compiló dependencias y fuentes previas, pero main.cpp falló en el nuevo hook RenderDrawDivideSceneNode porque Geode exige incluir explícitamente <Geode/modify/CCNode.hpp> para cada clase modificada.
 - La corrección añade ese header y el validador comprueba su presencia antes de iniciar builds. No se produjo paquete de ese run; Windows no debe darse por aprobado.
+
+
+## Build iOS ARM64 and merge validation — v0.10.25-beta.1 (2026-12-20)
+
+### Official target and binary
+
+- Adds Geode build action target iOS on macos-latest.
+- Geode's iOS platform CMake selects ARM64, deployment target iOS 14.0, and suffix .ios.dylib.
+- Combined package verification must require all three binary names: damian.render.android64.so, damian.render.dll, and damian.render.ios.dylib.
+- mod.json.gd includes ios: 2.2091 beside Android and Windows 2.2091.
+
+### Code isolation
+
+- iOS includes TargetConditionals and OpenGLES ES2 headers so shared Cocos GL declarations compile. The cached-scene CCNode visit modifier and its version-consent state are excluded at compile time on Apple/iOS.
+- The existing snapshot context identity is EGL on Android and WGL on Windows. There is no EAGL context owner in this build; therefore iOS forces Draw Divide off at load and rejects attempts to enable it.
+- This guard is intentional. It prevents repeatedly attempting an unsupported texture capture and avoids implying that Draw Divide is available on iOS. The remaining Render code is compiled for the iOS target.
+
+### Verification gates
+
+- CI must compile all three targets, merge them, and verify the iOS dylib and gd.ios metadata.
+- CI success is only a compile/package result. Device installation, Geode loading, HUD/menus, app lifecycle, graphics and runtime compatibility on iOS remain untested until physically confirmed.

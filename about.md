@@ -1,13 +1,19 @@
 # Render
 
+## v0.10.25-beta.1
+
+- Amplía el flujo oficial de compilación y fusión a Android ARM64, Windows x64 e iOS ARM64.
+- El paquete combinado verifica las tres bibliotecas: damian.render.android64.so, damian.render.dll y damian.render.ios.dylib.
+- Añade compatibilidad de metadatos para Geometry Dash iOS 2.2091.
+- iOS incluye el resto de Render con OpenGLES ES2; Draw Divide queda desactivado y no puede habilitarse hasta implementar y probar la propiedad del contexto EAGL.
+- El replay de escena continúa preservando la entrada nativa al Director en Android/Windows. La compilación no sustituye pruebas reales de dispositivo.
+
 ## v0.10.24-beta.1
 
 - Rediseña Draw Divide para reutilizar una captura completa de la última escena en los ciclos de dibujo intermedios.
-- El CCDirector nativo sigue ejecutándose en todos los ciclos. Conserva el cálculo de delta, la actualización única del CCScheduler, las transiciones, el contador de frames y la presentación.
-- Solo se sustituye la visita visual del nodo raíz por un sprite de pantalla completa; la captura se actualiza después de una visita completa de la escena.
-- Pausa, entrada, transiciones, escenas con grid, resolución distinta, textura inválida, framebuffer fuera de pantalla o falta de caché fuerzan el dibujo nativo.
-- El HUD separa FPS de escenas completas y TPS del bucle de gameplay.
-- Draw Divide está desactivado por defecto y exige confirmación nueva en cada versión. La menor frecuencia visual puede reducir la fluidez de las animaciones, aunque la simulación siga ejecutándose en cada ciclo.
+- El CCDirector nativo sigue ejecutándose en todos los ciclos. Conserva delta, CCScheduler, transiciones, contador de frames y presentación.
+- El hook solo sustituye la visita visual del nodo raíz; pausa, entrada, transiciones, grid, resolución distinta, textura inválida y framebuffer fuera de pantalla fuerzan el dibujo nativo.
+- Draw Divide permanece desactivado por defecto y exige confirmación nueva en cada versión.
 
 ## v0.10.22-beta.1
 

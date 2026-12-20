@@ -2,13 +2,14 @@
   "geode": "6.1.0",
   "gd": {
     "android": "2.2091",
-    "win": "2.2091"
+    "win": "2.2091",
+    "ios": "2.2091"
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.24-beta.1",
+  "version": "v0.10.25-beta.1",
   "developer": "Damian",
-  "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android y Windows.",
+  "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -182,7 +183,7 @@
     },
     "draw-divide": {
       "name": "Draw Divide (replay de escena)",
-      "description": "Reduce la frecuencia de reconstrucción visual reutilizando una captura completa de la última escena. El CCDirector y su scheduler nativos siguen ejecutándose en todos los ciclos, por lo que las actualizaciones, colisiones, entrada y física no se omiten. Las animaciones visuales se actualizan menos veces y pueden verse menos fluidas. Experimental y desactivado por defecto; requiere confirmación en cada nueva versión.",
+      "description": "Reduce la frecuencia de reconstrucción visual reutilizando una captura completa de la última escena. El CCDirector y su scheduler nativos siguen ejecutándose en todos los ciclos. Experimental y desactivado por defecto; requiere confirmación en cada nueva versión. No está disponible en iOS hasta completar el port seguro del contexto gráfico.",
       "type": "bool",
       "default": false
     },
@@ -215,7 +216,7 @@
     },
     "draw-divide-profile": {
       "name": "Perfil de dibujo de Draw Divide",
-      "description": "Auto elige un objetivo alineado con divisores enteros de los Hz detectados. Los perfiles fijos y Personalizado pueden generar cadencia fraccionaria y piden confirmación. Solo controla la frecuencia de reconstrucción visual; el Director y scheduler nativos siguen ejecutándose en cada ciclo.",
+      "description": "Auto elige un objetivo alineado con divisores enteros de los Hz detectados. Los perfiles fijos y Personalizado requieren confirmación. La planificación de dibujo se aplica en Android/Windows; en iOS estos valores no activan Draw Divide.",
       "type": "string",
       "default": "Auto agresivo (60/45/30)",
       "one-of": [
@@ -229,7 +230,7 @@
     },
     "draw-divide-custom-hz": {
       "name": "Objetivo personalizado (FPS)",
-      "description": "Objetivo de frecuencia visual cuando se selecciona Personalizado. Rango 20–1000 FPS, limitado a los Hz detectados. No cambia la frecuencia física de la pantalla y puede producir cadencia irregular si no coincide con un divisor entero.",
+      "description": "Objetivo de frecuencia visual en Android/Windows cuando se selecciona Personalizado. Rango 20–1000 FPS, limitado a los Hz detectados. No cambia los Hz físicos; en iOS no activa Draw Divide.",
       "type": "int",
       "default": 60,
       "min": 20,

@@ -31,6 +31,10 @@
 #elif defined(_WIN32)
 #include <windows.h>
 #include <gl/GL.h>
+#elif defined(__APPLE__)
+#include <TargetConditionals.h>
+#include <OpenGLES/ES2/gl.h>
+#include <OpenGLES/ES2/glext.h>
 #endif
 
 #include <algorithm>
@@ -94,7 +98,9 @@ std::uint8_t g_cachedParticleInterval = 1;
 bool g_cachedShaderRtEnabled = false;
 bool g_cachedDrawDivideEnabled = false;
 bool g_confirmedDrawDivideEnabled = false;
+#if !defined(__APPLE__)
 std::string g_drawDivideConfirmedVersion;
+#endif
 rendercore::DrawDivideFrameGate g_drawDivideFrameGate{};
 rendercore::DisplaySyncPlanner g_displaySyncPlanner{};
 bool g_replayDrawDivideSnapshot = false;
@@ -2330,6 +2336,28 @@ void openPerformanceGraph(
 void registerDrawDivideSettingListeners() {
     auto* mod=Mod::get(); if(!mod)return;
     g_confirmedDrawDivideProfile=mod->getSettingValue<std::string>("draw-divide-profile");
+#if defined(__APPLE__)
+    // The current snapshot path has EGL/WGL ownership checks but no EAGL
+    // context identity implementation. Keep Draw Divide unavailable on iOS.
+    g_confirmedDrawDivideEnabled = false;
+    g_cachedDrawDivideEnabled = false;
+    if (mod->getSettingValue<bool>("draw-divide")) {
+        mod->setSettingValue<bool>("draw-divide", false);
+    }
+    listenForSettingChanges<bool>("draw-divide",[](bool enabled) {
+        if (!enabled) return;
+        if (auto* currentMod = Mod::get()) {
+            currentMod->setSettingValue<bool>("draw-divide", false);
+        }
+        createQuickPopup(
+            "Draw Divide no disponible en iOS",
+            "Esta compilación incluye el resto de Render, pero la captura de escena de Draw Divide todavía no tiene una implementación segura para el contexto gráfico de iOS. El ajuste se mantendrá desactivado; la simulación y el dibujo nativos de Geometry Dash no se modifican.",
+            "Cerrar",
+            "Entendido",
+            [](auto, bool) {}
+        );
+    });
+#else
     g_drawDivideConfirmedVersion =
         mod->getSavedValue<std::string>("draw-divide-confirmed-version", "");
     auto const currentVersion = mod->getVersion().toVString();
@@ -2384,7 +2412,23 @@ void registerDrawDivideSettingListeners() {
             }
         );
     });
+#endif
     g_confirmedDrawDivideCustomHz=std::clamp<std::int64_t>(mod->getSettingValue<std::int64_t>("draw-divide-custom-hz"),20,1000);
+#if defined(__APPLE__)
+    // These settings are retained for consistency, but do not control drawing on iOS.
+    listenForSettingChanges<std::string>("draw-divide-profile",[](std::string value) {
+        g_confirmedDrawDivideProfile = std::move(value);
+    });
+    listenForSettingChanges<std::int64_t>("draw-divide-custom-hz",[](std::int64_t value) {
+        auto const normalized = std::clamp<std::int64_t>(value, 20, 1000);
+        g_confirmedDrawDivideCustomHz = normalized;
+        if (normalized != value) {
+            if (auto* currentMod = Mod::get()) {
+                currentMod->setSettingValue<std::int64_t>("draw-divide-custom-hz", normalized);
+            }
+        }
+    });
+#else
     listenForSettingChanges<std::string>("draw-divide-profile",[](std::string value){
         if(value==g_confirmedDrawDivideProfile)return;
         auto* currentMod=Mod::get();if(!currentMod)return;
@@ -2410,6 +2454,7 @@ void registerDrawDivideSettingListeners() {
             if(auto* acceptedMod=Mod::get())acceptedMod->setSettingValue<std::int64_t>("draw-divide-custom-hz",value);
         });
     });
+#endif
 }
 
 } // namespace
@@ -2576,6 +2621,7 @@ class $modify(RenderDirector, CCDirector) {
     }
 };
 
+#if !defined(__APPLE__)
 class $modify(RenderDrawDivideSceneNode, CCNode) {
     void visit() {
         // This hook is shared by all Cocos nodes, so keep the hot path to a
@@ -2623,6 +2669,7 @@ class $modify(RenderDrawDivideSceneNode, CCNode) {
         }
     }
 };
+#endif
 
 class $modify(RenderPauseLayer, PauseLayer) {
     void togglePerformanceGraph(CCObject*) {

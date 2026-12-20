@@ -1,45 +1,53 @@
-# Build Render — Android ARM64 + Windows x64
+# Build Render — Android ARM64 + Windows x64 + iOS ARM64
 
-## Versión y plataformas actuales
+## Versión y plataformas
 
-- Mod ID: `damian.render`
-- Versión fuente prevista: `v0.10.23-beta.1`
-- Geode SDK: `6.1.0`
-- Geometry Dash: `2.2091` para Android y Windows
-- Rama: `render`
-- Salida esperada: un único `damian.render.geode` con `damian.render.android64.so` y `damian.render.dll`
+- Mod ID: damian.render
+- Versión candidata: v0.10.25-beta.1
+- Geode SDK: 6.1.0
+- Geometry Dash: 2.2091 para Android, Windows e iOS
+- Rama: render
+- Salida: un único damian.render.geode con:
+  - damian.render.android64.so
+  - damian.render.dll
+  - damian.render.ios.dylib
 
-## Instrucciones obligatorias
+## Reglas de versión y metadatos
 
-1. Lee `RENDER_CONTINUITY.md` y `RENDER_AUDIT_2026-12-18.md` antes de editar metadatos, código, empaquetado o instalación.
-2. `mod.json.version` debe seguir la gramática aceptada por Geode: `vX.Y.Z` o sufijos `-alpha.N`, `-beta.N`, `-prerelease.N`. No uses `-test`.
-3. Mantén `mod.json.geode` exactamente en `6.1.0`, sin prefijo `v`, para este SDK.
-4. La versión base de `CMakeLists.txt` debe coincidir con la parte numérica de `mod.json.version`.
-5. Las 26 claves actuales de `mod.json.settings` deben coincidir con el código; valida tipos, valores predeterminados, rangos y listas `one-of`.
-6. El primer encabezado de versión de `about.md` y `changelog.md` debe coincidir con `mod.json.version`. El HUD debe leer `Mod::get()->getVersion().toVString()` y no una versión fija.
-7. Valida el logo PNG: firma, dimensiones 128×128, CRC de todos los chunks, IDAT descomprimible e igualdad byte a byte con el archivo empaquetado.
-8. Mantén JNI/POSIX y GLES2 aislados en Android; Windows usa Win32 y enlaza `user32`. El sondeo GLES2 devuelve un stub seguro y el panel indica "solo en Android" en PC.
-9. Draw Divide permanece suspendido: el gate debe devolver siempre false y el código debe conservar todos los frames en `CCDirector::drawScene()`. No se permite actualizar el scheduler manualmente ni omitir frames, aunque el ajuste guardado esté activado.
-10. `DisplaySyncPlanner.hpp` debe seguir siendo código puro: puede calcular objetivos/alineación, pero no llamar al Director, scheduler, renderer ni APIs que cambien los Hz físicos. Los cambios de perfil manual y FPS personalizados deben pasar por `createQuickPopup`.
+1. Lee RENDER_CONTINUITY.md y RENDER_AUDIT_2026-12-18.md antes de editar metadatos, empaquetado o instalación.
+2. mod.json.version debe usar la gramática Geode vX.Y.Z o los sufijos -alpha.N, -beta.N, -prerelease.N; no uses -test.
+3. Mantén mod.json.geode exactamente en 6.1.0, sin prefijo v.
+4. La versión base de CMakeLists.txt debe coincidir con mod.json.version.
+5. mod.json.gd debe declarar android, win e ios como 2.2091.
+6. Las 26 claves de ajustes deben coincidir con el código; valida tipos, valores predeterminados, rangos y listas one-of.
+7. Los primeros encabezados de versión de about.md y changelog.md deben coincidir con el manifiesto.
+8. Valida el logo PNG: firma, dimensiones 128×128, CRC de todos los chunks e IDAT descomprimible.
 
-## Flujo de GitHub Actions
+## Dependencias de plataforma
 
-1. Validar manifiesto, versión, encabezados actuales, paridad de ajustes y guardas por plataforma.
-2. Verificar el PNG y ejecutar las pruebas host C++20 con warnings como errores.
-3. Compilar Android ARM64 y Windows x64 en runners separados.
-4. Combinar ambas bibliotecas en un único paquete Geode.
-5. Verificar que el paquete incluya `damian.render.android64.so` y `damian.render.dll`, además de metadatos correctos en ambas plataformas.
+- Android: JNI, EGL y GLES2 quedan aislados con __ANDROID__; CMake enlaza EGL.
+- Windows: Win32 y OpenGL se aíslan con _WIN32; CMake enlaza user32 y opengl32.
+- iOS: compila con el target oficial iOS en macos-latest; usa TargetConditionals.h y OpenGLES/ES2. Geode SDK añade los frameworks de plataforma, incluido OpenGLES, y fija deployment target iOS 14.0. El hook de replay de CCNode se excluye del binario iOS.
+- Draw Divide: activo solo con consentimiento en Android/Windows. En iOS el toggle queda forzado a desactivado, porque aún no hay implementación de identidad EAGL ni pruebas de captura.
 
-## Auditoría antes de entregar
+## GitHub Actions
 
-- Descargar solo el artefacto asociado al commit exacto que se va a entregar.
-- Comprobar ZIP exterior e interior, `mod.json`, versión, ID, Geode 6.1.0 y GD 2.2091 Android/Windows.
-- Confirmar ELF64 AArch64 y SONAME del SO Android, y presencia de la DLL Windows.
-- Validar CRC/IDAT del logo, igualdad con la fuente, tamaño del `.geode` y SHA-256.
-- Entregar el `.geode` interno, no el ZIP exterior de Actions.
+1. Valida manifiesto, versión, claves, guardas de plataforma y PNG.
+2. Ejecuta los tests host C++20 con warnings como errores.
+3. Compila Android ARM64 en Ubuntu, Windows x64 en Windows e iOS ARM64 en macOS mediante geode-sdk/build-geode-mod@main.
+4. Cada job usa combine: true; el job final ejecuta geode-sdk/build-geode-mod/combine@main.
+5. Verifica que el .geode contenga las tres bibliotecas y que mod.json anuncie las tres plataformas en GD 2.2091.
+6. Sube el artefacto Render-v0.10.25-beta.1-Android64-Win64-iOS.
 
-La compilación no equivale a una prueba física en teléfono o PC. No marques rendimiento ni compatibilidad real como probados sin confirmación del usuario.
+## Auditoría y entrega
 
-## RenderCore
+- Usa solo el artefacto asociado al commit exacto que terminó Actions con éxito.
+- Comprueba ZIP exterior e interior, mod.json, las tres bibliotecas, nombre/SONAME de ELF Android, DLL Windows, Mach-O ARM64 iOS, PNG CRC/IDAT y SHA-256.
+- Entrega el .geode combinado, no el ZIP exterior de Actions.
+- Compilar iOS no demuestra instalación, carga ni funcionamiento en iPhone/iPad. No afirmar prueba física sin evidencia del usuario.
 
-Lee `RENDER_CORE_ROADMAP.md` antes de modificar el backend. RenderCore sigue siendo un analizador sombra; sus candidatos y ahorros teóricos no son fusiones reales de draw calls.
+## Límites de Render
+
+El replay visual de Draw Divide no debe cambiar el scheduler, delta, entrada, físicas ni colisiones. En Android/Windows se conserva una llamada nativa a CCDirector::drawScene() por ciclo. En iOS, Draw Divide queda deshabilitado hasta portar y probar la captura EAGL.
+
+RenderCore sigue siendo un analizador en sombra; sus ahorros teóricos no representan fusiones reales de draw calls.

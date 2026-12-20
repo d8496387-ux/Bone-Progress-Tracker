@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-19 (America/Bogota) — Draw Divide cached-scene replay redesign v0.10.24-beta.1
+Last updated: 2026-12-20 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.25-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -701,3 +701,15 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 
 
 - 2026-12-19: Actions run 98 (50557503432, commit 2d1c0898e2f592cd8a2cdf473318fb0ecc037493) passed metadata validation, PNG validation and all 40 host tests. Android ARM64 then failed compiling src/main.cpp because the new CCNode $modify hook lacked the required Geode modifier header. Added the exact include <Geode/modify/CCNode.hpp> and a static validator guard. Windows build was still active when Android failed; no combined package was produced. CI rerun pending.
+
+
+## 37. Build/merge Android + Windows + iOS — v0.10.25-beta.1 (2026-12-20)
+
+- Adds gd.ios: 2.2091 to mod metadata and builds Geode's official iOS target on macos-latest.
+- The single merged package must contain damian.render.android64.so, damian.render.dll, and damian.render.ios.dylib; its embedded manifest must declare Android/Windows/iOS 2.2091.
+- iOS compilation uses TargetConditionals.h and OpenGLES ES2 headers; Geode's iOS platform CMake injects OpenGLES/UIKit/Foundation/etc. and sets iOS deployment target 14.0.
+- Draw Divide is explicitly disabled on iOS, including saved true settings copied from Android/Windows. Attempting to enable it restores false and shows a popup because current context ownership supports only EGL/WGL, not EAGL.
+- Host tests remain platform-neutral and do not prove the iOS device runtime. The three platform builds and combined package must all succeed in a new Actions run. Physical iOS install/load/HUD/menu tests remain pending.
+
+
+- 2026-12-20: Before commit, the iOS branch was hardened further: the CCNode cached-scene replay modifier and the versioned Draw Divide consent global are excluded at compile time on Apple/iOS. iOS profile/custom FPS preferences are retained without showing Android/Windows-only confirmation dialogs; the Draw Divide toggle itself is forced off and rejects attempts to enable it.

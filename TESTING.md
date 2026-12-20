@@ -1,6 +1,6 @@
-# Render v0.10.13-beta.1 — instalación y pruebas
+# Render v0.10.25-beta.1 — instalación y pruebas
 
-> **Antes de instalar:** usa únicamente el archivo `.geode` de la última ejecución Actions completa y exitosa. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.13-beta.1`, Geode `6.1.0` sin prefijo `v` y Geometry Dash Android `2.2091`.
+> **Antes de instalar:** usa únicamente el archivo `.geode` de la última ejecución Actions completa y exitosa. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.25-beta.1`, Geode `6.1.0` sin prefijo `v` y Geometry Dash Android `2.2091`.
 
 1. Mantén una sola copia del mod ID `damian.render`.
 2. Instala el `.geode` de la última ejecución Actions y reinicia Geometry Dash si Geode lo solicita.
@@ -30,3 +30,12 @@
 2. Abre pausa; comprueba que se muestra un dibujo completo mientras aparece el menú. Selecciona, deselecciona y activa botones (reanudar, reiniciar, salir); la interfaz no debe parpadear ni dejar buffers antiguos.
 3. Reanuda, reinicia y sal del nivel varias veces. Las transiciones deben mostrarse completas; comprueba que los controles y físicas sigan igual que con Draw Divide apagado.
 4. Repite con Draw Divide desactivado como baseline. No declarar la estática resuelta hasta tener confirmación física en el Xiaomi.
+
+
+## Matriz de compilación iOS — v0.10.25-beta.1
+
+1. Verifica que Actions compile el target oficial iOS en un runner macos-latest.
+2. Comprueba la presencia de damian.render.ios.dylib en el paquete final y que el manifiesto incluya gd.ios: 2.2091.
+3. La compilación correcta no equivale a prueba real: falta instalación y carga de Geode en iPhone/iPad y comprobar HUD, menú, rendimiento y estabilidad.
+4. Confirma que el ajuste Draw Divide se mantenga desactivado en iOS y que un intento de activarlo se rechace con el aviso correspondiente. No declarar replay visual en iOS hasta portar EAGL.
+5. Mantén las pruebas físicas de Android y Windows separadas; los resultados de una plataforma no validan las otras.

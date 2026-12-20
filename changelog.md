@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.10.25-beta.1 — fusión multiplataforma con iOS
+
+- Añade el target oficial Geode iOS en runner macOS y compila ARM64 junto a Android64 y Win64.
+- Funde las tres bibliotecas en un único .geode y verifica los nombres damian.render.android64.so, damian.render.dll y damian.render.ios.dylib.
+- Añade gd.ios: 2.2091, headers OpenGLES ES2 y validación de iOS al workflow.
+- Draw Divide se mantiene desactivado y bloqueado en iOS hasta portar la identificación del contexto EAGL y probar captura/replay visual.
+- Run 99 de v0.10.24 completó Android ARM64, Windows x64 y su combinación; este cambio requiere una nueva compilación de las tres plataformas.
+
 ## v0.10.24-beta.1 — Draw Divide con replay de escena
 
 - Sustituye la omisión de ciclos del Director por la reproducción de una captura completa de la escena.

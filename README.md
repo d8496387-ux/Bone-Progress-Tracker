@@ -1,19 +1,26 @@
-# Render — Geometry Dash (Android + Windows)
+# Render — Geometry Dash (Android + Windows + iOS)
 
-**Versión candidata: `v0.10.24-beta.1`**
+**Versión candidata: `v0.10.25-beta.1`**
 
-**Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash 2.2091 · Android ARM64 (`arm64-v8a`) y Windows x64 (`Win64`).
+**Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash 2.2091 · Android ARM64 (`arm64-v8a`), Windows x64 (`Win64`) e iOS ARM64.
 
 ## Paquete
 
-El flujo de GitHub Actions compila ambas plataformas y combina las bibliotecas en un solo archivo `damian.render.geode`. Usa ese mismo paquete en Android o en Windows; Geode selecciona la biblioteca correspondiente a la plataforma. La compilación Android no se elimina ni se reemplaza por la de PC.
+El flujo de GitHub Actions compila Android ARM64, Windows x64 e iOS ARM64 en runners compatibles y combina las tres bibliotecas en un único `damian.render.geode`. Usa el mismo paquete en cualquiera de las tres plataformas; Geode selecciona la biblioteca correspondiente.
 
 ## Actualización
 
 - Mantén el ID `damian.render`; cambiarlo crearía otra instalación y otra configuración.
-- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.24-beta.1`.
-- Si Geode conserva una copia antigua, reinstala el paquete combinado del mismo ID. No instales paquetes Android-only y Windows-only con el mismo ID uno encima del otro.
+- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.25-beta.1`.
+- Si Geode conserva una copia antigua, reinstala el paquete combinado del mismo ID. No instales paquetes separados por plataforma con el mismo ID uno encima del otro.
 - Los ajustes ya guardados pueden conservar valores anteriores: revisa Draw Divide y el perfil seleccionado después de actualizar. Si Draw Divide estaba activado en una versión anterior, se restablece y requiere confirmación para esta versión.
+
+
+## Compatibilidad iOS
+
+El paquete incluye damian.render.ios.dylib para Geometry Dash iOS 2.2091, compilado como ARM64 con el target oficial iOS del SDK Geode. La compatibilidad de compilación no equivale a una prueba física en iPhone/iPad.
+
+Draw Divide no está disponible en la compilación iOS de esta versión: su ruta de captura actual solo implementa los identificadores de contexto EGL (Android) y WGL (Windows). En iOS el interruptor se restaura a desactivado y un intento de activarlo informa que todavía no existe una ruta EAGL segura. El resto del código de Render también se compila para iOS, pero su instalación y funcionamiento aún necesitan pruebas en un dispositivo real.
 
 ## Draw Divide y optimización
 
