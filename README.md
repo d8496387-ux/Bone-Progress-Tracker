@@ -1,6 +1,6 @@
 # Render — Geometry Dash (Android + Windows + iOS)
 
-**Versión candidata: `v0.10.25-beta.1`**
+**Versión candidata: `v0.10.25-beta.2`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash 2.2091 · Android ARM64 (`arm64-v8a`), Windows x64 (`Win64`) e iOS ARM64.
 
@@ -11,7 +11,7 @@ El flujo de GitHub Actions compila Android ARM64, Windows x64 e iOS ARM64 en run
 ## Actualización
 
 - Mantén el ID `damian.render`; cambiarlo crearía otra instalación y otra configuración.
-- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.25-beta.1`.
+- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.25-beta.2`.
 - Si Geode conserva una copia antigua, reinstala el paquete combinado del mismo ID. No instales paquetes separados por plataforma con el mismo ID uno encima del otro.
 - Los ajustes ya guardados pueden conservar valores anteriores: revisa Draw Divide y el perfil seleccionado después de actualizar. Si Draw Divide estaba activado en una versión anterior, se restablece y requiere confirmación para esta versión.
 

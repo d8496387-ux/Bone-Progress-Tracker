@@ -1,6 +1,6 @@
 # Render
 
-## v0.10.25-beta.1
+## v0.10.25-beta.2
 
 - Amplía el flujo oficial de compilación y fusión a Android ARM64, Windows x64 e iOS ARM64.
 - El paquete combinado verifica las tres bibliotecas: damian.render.android64.so, damian.render.dll y damian.render.ios.dylib.

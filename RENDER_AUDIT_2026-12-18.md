@@ -463,3 +463,12 @@ La primera ejecución Actions `50531667830` se detuvo en la validación porque l
 
 - CI must compile all three targets, merge them, and verify the iOS dylib and gd.ios metadata.
 - CI success is only a compile/package result. Device installation, Geode loading, HUD/menus, app lifecycle, graphics and runtime compatibility on iOS remain untested until physically confirmed.
+
+
+## Candidate v0.10.25-beta.2 — compatibilidad del linker iOS
+
+- Reemplazadas las cinco llamadas a CCMenuItemLabel::create(label,target,selector), cuyo símbolo no existe para iOS 2.2091. El helper crea un CCMenuItem base con target/selector y agrega el CCLabel como hijo; el tamaño del botón incluye la escala del texto y márgenes de toque.
+- En Apple/iOS el filtro de la textura de ShaderLayer se configura con CCTexture2D::setAliasTexParameters o setAntiAliasTexParameters y actualiza m_antiAlias. En Android y Windows se conserva ShaderLayer::toggleAntiAlias.
+- El validador comprueba que no queden llamadas CCMenuItemLabel::create, que el helper multiplataforma exista y que toggleAntiAlias solo quede en el bloque #else no-Apple.
+- Se conserva Draw Divide desactivado por defecto en iOS. La captura de escena EGL/WGL no se declara compatible con EAGL.
+- Esta corrección todavía requiere un run completo de validación, 40 tests, Android ARM64, Windows x64, iOS ARM64 y empaquetado de tres plataformas.

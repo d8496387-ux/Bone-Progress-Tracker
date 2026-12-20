@@ -1385,6 +1385,34 @@ bool finiteSize(CCSize const& size) {
         && size.height > 0.f;
 }
 
+// CCMenuItemLabel's target/selector factory is not linked on iOS 2.2091.
+// A plain CCMenuItem factory is exported inline on iOS; attach the label as
+// a child and provide its hitbox explicitly to keep these controls functional.
+CCMenuItem* createRenderLabelMenuItem(
+    CCNode* label,
+    CCObject* target,
+    SEL_MenuHandler selector
+) {
+    if (!label) return nullptr;
+    auto const labelSize = label->getContentSize();
+    auto const width = labelSize.width * std::abs(label->getScaleX());
+    auto const height = labelSize.height * std::abs(label->getScaleY());
+    if (!finiteSize(labelSize) || !std::isfinite(width) || !std::isfinite(height)
+        || width <= 0.f || height <= 0.f) {
+        return nullptr;
+    }
+
+    auto* item = CCMenuItem::create(target, selector);
+    if (!item) return nullptr;
+    auto const hitbox = CCSizeMake(width + 14.f, height + 10.f);
+    item->setContentSize(hitbox);
+    item->setAnchorPoint({0.5f, 0.5f});
+    label->setAnchorPoint({0.5f, 0.5f});
+    label->setPosition({hitbox.width * 0.5f, hitbox.height * 0.5f});
+    item->addChild(label);
+    return item;
+}
+
 
 void addPauseDiagnostics(PauseLayer* layer) {
     if (!layer || !g_showPauseDiagnostics) return;
@@ -1831,7 +1859,7 @@ void openFpsExtremesOverlay(
     if (closeLabel) {
         closeLabel->setScale(0.62f);
         closeLabel->setColor({255, 205, 135});
-        auto* closeItem = CCMenuItemLabel::create(
+        auto* closeItem = createRenderLabelMenuItem(
             closeLabel, closeTarget, closeHandler
         );
         if (closeItem) {
@@ -2149,7 +2177,7 @@ void installPauseGraphButton(
     label->setScale(0.72f);
     label->setColor({125, 255, 145});
 
-    auto* item = CCMenuItemLabel::create(label, target, selector);
+    auto* item = createRenderLabelMenuItem(label, target, selector);
     if (!item) return;
 
     auto const rawSize = label->getContentSize();
@@ -2260,7 +2288,7 @@ void openPerformanceGraph(
     if (extremesLabel) {
         extremesLabel->setScale(0.46f);
         extremesLabel->setColor({145, 205, 255});
-        auto* extremesItem = CCMenuItemLabel::create(
+        auto* extremesItem = createRenderLabelMenuItem(
             extremesLabel, extremesTarget, extremesHandler
         );
         if (extremesItem) {
@@ -2318,7 +2346,7 @@ void openPerformanceGraph(
     if (closeLabel) {
         closeLabel->setScale(0.42f);
         closeLabel->setColor({255, 205, 120});
-        auto* closeItem = CCMenuItemLabel::create(
+        auto* closeItem = createRenderLabelMenuItem(
             closeLabel, closeTarget, closeHandler
         );
         if (closeItem) {
@@ -2741,6 +2769,22 @@ class $modify(RenderPauseLayer, PauseLayer) {
 // m_renderTexture by the time it is visited. We replace that target once, keeping
 // aspect ratio and updating the same size fields used by ShaderLayer::visit/update.
 class $modify(RenderShaderLayer, ShaderLayer) {
+    void setRenderTargetAntiAlias(bool enabled) {
+#if defined(__APPLE__)
+        // ShaderLayer::toggleAntiAlias has no iOS symbol in Geometry Dash
+        // 2.2091. Mirror its texture-filtering effect without calling it.
+        m_antiAlias = enabled;
+        auto* renderSprite = m_renderTexture ? m_renderTexture->getSprite() : nullptr;
+        auto* texture = renderSprite ? renderSprite->getTexture() : nullptr;
+        if (texture) {
+            if (enabled) texture->setAntiAliasTexParameters();
+            else texture->setAliasTexParameters();
+        }
+#else
+        this->toggleAntiAlias(enabled);
+#endif
+    }
+
     struct Fields {
         CCRenderTexture* cappedRT = nullptr;
         CCRenderTexture* backupRT = nullptr;
@@ -2780,7 +2824,7 @@ class $modify(RenderShaderLayer, ShaderLayer) {
         m_screenSize = m_fields->oldScreenSize;
         m_targetTextureSizeExtra = m_fields->oldTargetExtra;
         m_scaleFactor = m_fields->oldScaleFactor;
-        this->toggleAntiAlias(m_fields->oldAntiAlias);
+        this->setRenderTargetAntiAlias(m_fields->oldAntiAlias);
 
         m_fields->backupRT = nullptr;
         m_fields->cappedRT = nullptr;
@@ -2915,7 +2959,7 @@ class $modify(RenderShaderLayer, ShaderLayer) {
         });
 
         // Nearest filtering makes the reduced internal target visibly pixelated.
-        this->toggleAntiAlias(false);
+        this->setRenderTargetAntiAlias(false);
 
         m_fields->cappedRT = replacement;
         m_fields->stableVisits = 0;
@@ -3310,7 +3354,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
             auto* graphLabel = CCLabelBMFont::create("GRAFICA", "chatFont.fnt");
             if (graphLabel) {
                 graphLabel->setScale(0.78f);
-                auto* graphItem = CCMenuItemLabel::create(
+                auto* graphItem = createRenderLabelMenuItem(
                     graphLabel, this,
                     menu_selector(RenderPlayLayer::togglePerformanceGraph)
                 );

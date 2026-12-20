@@ -106,6 +106,14 @@ if "void noteInput()" not in director_source or "CCDirector::noteInput();" not i
     raise SystemExit("Draw Divide must force a full draw for general Director input")
 if "CCDirector::drawScene();" not in director_source:
     raise SystemExit("Every loop must execute the complete native Director entry point")
+if "CCMenuItemLabel::create(" in main_source:
+    raise SystemExit("iOS must not reference the unavailable CCMenuItemLabel target factory")
+if "CCMenuItem* createRenderLabelMenuItem(" not in main_source or "CCMenuItem::create(target, selector)" not in main_source:
+    raise SystemExit("Cross-platform CCMenuItem label helper is missing")
+if "this->toggleAntiAlias(" in main_source and "#else\n        this->toggleAntiAlias(enabled);\n#endif" not in main_source:
+    raise SystemExit("ShaderLayer::toggleAntiAlias must remain isolated to non-Apple builds")
+if "#if defined(__APPLE__)" not in main_source or "texture->setAliasTexParameters()" not in main_source:
+    raise SystemExit("iOS ShaderLayer filtering must avoid the unavailable toggleAntiAlias symbol")
 if "g_drawDivideFrameGate.shouldReplayCachedScene(gateContext)" not in director_source:
     raise SystemExit("Draw Divide must use the tested cached-scene frame gate")
 if "scheduler->CCScheduler::update" in director_source or "this->calculateDeltaTime();" in director_source:

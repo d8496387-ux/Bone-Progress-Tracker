@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-20 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.25-beta.1
+Last updated: 2026-12-20 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.25-beta.2
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -713,3 +713,6 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 
 
 - 2026-12-20: Before commit, the iOS branch was hardened further: the CCNode cached-scene replay modifier and the versioned Draw Divide consent global are excluded at compile time on Apple/iOS. iOS profile/custom FPS preferences are retained without showing Android/Windows-only confirmation dialogs; the Draw Divide toggle itself is forced off and rejects attempts to enable it.
+
+
+- 2026-12-20: v0.10.25-beta.2 removes the two iOS link failures observed in run 100. All five CCMenuItemLabel target factories now use an iOS-inline CCMenuItem factory with the label attached as a child and a scale-aware hitbox. The ShaderLayer modifier applies CCTexture2D filtering directly on Apple builds, while Android/Windows still use the original toggleAntiAlias method. The validator now enforces those platform guards. Run 101 pending.

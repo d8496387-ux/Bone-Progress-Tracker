@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.10.25-beta.1 — fusión multiplataforma con iOS
+## v0.10.25-beta.2 — fusión multiplataforma con iOS
 
 - Añade el target oficial Geode iOS en runner macOS y compila ARM64 junto a Android64 y Win64.
 - Funde las tres bibliotecas en un único .geode y verifica los nombres damian.render.android64.so, damian.render.dll y damian.render.ios.dylib.
