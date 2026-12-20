@@ -131,7 +131,7 @@ jobs:
             gd: "2.2091"
             target: iOS
             runner: macos-latest
-    name: Build ${{ matrix.family } / ${{ matrix.target }} (GD ${{ matrix.gd }})
+    name: Build ${{ matrix.family }} / ${{ matrix.target }} (GD ${{ matrix.gd }})
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout
