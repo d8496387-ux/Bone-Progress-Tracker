@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.10.27-beta.1 — alivio adaptativo de decoración
+
+- El presupuesto adaptativo de brillos se duplica desde 50.000 objetos y queda limitado a 64.
+- En caídas críticas de FPS, el alivio automático puede ocultar temporalmente hasta 64 sprites de brillo grandes, siempre que la optimización de brillos esté habilitada y su límite sea mayor que cero.
+- Tras 4 segundos de FPS estables, Render recupera el presupuesto de brillos configurado.
+- Se conserva el objeto principal y su visibilidad funcional; no se modifican triggers, colisiones, física ni el scheduler.
+- La suite host conserva sus 42 casos y CI valida el umbral y la ruta de recuperación. La prueba en dispositivo sigue siendo necesaria.
+
 ## v0.10.26-beta.1 — invalidación completa de la caché Draw Divide
 
 - La captura ahora se identifica por origen X/Y y dimensiones del viewport físico, además del tamaño lógico de la ventana.
