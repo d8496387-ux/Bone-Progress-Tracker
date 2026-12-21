@@ -1098,9 +1098,9 @@ bool particleCullCameraIsDefault(CCCamera* camera) {
     if(!camera)return false;
     float ex=0,ey=0,ez=0,cx=0,cy=0,cz=0,ux=0,uy=0,uz=0;
     camera->getEyeXYZ(&ex,&ey,&ez);camera->getCenterXYZ(&cx,&cy,&cz);camera->getUpXYZ(&ux,&uy,&uz);
-    auto near=[](float a,float b){return std::isfinite(a)&&std::fabs(a-b)<=0.001f;};
-    return near(ex,0)&&near(ey,0)&&near(ez,CCCamera::getZEye())
-        &&near(cx,0)&&near(cy,0)&&near(cz,0)&&near(ux,0)&&near(uy,1)&&near(uz,0);
+    auto isApproximately=[](float a,float b){return std::isfinite(a)&&std::fabs(a-b)<=0.001f;};
+    return isApproximately(ex,0)&&isApproximately(ey,0)&&isApproximately(ez,CCCamera::getZEye())
+        &&isApproximately(cx,0)&&isApproximately(cy,0)&&isApproximately(cz,0)&&isApproximately(ux,0)&&isApproximately(uy,1)&&isApproximately(uz,0);
 }
 bool particleCullHierarchyIsSafe(CCParticleSystemQuad* system) {
     if(!system)return false;

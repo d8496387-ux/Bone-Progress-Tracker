@@ -116,6 +116,8 @@ After a verified delivery, ask the user to confirm the installed mod version in 
 Do not ask the user to repeat environment details already recorded here. Keep explanations in Spanish unless the user changes language. Be direct, distinguish compile success from device testing, and never claim unconfirmed results.
 
 ## 9. Change log
+- 2026-12-21: v0.10.34-beta.1 third CI attempt: Android ARM64 and iOS ARM64 builds passed; Windows x64 failed compiling main.cpp because the lambda identifier `near` conflicts with a Windows compiler keyword/macro. Renamed it to `isApproximately`; no culling logic changed. Re-run Windows and all package workflows.
+
 - 2026-12-21: v0.10.34-beta.1 second CI attempt: host validation and tests passed, but Android/iOS compilation found malformed main.cpp integration: particle-cull graph nested in visibility block, duplicate whole-scene GPU timer declaration, and duplicated visibility reset. Fix sibling graph block and timer placement; validator now checks graph block order and exactly one whole-scene timer.
 
 - 2026-12-21: v0.10.34-beta.1 host test scope fix: the six new ParticleCull regression test definitions had been inserted inside main() and are moved into the anonymous namespace before main(). The validator now guards this placement so future tests cannot regress. Runtime code unchanged.
