@@ -67,21 +67,36 @@ private:
   double const worldHalfHeight =
       halfWidth * std::fabs(a.xAxisY) + halfHeight * std::fabs(a.yAxisY);
 
-  double const rawLeft = worldCenterX - worldHalfWidth;
-  double const rawRight = worldCenterX + worldHalfWidth;
-  double const rawBottom = worldCenterY - worldHalfHeight;
-  double const rawTop = worldCenterY + worldHalfHeight;
+  // Bound roundoff from cancellation in the center/extent form using the
+  // absolute input magnitudes, then still round each final edge outward.
+  double const magnitudeX = std::fabs(a.originX)
+      + (std::fabs(m_left) + std::fabs(m_right)) * std::fabs(a.xAxisX)
+      + (std::fabs(m_bottom) + std::fabs(m_top)) * std::fabs(a.yAxisX);
+  double const magnitudeY = std::fabs(a.originY)
+      + (std::fabs(m_left) + std::fabs(m_right)) * std::fabs(a.xAxisY)
+      + (std::fabs(m_bottom) + std::fabs(m_top)) * std::fabs(a.yAxisY);
+  double const roundingGuardX =
+      32.0 * std::numeric_limits<double>::epsilon() * magnitudeX;
+  double const roundingGuardY =
+      32.0 * std::numeric_limits<double>::epsilon() * magnitudeY;
+
+  double const rawLeft = worldCenterX - worldHalfWidth - roundingGuardX;
+  double const rawRight = worldCenterX + worldHalfWidth + roundingGuardX;
+  double const rawBottom = worldCenterY - worldHalfHeight - roundingGuardY;
+  double const rawTop = worldCenterY + worldHalfHeight + roundingGuardY;
   if (!std::isfinite(centerX) || !std::isfinite(centerY)
       || !std::isfinite(halfWidth) || !std::isfinite(halfHeight)
       || !std::isfinite(worldCenterX) || !std::isfinite(worldCenterY)
       || !std::isfinite(worldHalfWidth) || !std::isfinite(worldHalfHeight)
+      || !std::isfinite(magnitudeX) || !std::isfinite(magnitudeY)
+      || !std::isfinite(roundingGuardX) || !std::isfinite(roundingGuardY)
       || !std::isfinite(rawLeft) || !std::isfinite(rawRight)
       || !std::isfinite(rawBottom) || !std::isfinite(rawTop)) {
       return false;
   }
 
-  // Round outward by one representable value. If this reaches infinity,
-  // fail open instead of making an unsafe offscreen decision.
+  // Round the guarded bounds outward by one representable value. If this
+  // reaches infinity, fail open instead of making an unsafe offscreen decision.
   double const infinity = std::numeric_limits<double>::infinity();
   l = std::nextafter(rawLeft, -infinity);
   r = std::nextafter(rawRight, infinity);
