@@ -1,3 +1,31 @@
+## Perfilado real del Adreno 642L y validación de GPU timers — 2026-12-21
+
+La siguiente herramienta a priorizar es Android Performance Analyzer (APA) System Profiler. Desde mayo de 2026 Google lo presenta como el nuevo perfilador recomendado para trazas de sistema. Puede observar CPU, GPU, memoria y energía; Android 12+ proporciona la mejor experiencia con contadores GPU. La lista de contadores es dinámica y depende del driver del dispositivo.
+
+Hallazgo específico: el Snapdragon 778G monta Adreno 642L y ofrece OpenGL ES 3.2. El objetivo del proyecto es OpenGL ES, así que la diferencia entre perfilado de sistema y captura de frame importa:
+- APA System Profiler: mejor primer paso para correlacionar CPU/GPU/contadores en gameplay nativo.
+- APA Frame Profiler: no es la elección principal para este juego. Google documenta soporte Vulkan; OpenGL requiere ANGLE y su compatibilidad de dispositivos se centra en Pixel 6+ con advertencia de incompatibilidades de otros dispositivos.
+- Snapdragon Profiler: Qualcomm documenta capturas Snapshot de apps OpenGL ES y análisis de shaders; el FAQ indica Snapdragon 805+ y Android 6+, así que el 778G supera el requisito teórico. No se garantiza el soporte de Snapshot: Qualcomm advierte que depende de las actualizaciones del driver en el teléfono.
+- AGI System Profiler: alternativa si APA no valida el teléfono o no muestra contadores; AGI puede leer contadores Adreno, aunque Google ya recomienda APA para perfilado de sistema.
+
+Una segunda cautela afecta al dato interno de Render: Google Filament mantiene un workaround para Adreno que evita GL timer queries por observaciones históricas en las que devolvían tiempo de CPU y no GPU. No es prueba de un fallo actual del Adreno 642L, pero obliga a contrastar GPU S y B1/B10 con contadores externos/Snapshot antes de decidir una optimización.
+
+Para interpretación se documentó una matriz de contadores: GPU utilization/queue; vertex/fragment instructions; read/write total; vertex/texture memory read; vertex/texture fetch stalls; average bytes per vertex; texture L1 miss. La guía APA dice que Adreno puede usar GPU % Utilization para aproximar frames si la carga no es sostenida; con GPU continuamente ocupada, Vertex Instructions/Second y Fragment Instructions/Second ayudan a delimitar los frames. En memoria, se comparan Read/Write Total, Vertex Memory Read y Texture Memory Read; % Vertex Fetch Stall, % Texture Fetch Stall y % Stalled on System Memory ayudan a localizar esperas. Un fetch-stall superior al 5% es una señal a investigar, no una sentencia universal.
+
+La investigación establece que transparent overdraw y Z-order no se pueden optimizar reordenando globalmente los draws: el blending transparente depende del orden de composición. La salida más segura sigue siendo eliminar trabajo solo cuando se pueda demostrar que no afecta píxeles visibles, o reducir shader/texture cost del draw que el profiler identifique.
+
+Ver playbook completo en RENDER_ADRENO_PROFILING_PLAYBOOK.md.
+
+Fuentes primarias:
+- APA blog (19 May 2026): https://developer.android.com/blog/posts/introducing-android-performance-analyzer-the-next-evolution-in-profiling-for-android
+- APA System Profiler: https://developer.android.com/android-performance-analyzer
+- APA frame profiler compatibility: https://developer.android.com/android-performance-analyzer/frame-profiler/compatibility
+- APA Adreno frame timing: https://developer.android.com/android-performance-analyzer/analyze/frame-times
+- APA Adreno memory efficiency: https://developer.android.com/android-performance-analyzer/analyze/mem-efficiency
+- Qualcomm Snapdragon 778G: https://www.qualcomm.com/smartphones/products/7-series/snapdragon-778g-5g-mobile-platform
+- Qualcomm Snapdragon Profiler and Snapshot: https://www.qualcomm.com/developer/software/snapdragon-profiler/support
+- Filament Adreno timer-query workaround (historical behavior, engine workaround, not a Qualcomm guarantee): https://github.com/google/filament/blob/main/filament/backend/src/opengl/OpenGLContext.cpp
+
 ## Herramientas de perfilado específicas para el Adreno 642L — 2026-12-21
 
 La documentación de Android confirma que Android GPU Inspector (AGI) puede muestrear contadores de GPU en Qualcomm Adreno, Mali e Imagination. Su perfilador de sistema es el primer candidato para observar contadores reales de carga/actividad de GPU en el teléfono. La captura de frame de AGI para OpenGL ES usa una compilación de ANGLE que traduce las llamadas GLES a Vulkan; sirve para inspeccionar recursos, draws y pipeline, pero esa ruta traducida no debe tomarse automáticamente como un benchmark idéntico al render nativo de Geometry Dash.

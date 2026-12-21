@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-21 (America/Bogota) — v0.10.35-beta.1 built, audited and packaged; device A/B pending
+Last updated: 2026-12-21 (America/Bogota) — v0.10.35-beta.1; APA/Adreno profiling path researched; physical device trace pending
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1635,3 +1635,16 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - New in-game DEBUG row reports the dominant culling reason and count, total attempts, captured gameplay frames, and GPU query status. Stopping capture flushes the final partial sample.
 - Next: install v0.10.35-beta.1, verify the HUD and GRAFICA row, then run identical active-gameplay A/B captures with culling OFF and ON. Compare GPU S, frame time and culling CPU cost; visually inspect particles during camera/zoom/portal/gravity changes. Keep culling OFF if a visible particle disappears or if CPU cost exceeds GPU savings.
 - Next research path: use AGI system GPU counters or Qualcomm Snapdragon Profiler for Adreno/OpenGL ES evidence before choosing buffer, attachment, shader, or batch changes.
+
+
+## 46. Investigación APA/Adreno y validez de GPU timers — 2026-12-21
+
+- Nuevo camino prioritario: APA System Profiler es el perfilador de sistema recomendado por Google desde mayo de 2026. Requiere Android 12+, USB/ADB y validación del driver; el inventario de contadores se consulta directamente en el dispositivo. AGI queda como alternativa para System Profile si APA no valida o no ofrece contadores.
+- Qualcomm confirma Snapdragon 778G = Adreno 642L y GLES 3.2. La API del juego es GLES, por eso APA Frame Profiler no es la vía principal: documenta Vulkan y exige ANGLE para OpenGL, además de centrar compatibilidad en Pixel 6+ y advertir posibles incompatibilidades en otros modelos.
+- Qualcomm Snapdragon Profiler documenta Snapshot para aplicaciones OpenGL ES, pero su FAQ advierte que la captura depende de las actualizaciones del driver. El 778G supera el umbral de SoC publicado (Snapdragon 805+) y declara GLES 3.2; la compatibilidad real de Snapshot sigue sin probarse.
+- Cautela nueva: el código actual de Google Filament conserva un workaround que desactiva timer queries en Adreno por observaciones históricas (marzo de 2020) en que podían devolver tiempo CPU en lugar de GPU. Esto NO prueba que el Adreno 642L actual tenga ese defecto; exige correlacionar GPU S y B1/B10 con APA counters o Snapdragon Snapshot antes de fiarse de sus valores absolutos.
+- Contadores Adreno a seleccionar si aparecen: GPU % Utilization/Queue; Vertex Instructions/sec y Fragment Instructions/sec; Read Total/Write Total; Vertex Memory Read y Texture Memory Read; Avg Bytes/Vertex; % Vertex Fetch Stall, % Texture Fetch Stall y % Stalled on System Memory; Texture Memory Read BW y % Texture L1 Miss.
+- El playbook nuevo explica requisitos, selección de counters, protocolo de 20–40 s, interpretación de carga fragment/vertex/memoria/CPU/thermal, compatibilidad del Frame Profiler y las limitaciones de Snapdragon Snapshot.
+- No se implementa otro cambio de render. Mantener culling desactivado por defecto hasta A/B. La evidencia externa permitirá escoger una sola hipótesis.
+- Siguiente cambio de bajo riesgo, solo después de la traza: enriquecer B0–B111 con metadatos de lectura única (quads/descendientes, atlas/textura y visibilidad) usando arrays fijos, sin modificar el orden ni las llamadas de dibujo.
+
