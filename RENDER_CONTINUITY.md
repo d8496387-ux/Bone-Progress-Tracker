@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-21 (America/Bogota) — v0.10.35-beta.1; APA/Adreno profiling path researched; physical device trace pending
+Last updated: 2026-12-21 (America/Bogota) — v0.10.36-beta.1; fixed-storage batch metadata profiler implemented; physical APA trace pending
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1647,4 +1647,22 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - El playbook nuevo explica requisitos, selección de counters, protocolo de 20–40 s, interpretación de carga fragment/vertex/memoria/CPU/thermal, compatibilidad del Frame Profiler y las limitaciones de Snapdragon Snapshot.
 - No se implementa otro cambio de render. Mantener culling desactivado por defecto hasta A/B. La evidencia externa permitirá escoger una sola hipótesis.
 - Siguiente cambio de bajo riesgo, solo después de la traza: enriquecer B0–B111 con metadatos de lectura única (quads/descendientes, atlas/textura y visibilidad) usando arrays fijos, sin modificar el orden ni las llamadas de dibujo.
+
+
+
+## 47. Metadatos de trabajo por lote GPU — v0.10.36-beta.1 — 2026-12-21
+
+- Implementación en `src/renderer/GpuBatchMetadata.hpp` y `src/main.cpp`: snapshot fijo para los 112 índices originales de `PlayLayer::m_batchNodes`.
+- Campos capturados durante la captura explícita de GRAFICA: identidad del nodo, visibilidad, quads del atlas, capacidad del atlas, hijos directos, descendientes, nombre GL de la textura y dimensiones de textura en píxeles.
+- La captura no enumera sprites individuales, no crea buffers dinámicos y no se ejecuta en cada llamada draw. Continúa siendo una medición bajo demanda/por intervalo de captura.
+- La fila GPU de GRAFICA añade metadatos de los dos índices más calientes: `Q(quads/capacidad)`, `C(hijos)`, `D(descendientes)`, `T(ancho x alto)` y `V(visibilidad)`.
+- La historia GPU se agrega solo entre muestras cuyo fingerprint observado coincide. Si cambia el nodo o cualquier campo del fingerprint, la ventana acumulada se descarta.
+- Las consultas de timer son asíncronas: cuando un batch cambia, Render desvincula el puntero de su ventana del query pendiente y marca el slot para descartar su resultado una vez disponible. Ese slot no se reutiliza hasta que el driver informe la finalización. Así no se atribuye un resultado atrasado al contenido nuevo.
+- El hook de `CCSpriteBatchNode::draw()` continúa invocando exactamente una vez el draw nativo. No se altera la secuencia, orden Z, shader, blending, simulación, colisiones ni física.
+- APIs inspeccionadas en los SDK Geode 5.11.2 y 6.1.0: `getDescendants()`, `getChildrenCount()`, `getTotalQuads()`, `getCapacity()`, `getContentSizeInPixels()`; la compilación CI debe confirmar también su integración multiplataforma.
+- Tres pruebas host nuevas cubren snapshots idénticos, cambios de identidad/carga y estado vacío; suite esperada: 67 casos.
+- Commits de implementación: helper `e0a8b5c`; pruebas `17e8dce`; captura y UI `6e6c0de`; invalidación segura de queries atrasados `9fffc79`. La rama incluye además el bump de versión y los validadores/docs de este release.
+- Release candidato: `v0.10.36-beta.1`, Geode 6.1.0 / GD 2.2091; universal incluye Geode 5.11.2 / GD 2.2081. No se afirma mejora de FPS: es instrumentación diagnóstica.
+- Estado de validación: revisar ejecución CI del commit final; después inspeccionar artefactos oficiales. No declarar compilación válida ni entregar paquetes hasta que los jobs de build y packaging terminen correctamente.
+- Siguiente fase: usar APA System Profiler en el Xiaomi, capturar gameplay con la GRAFICA oculta durante 20–40 s, anotar los B-index/metadata y correlacionarlos con GPU utilization, fragment/vertex instructions y memoria/stalls. Solo después elegir una hipótesis de optimización aislada.
 
