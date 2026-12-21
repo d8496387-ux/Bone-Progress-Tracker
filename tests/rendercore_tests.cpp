@@ -1124,6 +1124,25 @@ void testParticleCullStrideNeverMissesIntersectingParticles() {
     assert(offscreen.completelyOutside(basis, viewport, 0.0));
 }
 
+void testParticleCullAffineBoundsHandlesLargeCancellationConservatively() {
+    rendercore::ParticleCullBounds bounds;
+    using mode = rendercore::ParticleCullPositionMode;
+    assert(bounds.include(1.0e12, 1.0e12, 0.0, 0.0, 64.0, mode::Grouped, 0.0, 0.0));
+    assert(bounds.include(1.0e12 + 128.0, 1.0e12 - 96.0, 0.0, 0.0, 32.0, mode::Grouped, 0.0, 0.0));
+
+    rendercore::ParticleCullBasis const basis{
+        -1.0e12, -1.0e12, 1.0000000000000002, 0.0, 0.0, 1.0
+    };
+    // The viewport starts exactly at the lower edge from the four-corner
+    // reference calculation. Outward error padding must keep this visible.
+    rendercore::ParticleCullViewport const viewport{
+        -45.260498046875, -118.63037109375,
+        150.630615234375, 45.2607421875, true
+    };
+    assert(bounds.intersectsViewport(basis, viewport, 0.0));
+    assert(!bounds.completelyOutside(basis, viewport, 0.0));
+}
+
 void testParticleCullBoundsGroupedParticlesFullyOffscreen(){
  rendercore::ParticleCullBounds b;assert(b.include(-400,50,0,0,12,rendercore::ParticleCullPositionMode::Grouped,0,0));
  rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(b.completelyOutside(a,v,0));
@@ -1239,6 +1258,7 @@ int main() {
     testVisibilityRemainderIgnoresInvalidPhaseTimes();
     testVisibilityRemainderNeverReturnsNegativeOrNonFinite();
     testParticleCullViewportProbeSchedule();
+    testParticleCullAffineBoundsHandlesLargeCancellationConservatively();
     testParticleCullStrideNeverMissesIntersectingParticles();
     testParticleCullAffineBoundsMatchFourCornerOracle();
     testParticleCullBoundsGroupedParticlesFullyOffscreen();
@@ -1249,6 +1269,6 @@ int main() {
     testParticleCullBoundsFailsOpenForInvalidDataAndTransforms();
     testParticleCullBoundsCanStopAtFirstViewportIntersection();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (70 cases).\n";
+    std::cout << "Render platform-neutral tests passed (71 cases).\n";
     return 0;
 }
