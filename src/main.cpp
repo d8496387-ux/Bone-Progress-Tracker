@@ -1176,7 +1176,10 @@ bool particleSystemCompletelyOffscreen(CCParticleSystemQuad* system,std::uint32_
  auto const* particles=system->m_pParticles;rendercore::ParticleCullBounds bounds;
  for(unsigned int i=0;i<count;++i){auto const& p=particles[i];scanned=i+1;--g_particleCullScanBudgetRemaining;
   if(!bounds.include(p.pos.x,p.pos.y,p.startPos.x,p.startPos.y,p.size,mode,currentX,currentY)){reason=rendercore::ParticleCullReason::InvalidBounds;return false;}
-  if(bounds.intersectsViewport(basis,view,kParticleCullViewportMargin)){reason=rendercore::ParticleCullReason::VisibleEarlyExit;return false;}
+  if(rendercore::shouldProbeParticleCullViewport(scanned)
+      &&bounds.intersectsViewport(basis,view,kParticleCullViewportMargin)){
+   reason=rendercore::ParticleCullReason::VisibleEarlyExit;return false;
+  }
  }
  if(bounds.completelyOutside(basis,view,kParticleCullViewportMargin)){reason=rendercore::ParticleCullReason::Culled;return true;}
  reason=rendercore::ParticleCullReason::VisibleConservativeBounds;return false;
