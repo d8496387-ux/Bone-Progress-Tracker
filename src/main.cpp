@@ -1361,10 +1361,13 @@ void updateFpsCounter(
         updateAdaptiveParticleInterval(static_cast<unsigned int>(
             std::clamp(std::lround(g_measuredFps), 0L, 1000L)
         ));
-        if (Mod::get() && Mod::get()->getSettingValue<bool>("renderer-shadow-analysis")) {
-            captureNativeRenderStats(PlayLayer::get());
+        if (g_performanceGraphVisible) {
+            if (Mod::get()
+                && Mod::get()->getSettingValue<bool>("renderer-shadow-analysis")) {
+                captureNativeRenderStats(PlayLayer::get());
+            }
+            recordPerformanceSample();
         }
-        recordPerformanceSample();
         updatePerformanceGraph();
 
         if (g_fpsLabel) {
@@ -2051,6 +2054,7 @@ void applyObjectGlowReduction(PlayLayer* layer, std::size_t budgetOverride = 0) 
         );
     }
 
+    candidates.sortDescending();
     auto const selectedCount = std::min(candidates.size(), budget);
     g_originalObjectGlowVisibility.reserve(selectedCount);
     for (std::size_t i = 0; i < selectedCount; ++i) {
@@ -2329,6 +2333,23 @@ void openPerformanceGraph(
 
     g_performanceGraphPanel = panel;
     g_performanceGraphOwner = owner;
+
+    // Start a fresh measurement window each time the profiler opens. When it
+    // was closed, samples were intentionally not collected, so old points
+    // must not be presented as if they were current.
+    g_performanceSamples.fill(PerformanceSample{});
+    g_performanceSampleWrite = 0;
+    g_performanceSampleCount = 0;
+    g_visibilityMs = 0.0;
+    g_moveActionsMs = 0.0;
+    g_rotationActionsMs = 0.0;
+    g_nativeBatchCount = 0;
+    g_nativeQuadCount = 0;
+    g_nativeTextureCount = 0;
+    g_renderCoreCandidateDraws = 0;
+    g_renderCoreMergeSavings = 0;
+    g_renderCoreBlockers = {};
+    g_batchOrderDiagnostics = {};
     g_performanceGraphVisible = true;
 
     auto addText = [&](char const* value, CCPoint position, float scale, bool large) {
@@ -3192,6 +3213,11 @@ class $modify(RenderPlayLayer, PlayLayer) {
     }
 
     void updateVisibility(float dt) {
+        if (!g_performanceGraphVisible) {
+            g_visibilityMs = 0.0;
+            PlayLayer::updateVisibility(dt);
+            return;
+        }
         auto const started = std::chrono::steady_clock::now();
         PlayLayer::updateVisibility(dt);
         g_visibilityMs = std::chrono::duration<double, std::milli>(
@@ -3514,6 +3540,11 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processMoveActions() {
+        if (!g_performanceGraphVisible) {
+            g_moveActionsMs = 0.0;
+            GJBaseGameLayer::processMoveActions();
+            return;
+        }
         auto const started = std::chrono::steady_clock::now();
         GJBaseGameLayer::processMoveActions();
         g_moveActionsMs = std::chrono::duration<double, std::milli>(
@@ -3522,6 +3553,11 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processRotationActions() {
+        if (!g_performanceGraphVisible) {
+            g_rotationActionsMs = 0.0;
+            GJBaseGameLayer::processRotationActions();
+            return;
+        }
         auto const started = std::chrono::steady_clock::now();
         GJBaseGameLayer::processRotationActions();
         g_rotationActionsMs = std::chrono::duration<double, std::milli>(

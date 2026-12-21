@@ -149,3 +149,11 @@ Nunca interceptar o saltar `CCSpriteBatchNode::draw` ni emitir un draw alternati
 - La configuración guardada true se ignora y se registra un aviso; el texto de Geode identifica la función como suspendida.
 - La suite host y CI verifican el gate fail-closed y prohíben la actualización manual del scheduler dentro de `RenderDirector`.
 - La reactivación exige rediseñar el pacing y validar cámara, trayectoria, velocidad, interacción y pausa en un dispositivo real.
+
+
+### Selección top-K y perfilado bajo demanda (v0.10.28-beta.1)
+
+- `TopScoreSelector` usa un min-heap de capacidad fija: el coste de conservar K máximos pasa a O(N log K), con orden estable de empates y ordenación final O(K log K). El consumidor `applyObjectGlowReduction` sigue limitando la selección a 64 sprites glow y no cambia objetos principales.
+- Los cronómetros de visibilidad/movimiento/rotación y la inspección de `m_batchNodes` quedan bajo demanda mientras la gráfica está abierta. La ruta nativa se llama de la misma manera; la optimización reduce trabajo que añadía el propio perfilador.
+- La prueba de stress genera 5.000 puntuaciones deterministas y compara el top-64 con una referencia `stable_sort`. Esto valida corrección algorítmica, no mide el rendimiento real del juego.
+- La fase de renderer propio permanece bloqueada: no se reordena ni fusiona Z, no se intercepta `CCSpriteBatchNode::draw` y no se envía geometría alternativa.
