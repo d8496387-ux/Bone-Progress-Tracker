@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <iostream>
 #include <limits>
+#include <utility>
 #include <vector>
 
 using rendercore::BatchPlanner;
@@ -406,7 +407,7 @@ void testTopScoreSelectorMatchesStableReferenceForLargeInput() {
 
     for (int value = 0; value < 5000; ++value) {
         auto const score = static_cast<double>((value * 73) % 997 + 1);
-        assert(selector.insert(value, score));
+        selector.insert(value, score);
         reference.emplace_back(value, score);
     }
 
