@@ -248,7 +248,7 @@ if "TopScoreSelector<std::size_t, 4>" not in main_source or "batchWeightedMs" no
     raise SystemExit("GPU batch report must rank weighted history rather than only the latest interval")
 if ("g_gpuBatchProfileNodes[i] != this" not in main_source
     or "beginGpuRegionTimer(g_gpuBatchTimeWindows[i])" not in main_source
-    or "B%u:%.2f/%u" not in main_source):
+    or "%sB%zu:%.2f/%llu" not in main_source):
     raise SystemExit("GPU batch timings must be attributed to stable m_batchNodes indices")
 if ("g_performanceCaptureEnabled && !g_performanceGraphVisible" not in main_source
     or "g_gpuCaptureThisFrame =" not in main_source

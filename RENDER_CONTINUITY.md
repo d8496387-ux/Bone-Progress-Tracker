@@ -117,6 +117,7 @@ Do not ask the user to repeat environment details already recorded here. Keep ex
 
 ## 9. Change log
 
+- 2026-12-21: First v0.10.33-beta.1 validation stopped before compilation because the validator still expected the old per-batch format `B%u:%.2f/%u`; the new HOT summary uses `%sB%zu:%.2f/%llu`. Updated the guard to match the actual output format. No platform binary was built in the failed run.
 - 2026-12-21: v0.10.33-beta.1 expands GPU batch timing from 8 to 112 original m_batchNodes indices, decouples batch rotation from the every-eighth whole-scene sample so B0 can receive samples, and ranks the four highest weighted per-call batch averages over the retained 48-sample history. Adds host tests for 112-index coverage and eligible-frame rotation (56 total). Records particle draw culling, partial buffer updates, depth/stencil discard and compatible-batch merging as evidence-gated research only; none is enabled. Preserves native draw, updates, Z-order, shaders, physics and collisions. CI/build result pending at commit creation.
 
 
