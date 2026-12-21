@@ -7,6 +7,7 @@
 #include "DisplaySyncPlanner.hpp"
 #include "GpuTimeWindow.hpp"
 #include "CpuPhaseWindow.hpp"
+#include "GpuBatchProfile.hpp"
 
 #include <algorithm>
 #include <array>
@@ -809,6 +810,39 @@ void testCpuPhaseWindowConsumeStartsANewInterval() {
     assert(std::abs(second.averageMilliseconds - 6.0) < 0.0001);
 }
 
+
+void testGpuBatchProbeRotatesStableIndices() {
+    using rendercore::gpuBatchProbeIndex;
+    using rendercore::isGpuBatchProbeIndex;
+    assert(gpuBatchProbeIndex(0, 3) == 0);
+    assert(gpuBatchProbeIndex(1, 3) == 1);
+    assert(gpuBatchProbeIndex(2, 3) == 2);
+    assert(gpuBatchProbeIndex(3, 3) == 0);
+    assert(gpuBatchProbeIndex(4, 3) == 1);
+    assert(isGpuBatchProbeIndex(1, 1, 3));
+    assert(!isGpuBatchProbeIndex(0, 1, 3));
+}
+
+void testGpuBatchProbeCapsTrackedIndicesAtEight() {
+    using rendercore::gpuBatchProbeIndex;
+    using rendercore::kGpuBatchProfileCapacity;
+    assert(kGpuBatchProfileCapacity == 8);
+    assert(gpuBatchProbeIndex(8, 12) == 0);
+    assert(gpuBatchProbeIndex(9, 12) == 1);
+    assert(gpuBatchProbeIndex(7, 12) == 7);
+    assert(!rendercore::isGpuBatchProbeIndex(8, 0, 12));
+}
+
+void testGpuBatchProbeRejectsEmptyAndOutOfRangeTargets() {
+    using rendercore::gpuBatchProbeIndex;
+    using rendercore::isGpuBatchProbeIndex;
+    using rendercore::kNoGpuBatchProfileIndex;
+    assert(gpuBatchProbeIndex(0, 0) == kNoGpuBatchProfileIndex);
+    assert(!isGpuBatchProbeIndex(0, kNoGpuBatchProfileIndex, 0));
+    assert(!isGpuBatchProbeIndex(3, 0, 3));
+    assert(!isGpuBatchProbeIndex(0, 3, 3));
+}
+
 } // namespace
 
 int main() {
@@ -861,6 +895,9 @@ int main() {
     testCpuPhaseWindowAveragesAndTracksPeak();
     testCpuPhaseWindowRejectsInvalidSamples();
     testCpuPhaseWindowConsumeStartsANewInterval();
-    std::cout << "Render platform-neutral tests passed (49 cases).\n";
+    testGpuBatchProbeRotatesStableIndices();
+    testGpuBatchProbeCapsTrackedIndicesAtEight();
+    testGpuBatchProbeRejectsEmptyAndOutOfRangeTargets();
+    std::cout << "Render platform-neutral tests passed (52 cases).\n";
     return 0;
 }

@@ -1,5 +1,11 @@
 # Render
 
+## v0.10.31-beta.1
+
+- Muestra el coste GPU de cada uno de los primeros ocho índices de m_batchNodes (B0–B7) por separado, con muestras rotatorias y estables.
+- La captura de lotes funciona aunque el análisis sombra de RenderCore esté desactivado; no altera orden, dibujo ni estado gráfico.
+- Añade tres pruebas host; suite total: 52 casos.
+
 ## v0.10.30-beta.1
 
 - Añade captura independiente de la visibilidad del panel, con historial persistente al pausar/reanudar.

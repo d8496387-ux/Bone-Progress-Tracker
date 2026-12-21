@@ -1,3 +1,12 @@
+## Fase 2 — atribución GPU por índice de lote (v0.10.31-beta.1)
+
+- Se conserva la medición de una sola llamada de CCSpriteBatchNode::draw por fotograma de sondeo, pero ahora la ventana de query se selecciona por identidad del objeto y su índice original en PlayLayer::m_batchNodes.
+- La lista de nodos se refresca una vez por intervalo de captura y mantiene los índices originales, incluidos huecos; esto evita que B1 cambie de significado cuando un lote temporalmente no tiene quads.
+- Se muestran hasta ocho índices B0–B7. El selector rota entre los índices disponibles y no agrega sus tiempos.
+- El sondeo no requiere el análisis sombra de RenderCore, no invoca/reordena draws y no altera estado GL, Z, shaders, colisiones o simulación.
+- Tres pruebas host cubren la rotación estable, el límite de capacidad y los índices/objetivos fuera de rango.
+- Límite: el tiempo es GPU elapsed por llamada del lote, no una medida directa de fragmentos/overdraw; además, lotes posteriores al índice 7 quedan fuera de este resumen.
+
 ## Fase 1 — captura oculta y atribución de subregiones (v0.10.30-beta.1)
 
 - La captura tiene un estado independiente de la visibilidad del panel. El usuario la inicia/detiene explícitamente; cerrar la UI o pausar no borra el historial.

@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-20 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.30-beta.1
+Last updated: 2026-12-20 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.31-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -769,4 +769,15 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - La instrumentación no cuantifica overdraw por píxel; eso requiere herramientas externas del driver. El código no cambia orden Z, shaders, colisiones, simulación ni la ruta nativa de dibujo.
 - Tres pruebas host nuevas validan promedio/pico, rechazo de valores inválidos y reinicio de ventana; total 49 casos.
 - Pendiente de confirmar en el dispositivo: distribución de muestras por región y comparación GPU S con panel oculto frente a la captura previa con panel visible.
+
+
+## 43. Medición GPU independiente por lote — v0.10.31-beta.1 (2026-12-20)
+
+- La captura ya no mezcla todos los CCSpriteBatchNode::draw en una única ventana. Se mantienen ocho GpuTimeWindow independientes (B0–B7), cada una asociada al índice original de PlayLayer::m_batchNodes.
+- captureGpuBatchNodes refresca una tabla fija de punteros una vez por intervalo de captura. Mantiene los huecos de índice para que el significado de B0/B1/... no cambie si un batch está vacío o no disponible.
+- El Director elige de manera rotatoria un índice disponible por frame de sondeo; el hook compara el puntero del nodo y solo abre la query del índice objetivo. La llamada nativa se ejecuta exactamente una vez.
+- El perfil por lote se recopila independientemente del ajuste renderer-shadow-analysis. El resumen muestra hasta ocho índices; no afirma cubrir lotes más allá del índice 7.
+- Tres pruebas host nuevas validan rotación, límite de ocho e índices inválidos; suite total 52 casos.
+- No se modifica orden Z, shaders, blend, jerarquía, colisiones, simulación ni llamadas nativas; esta fase es medición solamente.
+- Pendiente: compilar todas las matrices, auditar los artefactos descargados y obtener una captura de dispositivo con B0–B2 u otros índices ya separados.
 

@@ -58,6 +58,7 @@
 #include "renderer/DrawDivideSnapshotGeometry.hpp"
 #include "renderer/RenderCapabilities.hpp"
 #include "renderer/GpuTimeWindow.hpp"
+#include "renderer/GpuBatchProfile.hpp"
 #include "renderer/CpuPhaseWindow.hpp"
 #include <vector>
 
@@ -165,7 +166,9 @@ rendercore::BatchOrderDiagnostics g_batchOrderDiagnostics{};
 rendercore::GlesCapabilities g_glesCapabilities{};
 std::chrono::steady_clock::time_point g_nextGlesProbe{};
 rendercore::GpuTimeWindow g_gpuTimeWindow{};
-rendercore::GpuTimeWindow g_gpuBatchTimeWindow{};
+std::array<rendercore::GpuTimeWindow, rendercore::kGpuBatchProfileCapacity> g_gpuBatchTimeWindows{};
+std::array<CCSpriteBatchNode*, rendercore::kGpuBatchProfileCapacity> g_gpuBatchProfileNodes{};
+std::size_t g_gpuBatchProfileNodeCount = 0;
 rendercore::GpuTimeWindow g_gpuParticleTimeWindow{};
 rendercore::GpuTimeWindow g_gpuShaderTimeWindow{};
 rendercore::CpuPhaseWindow g_visibilityTimeWindow{};
@@ -176,11 +179,10 @@ bool g_gpuMeasureWholeSceneThisFrame = false;
 std::uint32_t g_gpuCaptureFrameCounter = 0;
 void discardGpuTimingWindows() noexcept {
     g_gpuTimeWindow.discard();
-    g_gpuBatchTimeWindow.discard();
+    for (auto& window : g_gpuBatchTimeWindows) window.discard();
     g_gpuParticleTimeWindow.discard();
     g_gpuShaderTimeWindow.discard();
 }
-std::uint32_t g_gpuBatchDrawOrdinal = 0;
 std::uint32_t g_gpuBatchProbeTarget = 0;
 bool g_gpuBatchSampledThisFrame = false;
 bool g_gpuParticleSampledThisFrame = false;
@@ -208,8 +210,9 @@ struct PerformanceSample {
     rendercore::BatchOrderDiagnostics batchOrder{};
     double gpuFrameMs = 0.0;
     std::uint32_t gpuSampleCount = 0;
-    double gpuBatchMs = 0.0;
-    std::uint32_t gpuBatchSampleCount = 0;
+    std::array<double, rendercore::kGpuBatchProfileCapacity> gpuBatchMs{};
+    std::array<std::uint32_t, rendercore::kGpuBatchProfileCapacity> gpuBatchSampleCounts{};
+    std::uint32_t gpuBatchProfileNodeCount = 0;
     double gpuParticleMs = 0.0;
     std::uint32_t gpuParticleSampleCount = 0;
     double gpuShaderMs = 0.0;
@@ -1423,6 +1426,27 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
     }
 }
 
+void captureGpuBatchNodes(PlayLayer* layer) {
+    g_gpuBatchProfileNodes.fill(nullptr);
+    g_gpuBatchProfileNodeCount = 0;
+    if (!layer || !layer->m_batchNodes) return;
+
+    auto const sourceCount = static_cast<std::size_t>(
+        layer->m_batchNodes->count()
+    );
+    auto const trackedCount = std::min<std::size_t>(
+        sourceCount, rendercore::kGpuBatchProfileCapacity
+    );
+    for (std::size_t i = 0; i < trackedCount; ++i) {
+        g_gpuBatchProfileNodes[i] = static_cast<CCSpriteBatchNode*>(
+            layer->m_batchNodes->objectAtIndex(static_cast<unsigned int>(i))
+        );
+    }
+    // Preserve source indices, including null slots, so B0/B1/... always refer
+    // to the same original m_batchNodes position throughout this level.
+    g_gpuBatchProfileNodeCount = sourceCount;
+}
+
 void captureNativeRenderStats(PlayLayer* layer) {
     g_nativeBatchCount = 0;
     g_nativeQuadCount = 0;
@@ -1544,7 +1568,10 @@ void captureNativeRenderStats(PlayLayer* layer) {
 
 void recordPerformanceSample() {
     auto const gpuScene = g_gpuTimeWindow.consume();
-    auto const gpuBatch = g_gpuBatchTimeWindow.consume();
+    std::array<rendercore::GpuTimeWindowResult, rendercore::kGpuBatchProfileCapacity> gpuBatches{};
+    for (std::size_t i = 0; i < gpuBatches.size(); ++i) {
+        gpuBatches[i] = g_gpuBatchTimeWindows[i].consume();
+    }
     auto const gpuParticle = g_gpuParticleTimeWindow.consume();
     auto const gpuShader = g_gpuShaderTimeWindow.consume();
     auto const visibility = g_visibilityTimeWindow.consume();
@@ -1587,8 +1614,13 @@ void recordPerformanceSample() {
     sample.batchOrder = g_batchOrderDiagnostics;
     sample.gpuFrameMs = gpuScene.averageMilliseconds;
     sample.gpuSampleCount = gpuScene.sampleCount;
-    sample.gpuBatchMs = gpuBatch.averageMilliseconds;
-    sample.gpuBatchSampleCount = gpuBatch.sampleCount;
+    sample.gpuBatchProfileNodeCount = static_cast<std::uint32_t>(
+        g_gpuBatchProfileNodeCount
+    );
+    for (std::size_t i = 0; i < gpuBatches.size(); ++i) {
+        sample.gpuBatchMs[i] = gpuBatches[i].averageMilliseconds;
+        sample.gpuBatchSampleCounts[i] = gpuBatches[i].sampleCount;
+    }
     sample.gpuParticleMs = gpuParticle.averageMilliseconds;
     sample.gpuParticleSampleCount = gpuParticle.sampleCount;
     sample.gpuShaderMs = gpuShader.averageMilliseconds;
@@ -1659,6 +1691,7 @@ void updateFpsCounter(
         if (g_performanceCaptureEnabled && !g_performanceGraphVisible
             && PlayLayer::get() && !LevelEditorLayer::get()
             && !g_gameplayPaused && !g_pauseMenuActive) {
+            captureGpuBatchNodes(PlayLayer::get());
             if (Mod::get()
                 && Mod::get()->getSettingValue<bool>("renderer-shadow-analysis")) {
                 captureNativeRenderStats(PlayLayer::get());
@@ -1825,10 +1858,11 @@ void resetPerformanceCaptureData() {
     g_renderCoreBlockers = {};
     g_batchOrderDiagnostics = {};
     discardGpuTimingWindows();
+    g_gpuBatchProfileNodes.fill(nullptr);
+    g_gpuBatchProfileNodeCount = 0;
     g_gpuCaptureFrameCounter = 0;
     g_gpuCaptureThisFrame = false;
     g_gpuMeasureWholeSceneThisFrame = false;
-    g_gpuBatchDrawOrdinal = 0;
     g_gpuBatchProbeTarget = 0;
     g_gpuBatchSampledThisFrame = false;
     g_gpuParticleSampledThisFrame = false;
@@ -1913,7 +1947,7 @@ void updatePerformanceGraph() {
 
     char primary[192] = {};
     char secondary[128] = {};
-    char metrics[320] = {};
+    char metrics[512] = {};
     PerformanceSample latest{};
     if (count > 0) {
         latest = g_performanceSamples[
@@ -1936,16 +1970,52 @@ void updatePerformanceGraph() {
         latest.nativeTextureCount, latest.objectGlowsHidden
     );
     char sceneGpu[32] = "--";
-    char batchGpu[32] = "--";
+    char batchGpu[192] = {};
     char particleGpu[32] = "--";
     char shaderGpu[32] = "--";
     if (latest.gpuSampleCount > 0) {
         std::snprintf(sceneGpu, sizeof(sceneGpu), "%.1f/%u",
             latest.gpuFrameMs, latest.gpuSampleCount);
     }
-    if (latest.gpuBatchSampleCount > 0) {
-        std::snprintf(batchGpu, sizeof(batchGpu), "%.2f/%u",
-            latest.gpuBatchMs, latest.gpuBatchSampleCount);
+    auto const trackedBatchCount = std::min<std::size_t>(
+        latest.gpuBatchProfileNodeCount, rendercore::kGpuBatchProfileCapacity
+    );
+    std::size_t batchGpuOffset = 0;
+    for (std::size_t i = 0; i < trackedBatchCount; ++i) {
+        if (batchGpuOffset >= sizeof(batchGpu)) break;
+        int written = 0;
+        if (latest.gpuBatchSampleCounts[i] > 0) {
+            written = std::snprintf(
+                batchGpu + batchGpuOffset, sizeof(batchGpu) - batchGpuOffset,
+                "B%u:%.2f/%u%s",
+                static_cast<unsigned int>(i), latest.gpuBatchMs[i],
+                latest.gpuBatchSampleCounts[i],
+                i + 1 < trackedBatchCount ? " " : ""
+            );
+        }
+        else {
+            written = std::snprintf(
+                batchGpu + batchGpuOffset, sizeof(batchGpu) - batchGpuOffset,
+                "B%u:--%s", static_cast<unsigned int>(i),
+                i + 1 < trackedBatchCount ? " " : ""
+            );
+        }
+        if (written <= 0) break;
+        batchGpuOffset = std::min(
+            sizeof(batchGpu) - 1,
+            batchGpuOffset + static_cast<std::size_t>(written)
+        );
+    }
+    if (trackedBatchCount == 0) {
+        std::snprintf(batchGpu, sizeof(batchGpu), "BATCH N/D");
+    }
+    else if (latest.gpuBatchProfileNodeCount > trackedBatchCount
+        && batchGpuOffset < sizeof(batchGpu) - 1) {
+        std::snprintf(
+            batchGpu + batchGpuOffset, sizeof(batchGpu) - batchGpuOffset,
+            " +%u", latest.gpuBatchProfileNodeCount
+                - static_cast<std::uint32_t>(trackedBatchCount)
+        );
     }
     if (latest.gpuParticleSampleCount > 0) {
         std::snprintf(particleGpu, sizeof(particleGpu), "%.2f/%u",
@@ -1955,11 +2025,11 @@ void updatePerformanceGraph() {
         std::snprintf(shaderGpu, sizeof(shaderGpu), "%.2f/%u",
             latest.gpuShaderMs, latest.gpuShaderSampleCount);
     }
-    if (latest.gpuSampleCount > 0 || latest.gpuBatchSampleCount > 0
+    if (latest.gpuSampleCount > 0 || trackedBatchCount > 0
         || latest.gpuParticleSampleCount > 0 || latest.gpuShaderSampleCount > 0) {
         std::snprintf(
             metrics, sizeof(metrics),
-            "GPU S:%s B:%s P:%s SH:%s | CPU V:%.2f/%.2f x%u M:%.2f R:%.2f | P:%u/%u",
+            "GPU S:%s %s P:%s SH:%s | CPU V:%.2f/%.2f x%u M:%.2f R:%.2f | P:%u/%u",
             sceneGpu, batchGpu, particleGpu, shaderGpu,
             latest.visibilityMs, latest.visibilityPeakMs, latest.visibilityCalls,
             latest.moveActionsMs, latest.rotationActionsMs,
@@ -3031,15 +3101,15 @@ class $modify(RenderDirector, CCDirector) {
         g_gpuCaptureThisFrame =
             g_performanceCaptureEnabled && inGameplay && !g_performanceGraphVisible;
         g_gpuMeasureWholeSceneThisFrame = false;
-        g_gpuBatchDrawOrdinal = 0;
         g_gpuBatchSampledThisFrame = false;
         g_gpuParticleSampledThisFrame = false;
         g_gpuShaderSampledThisFrame = false;
         if (g_gpuCaptureThisFrame) {
             auto const sequence = g_gpuCaptureFrameCounter++;
             g_gpuMeasureWholeSceneThisFrame = (sequence % 8u) == 0u;
-            auto const batchCount = std::max<std::uint32_t>(1u, g_nativeBatchCount);
-            g_gpuBatchProbeTarget = sequence % batchCount;
+            g_gpuBatchProbeTarget = static_cast<std::uint32_t>(
+                rendercore::gpuBatchProbeIndex(sequence, g_gpuBatchProfileNodeCount)
+            );
         }
         prepareGpuTimerForCapture();
 
@@ -3279,16 +3349,26 @@ class $modify(RenderPauseLayer, PauseLayer) {
     }
 };
 
-// Sample one native sprite batch per capture frame. The target rotates through
-// the observed batch indices so individual batch draws can be compared over time.
+// Sample at most one batch per capture frame, keyed by its original
+// index in PlayLayer::m_batchNodes. The native draw always runs once.
 class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
     void draw() {
         bool gpuStarted = false;
-        if (g_gpuCaptureThisFrame && !g_gpuMeasureWholeSceneThisFrame) {
-            auto const ordinal = g_gpuBatchDrawOrdinal++;
-            if (!g_gpuBatchSampledThisFrame && ordinal == g_gpuBatchProbeTarget) {
-                gpuStarted = beginGpuRegionTimer(g_gpuBatchTimeWindow);
+        if (g_gpuCaptureThisFrame && !g_gpuMeasureWholeSceneThisFrame
+            && !g_gpuBatchSampledThisFrame) {
+            auto const trackedCount = std::min<std::size_t>(
+                g_gpuBatchProfileNodeCount, rendercore::kGpuBatchProfileCapacity
+            );
+            for (std::size_t i = 0; i < trackedCount; ++i) {
+                if (g_gpuBatchProfileNodes[i] != this
+                    || !rendercore::isGpuBatchProbeIndex(
+                        i, g_gpuBatchProbeTarget, g_gpuBatchProfileNodeCount
+                    )) {
+                    continue;
+                }
+                gpuStarted = beginGpuRegionTimer(g_gpuBatchTimeWindows[i]);
                 if (gpuStarted) g_gpuBatchSampledThisFrame = true;
+                break;
             }
         }
         CCSpriteBatchNode::draw();
@@ -3942,6 +4022,8 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_gpuCaptureThisFrame = false;
         g_gpuMeasureWholeSceneThisFrame = false;
         prepareGpuTimerForCapture();
+        g_gpuBatchProfileNodes.fill(nullptr);
+        g_gpuBatchProfileNodeCount = 0;
         closePerformanceGraph();
         restoreObjectGlowReduction();
         if (m_fields->fpsLabel && g_fpsLabel == m_fields->fpsLabel) {

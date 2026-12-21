@@ -1,4 +1,8 @@
-## Captura oculta — v0.10.30-beta.1
+## GPU por lote individual — v0.10.31-beta.1
+
+El campo GPU ahora muestra B0, B1, etc., cada uno asociado al índice original de PlayLayer::m_batchNodes. Así se puede comparar qué lote cuesta más sin mezclar sus tiempos. Render rota una muestra por fotograma entre los primeros ocho índices; los lotes posteriores quedan señalados fuera del alcance del sondeo. Los tiempos siguen siendo consultas asíncronas por llamada, no sumas de un mismo fotograma.
+
+## Captura oculta — v0.10.31-beta.1
 
 1. Abre GRAFICA desde la pausa.
 2. Pulsa INICIAR CAPTURA.
@@ -10,7 +14,7 @@ GPU S mide la escena completa, B mide una llamada representativa de un lote de s
 
 # Render — Geometry Dash (Android + Windows + iOS)
 
-**Versión candidata: `v0.10.30-beta.1`**
+**Versión candidata: `v0.10.31-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash 2.2091 · Android ARM64 (`arm64-v8a`), Windows x64 (`Win64`) e iOS ARM64.
 
@@ -21,7 +25,7 @@ El flujo de GitHub Actions compila Android ARM64, Windows x64 e iOS ARM64 en run
 ## Actualización
 
 - Mantén el ID `damian.render`; cambiarlo crearía otra instalación y otra configuración.
-- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.30-beta.1`.
+- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.31-beta.1`.
 - Si Geode conserva una copia antigua, reinstala el paquete combinado del mismo ID. No instales paquetes separados por plataforma con el mismo ID uno encima del otro.
 - Los ajustes ya guardados pueden conservar valores anteriores: revisa Draw Divide y el perfil seleccionado después de actualizar. Si Draw Divide estaba activado en una versión anterior, se restablece y requiere confirmación para esta versión.
 

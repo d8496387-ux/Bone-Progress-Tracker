@@ -1,3 +1,11 @@
+## v0.10.31-beta.1 — GPU por lote individual
+
+- Sustituye el promedio agregado de lotes por ventanas independientes B0–B7, asociadas a los índices originales de PlayLayer::m_batchNodes.
+- El sondeo rota un lote por fotograma entre los primeros ocho índices. No cambia el orden, no omite lotes ni altera el draw nativo.
+- El perfil de lotes se mantiene disponible aunque se desactive el análisis sombra de RenderCore.
+- Se añaden tres pruebas host para la rotación estable, el límite de ocho índices y entradas fuera de rango. Suite host: 52 casos.
+- Los tiempos son muestras GPU asíncronas por llamada; no deben sumarse ni interpretarse como una partición exhaustiva del tiempo de escena.
+
 ## v0.10.30-beta.1 — captura oculta y desglose GPU
 
 - La captura tiene un estado independiente del panel: se inicia desde GRAFICA, continúa con la interfaz cerrada y conserva hasta 48 muestras para consultarlas al volver a pausar.
