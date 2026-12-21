@@ -186,6 +186,7 @@ std::chrono::steady_clock::time_point g_nextGlesProbe{};
 rendercore::GpuTimeWindow g_gpuTimeWindow{};
 std::array<rendercore::GpuTimeWindow, rendercore::kGpuBatchProfileCapacity> g_gpuBatchTimeWindows{};
 std::array<CCSpriteBatchNode*, rendercore::kGpuBatchProfileCapacity> g_gpuBatchProfileNodes{};
+std::array<rendercore::GpuBatchMetadata, rendercore::kGpuBatchProfileCapacity> g_gpuBatchMetadata{};
 std::size_t g_gpuBatchProfileNodeCount = 0;
 rendercore::GpuTimeWindow g_gpuParticleTimeWindow{};
 rendercore::GpuTimeWindow g_gpuShaderTimeWindow{};
@@ -266,6 +267,7 @@ struct PerformanceSample {
     std::array<double, rendercore::kGpuBatchProfileCapacity> gpuBatchMs{};
     std::array<std::uint32_t, rendercore::kGpuBatchProfileCapacity> gpuBatchSampleCounts{};
     std::uint32_t gpuBatchProfileNodeCount = 0;
+    std::array<rendercore::GpuBatchMetadata, rendercore::kGpuBatchProfileCapacity> gpuBatchMetadata{};
     double gpuParticleMs = 0.0;
     std::uint32_t gpuParticleSampleCount = 0;
     double gpuShaderMs = 0.0;
@@ -1538,23 +1540,73 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
 }
 
 void captureGpuBatchNodes(PlayLayer* layer) {
-    g_gpuBatchProfileNodes.fill(nullptr);
-    g_gpuBatchProfileNodeCount = 0;
-    if (!layer || !layer->m_batchNodes) return;
-
-    auto const sourceCount = static_cast<std::size_t>(
-        layer->m_batchNodes->count()
-    );
+    auto const sourceCount = layer && layer->m_batchNodes
+        ? static_cast<std::size_t>(layer->m_batchNodes->count())
+        : 0u;
     auto const trackedCount = std::min<std::size_t>(
         sourceCount, rendercore::kGpuBatchProfileCapacity
     );
-    for (std::size_t i = 0; i < trackedCount; ++i) {
-        g_gpuBatchProfileNodes[i] = static_cast<CCSpriteBatchNode*>(
+
+    auto toPixelDimension = [](float value) noexcept -> std::uint32_t {
+        if (!std::isfinite(value) || value <= 0.f) return 0;
+        auto const bounded = std::min<double>(
+            static_cast<double>(value),
+            static_cast<double>(std::numeric_limits<std::uint32_t>::max())
+        );
+        return static_cast<std::uint32_t>(bounded);
+    };
+
+    // Preserve original m_batchNodes indices. Inspection is read-only and does
+    // not enumerate individual sprites or enter the native draw path.
+    for (std::size_t i = 0; i < rendercore::kGpuBatchProfileCapacity; ++i) {
+        if (i >= trackedCount) {
+            g_gpuBatchProfileNodes[i] = nullptr;
+            g_gpuBatchMetadata[i] = {};
+            g_gpuBatchTimeWindows[i].discard();
+            continue;
+        }
+
+        auto* batch = static_cast<CCSpriteBatchNode*>(
             layer->m_batchNodes->objectAtIndex(static_cast<unsigned int>(i))
         );
+        if (g_gpuBatchProfileNodes[i] != batch) {
+            // Never combine timings from two different node instances.
+            g_gpuBatchTimeWindows[i].discard();
+        }
+        g_gpuBatchProfileNodes[i] = batch;
+
+        rendercore::GpuBatchMetadata metadata{};
+        if (batch) {
+            metadata.nodeIdentity = reinterpret_cast<std::uintptr_t>(batch);
+            metadata.visible = batch->isVisible();
+            metadata.childCount = batch->getChildrenCount();
+
+            if (auto* descendants = batch->getDescendants()) {
+                metadata.descendantCount = descendants->count();
+            }
+
+            if (auto* atlas = batch->m_pobTextureAtlas) {
+                metadata.hasAtlas = true;
+                metadata.quadCount = atlas->getTotalQuads();
+                metadata.atlasCapacity = atlas->getCapacity();
+            }
+
+            if (auto* texture = batch->getTexture()) {
+                metadata.hasTexture = true;
+                metadata.textureName = texture->getName();
+                auto const pixelSize = texture->getContentSizeInPixels();
+                metadata.textureWidthPixels = toPixelDimension(pixelSize.width);
+                metadata.textureHeightPixels = toPixelDimension(pixelSize.height);
+            }
+        }
+
+        if (!rendercore::sameGpuBatchWorkload(g_gpuBatchMetadata[i], metadata)) {
+            // A changed node/quad/atlas/texture/visibility starts a new timing cohort.
+            g_gpuBatchTimeWindows[i].discard();
+        }
+        g_gpuBatchMetadata[i] = metadata;
     }
-    // Preserve source indices, including null slots, so B0/B1/... always refer
-    // to the same original m_batchNodes position throughout this level.
+
     g_gpuBatchProfileNodeCount = sourceCount;
 }
 
@@ -1763,6 +1815,7 @@ void recordPerformanceSample() {
     sample.gpuBatchProfileNodeCount = static_cast<std::uint32_t>(
         g_gpuBatchProfileNodeCount
     );
+    sample.gpuBatchMetadata = g_gpuBatchMetadata;
     for (std::size_t i = 0; i < gpuBatches.size(); ++i) {
         sample.gpuBatchMs[i] = gpuBatches[i].averageMilliseconds;
         sample.gpuBatchSampleCounts[i] = gpuBatches[i].sampleCount;
@@ -2024,6 +2077,7 @@ void resetPerformanceCaptureData() {
     g_batchOrderDiagnostics = {};
     discardGpuTimingWindows();
     g_gpuBatchProfileNodes.fill(nullptr);
+    g_gpuBatchMetadata.fill({});
     g_gpuBatchProfileNodeCount = 0;
     g_gpuCaptureFrameCounter = 0;
     g_gpuBatchProbeSequence = 0;
@@ -2140,7 +2194,7 @@ void updatePerformanceGraph() {
         latest.nativeTextureCount, latest.objectGlowsHidden
     );
     char sceneGpu[32] = "--";
-    char batchGpu[192] = {};
+    char batchGpu[384] = {};
     char particleGpu[32] = "--";
     char shaderGpu[32] = "--";
     if (latest.gpuSampleCount > 0) {
@@ -2162,6 +2216,11 @@ void updatePerformanceGraph() {
             rendercore::kGpuBatchProfileCapacity
         );
         for (std::size_t i = 0; i < historicalBatchCount; ++i) {
+            if (!rendercore::sameGpuBatchWorkload(
+                    historical.gpuBatchMetadata[i], latest.gpuBatchMetadata[i]
+                )) {
+                continue;
+            }
             auto const samples = historical.gpuBatchSampleCounts[i];
             auto const milliseconds = historical.gpuBatchMs[i];
             if (samples == 0 || !std::isfinite(milliseconds) || milliseconds <= 0.0)
@@ -2209,6 +2268,27 @@ void updatePerformanceGraph() {
             batchGpu + batchGpuOffset, sizeof(batchGpu) - batchGpuOffset,
             " +%u", latest.gpuBatchProfileNodeCount
                 - static_cast<std::uint32_t>(trackedBatchCount)
+        );
+    }
+    // Show read-only metadata for the two hottest original batch indices.
+    for (std::size_t rank = 0; rank < std::min<std::size_t>(2, hottestBatches.size()); ++rank) {
+        auto const index = hottestBatches.at(rank).value;
+        auto const& metadata = latest.gpuBatchMetadata[index];
+        if (metadata.nodeIdentity == 0 || batchGpuOffset >= sizeof(batchGpu) - 1) {
+            continue;
+        }
+        auto const written = std::snprintf(
+            batchGpu + batchGpuOffset, sizeof(batchGpu) - batchGpuOffset,
+            " | B%zu Q%u/%u C%u D%u T%ux%u V%c",
+            index, metadata.quadCount, metadata.atlasCapacity,
+            metadata.childCount, metadata.descendantCount,
+            metadata.textureWidthPixels, metadata.textureHeightPixels,
+            metadata.visible ? 'Y' : 'N'
+        );
+        if (written <= 0) break;
+        batchGpuOffset = std::min(
+            sizeof(batchGpu) - 1,
+            batchGpuOffset + static_cast<std::size_t>(written)
         );
     }
     if (latest.gpuParticleSampleCount > 0) {
@@ -4338,6 +4418,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_gpuMeasureWholeSceneThisFrame = false;
         prepareGpuTimerForCapture();
         g_gpuBatchProfileNodes.fill(nullptr);
+        g_gpuBatchMetadata.fill({});
         g_gpuBatchProfileNodeCount = 0;
         closePerformanceGraph();
         restoreObjectGlowReduction();
