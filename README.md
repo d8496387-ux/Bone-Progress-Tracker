@@ -1,6 +1,16 @@
+## Captura oculta — v0.10.30-beta.1
+
+1. Abre GRAFICA desde la pausa.
+2. Pulsa INICIAR CAPTURA.
+3. Cierra el panel y reanuda el nivel. Render sigue recopilando datos mientras el panel está oculto.
+4. Pausa de nuevo y abre GRAFICA para revisar las muestras guardadas.
+5. Pulsa CAPTURA ACTIVA — DETENER para terminar; cerrar el panel no detiene la captura.
+
+GPU S mide la escena completa, B mide una llamada representativa de un lote de sprites, P una llamada de partículas y SH una visita de ShaderLayer. Las muestras de subregión son asíncronas y se toman en fotogramas distintos; no se suman entre sí. CPU V muestra promedio/pico/número de llamadas de updateVisibility. El análisis sombra de lotes no demuestra el orden real de visita ni mide el overdraw por píxel.
+
 # Render — Geometry Dash (Android + Windows + iOS)
 
-**Versión candidata: `v0.10.29-beta.1`**
+**Versión candidata: `v0.10.30-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash 2.2091 · Android ARM64 (`arm64-v8a`), Windows x64 (`Win64`) e iOS ARM64.
 
@@ -11,7 +21,7 @@ El flujo de GitHub Actions compila Android ARM64, Windows x64 e iOS ARM64 en run
 ## Actualización
 
 - Mantén el ID `damian.render`; cambiarlo crearía otra instalación y otra configuración.
-- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.29-beta.1`.
+- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.30-beta.1`.
 - Si Geode conserva una copia antigua, reinstala el paquete combinado del mismo ID. No instales paquetes separados por plataforma con el mismo ID uno encima del otro.
 - Los ajustes ya guardados pueden conservar valores anteriores: revisa Draw Divide y el perfil seleccionado después de actualizar. Si Draw Divide estaba activado en una versión anterior, se restablece y requiere confirmación para esta versión.
 
@@ -42,7 +52,7 @@ La captura se renueva tras cada visita completa del nodo raíz y se presenta com
 - La selección de brillos cambia a un min-heap de capacidad fija: O(N log K) para conservar los K brillos principales, en lugar de inserciones ordenadas O(N·K).
 - Se añade una prueba determinista de 5.000 candidatos que compara la selección con una referencia estable.
 
-## Diagnóstico de tiempo GPU — v0.10.29
+## Diagnóstico de tiempo GPU — v0.10.30
 
 - El perfilador mide el tiempo GPU de la llamada nativa de dibujo mediante GL_EXT_disjoint_timer_query cuando Android anuncia la extensión y proporciona todas las funciones necesarias.
 - Cuatro consultas fijas se reutilizan en rotación; Render lee los resultados de forma asíncrona después de comprobar su disponibilidad.
