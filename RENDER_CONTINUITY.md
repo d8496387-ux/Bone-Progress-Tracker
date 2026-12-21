@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-20 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.29-beta.1
+Last updated: 2026-12-20 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.30-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -758,3 +758,15 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - La fila GPU muestra promedio y cantidad de consultas completadas; N/D significa que no hay muestras válidas o que la extensión/funciones no están disponibles. Esta primera implementación es Android-only; Windows/iOS muestran N/D.
 - Se añade src/renderer/GpuTimeWindow.hpp y tres pruebas host; la suite pasa de 43 a 46 casos. CI valida los guards de extensión, lectura asíncrona y ausencia de glFinish.
 - La compilación universal y la prueba física quedan pendientes. No declarar que el Xiaomi 11 Lite 5G NE admite la extensión hasta comprobar TQ ON en ese dispositivo.
+
+## 42. Captura oculta y muestreo GPU por subregión — v0.10.30-beta.1 (2026-12-20)
+
+- El perfilador separa el estado de captura del estado de UI. GRAFICA → INICIAR CAPTURA inicia una sesión; cerrar el panel, reanudar y volver a pausar conserva las últimas 48 muestras. El botón pasa a CAPTURA ACTIVA — DETENER.
+- Las muestras se recogen solo durante gameplay con el panel oculto, por lo que no incluyen el coste gráfico de la propia interfaz.
+- La medición GPU de escena completa se toma una vez cada ocho pasadas del Director. En las demás pasadas se rota el sondeo de un lote de sprites y se capturan una llamada elegible de partículas y una visita de ShaderLayer con consultas no anidadas.
+- Los promedios B/P/SH son tiempos por llamada representativa; no son una partición exacta del frame ni se deben sumar. GPU S es la muestra de la escena completa.
+- updateVisibility acumula promedio, pico y número de invocaciones por intervalo.
+- La instrumentación no cuantifica overdraw por píxel; eso requiere herramientas externas del driver. El código no cambia orden Z, shaders, colisiones, simulación ni la ruta nativa de dibujo.
+- Tres pruebas host nuevas validan promedio/pico, rechazo de valores inválidos y reinicio de ventana; total 49 casos.
+- Pendiente de confirmar en el dispositivo: distribución de muestras por región y comparación GPU S con panel oculto frente a la captura previa con panel visible.
+
