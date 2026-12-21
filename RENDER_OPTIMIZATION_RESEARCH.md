@@ -364,3 +364,62 @@ La auditoría de los hooks mostró que algunas herramientas de Render siguen env
 - Se conserva cada llamada nativa una sola vez. No se altera contenido, Z, shader, blend, scheduler, dt, física ni colisiones.
 
 La regla resultante es que una función experimental desactivada no debe imponer trabajo por nodo o por draw además de una rama de bypass. La mejora debe verificarse en el dispositivo con GRAFICA cerrada; la captura activa es un escenario distinto.
+
+
+## Auditoría de seis propuestas de optimización — Geometry Dash 2.2091 — 2026-12-21
+
+Se contrastaron las seis propuestas con el código de Render v0.10.39-beta.1, la descompilación Windows de Geometry Dash 2.2091 y la documentación Cocos2d-x 2.2.x. Los impactos "muy alto/alto/medio" de la lista original no se consideran mediciones: no se aceptan sin un perfil de CPU/GPU y una prueba A/B.
+
+### 1. Reducir el margen de PlayLayer::updateVisibility — NO cambiar m_cameraWidth
+
+La función no es un simple bucle de culling. En 2.2091 invoca GJBaseGameLayer::preUpdateVisibility, procesa colores/pulsos, calcula color de fondo y recorre m_activeObjects para actualizar colores principales/secundarios, acciones de entrada/salida, activación, opacidad/fade, glow, animaciones y efectos adicionales. preUpdateVisibility mantiene el índice espacial por secciones, OBB/cámara y las listas active/visible; también desactiva objetos que salen de las listas visibles. updateInvisibleBlock usa m_halfCameraWidth, m_cameraUnzoomedX y m_fadeMargin para el fade de bloques invisibles.
+
+Reducir temporalmente m_cameraWidth o modificar la posición de cámara no es un culling aislado: cambia el ancho con el que el motor selecciona objetos/secciones y calcula fade, efectos y bounds. Puede producir pop-in, animaciones/efectos tardíos o diferencias en los objetos activos. No implementar el hook que estrecha la cámara hasta haber demostrado exactamente qué margen redundante existe y que no se comparte con otro cálculo.
+
+La etiqueta GameObjectType::Decoration tampoco demuestra que el objeto sea estático. Decoraciones pueden participar en grupos, pulsos de color, opacity, move/rotate/scale triggers, enter/exit effects, animaciones o cambios de visibilidad. No ocultar todo Decoration como política general. El ULDM de Render ya usa el LDM nativo: filtra objetos marcados High Detail, activa Extra LDM y aplica el tratamiento de partículas existente; no convierte todos los objetos decorativos en descartables.
+
+Prueba admisible siguiente: usar primero los tiempos Vis / Pre / Enter / Area / Particles / Other existentes en la gráfica de Render. Si Pre domina, estudiar el coste de selección espacial y el número de secciones/objetos, sin alterar cámara; si Other domina, perfilar la actualización de m_activeObjects. Cualquier futuro culling propio debe tener bounds conservadores, margen basado en tamaño real, fallback fail-open y equivalencia visual en los bordes de cámara.
+
+### 2. Eliminar glow — mantener la reducción selectiva, no bloquear addGlow/customSetup
+
+Esta capacidad ya está implementada. reduce-object-glow está habilitado por defecto; glow-object-limit tiene valor inicial 20 y rango 0–64; adaptive-glow-budget puede ampliar el presupuesto en niveles de 50.000 objetos o más. applyObjectGlowReduction selecciona los sprites glow visibles por área transformada, oculta solo m_glowSprite y guarda el estado original para restaurarlo. El objeto principal, su Z, sus hitboxes y sus triggers permanecen en la escena.
+
+No retornar desde addGlow sin analizar todos sus caminos de inicialización: la función filtra por estado/editor/ID y crea el glow cuando corresponde. customSetup es aún más amplio y configura tipos, sprites y comportamiento de varios IDs. No se ha demostrado que forzar m_hasNoGlow sea un gate único y completo para toda la creación de brillo en 2.2091.
+
+La afirmación "blending aditivo rompe siempre el batch" es demasiado amplia. CCSpriteBatchNode requiere textura compatible y el blend function pertenece al nodo de batch, por lo que sprites con textura/estado distintos no se pueden fusionar indiscriminadamente; eso no demuestra que cada glow genere su propio draw call. No forzar cambios de blend ni reparenting.
+
+Prueba siguiente: A/B de la opción existente con límite 0, 20 y hasta 64 en la misma escena, tramo y modo térmico; medir frame time y overdraw/fragment counters con APA si están disponibles. La reducción de glow cambia la imagen, así que debe seguir siendo configurable y restaurable.
+
+### 3. Reducir CCParticleSystemQuad — ya existe; no aplicar división global adicional
+
+Render ya intercepta initWithTotalParticles y setTotalParticles antes/después de la asignación según corresponda, limita cada pool con particle-cap (predeterminado 64, rango 8–512) y permite particle-update-interval (predeterminado 1, rango 1–4), acumulando dt antes de llamar a la actualización nativa. disable-particles existe apagado por defecto. ULDM aplica su perfil de partículas. El ajuste cull-offscreen-particles es experimental y apagado por defecto.
+
+No dividir todo totalParticles entre cuatro ni omitir update de "partículas decorativas" por tipo supuesto: sistemas que parecen decorativos pueden ser señales visuales de gameplay y la reducción altera densidad/fluidez. La prueba anterior del usuario indicó que el culling de partículas no mejoró FPS y agregó lag; no volver a activarlo como default. Mantener el draw y update nativos según el ajuste elegido y medir el coste CPU del control contra el trabajo evitado.
+
+### 4. unscheduleUpdate en etiquetas/objetos supuestamente estáticos — no hacer un hook por tipo
+
+unscheduleUpdate elimina la llamada update programada de ese CCNode; no demuestra que el nodo no tenga callbacks dinámicos ni identifica por sí solo si depende de contador, trigger o actualización de estado. También es una operación distinta de detener acciones Cocos. No hay evidencia de que todos los LabelGameObject consuman tiempo significativo ni de que estén programados para update por defecto. No desprogramar LabelGameObject, EffectGameObject ni triggers en lote.
+
+Solo considerar un objeto concreto cuando el código/descompilación confirme que scheduleUpdate se invoca, que su update no afecta estado dinámico, texto de contadores, triggers ni transformaciones y que no hay otros callbacks asociados. Preferir no tocarlo si no se puede probar esta clasificación.
+
+### 5. Saltar un frame de updatePulseEffects — no saltar el gestor completo
+
+En 2.2091 updateEffects llama a updatePulseEffects(dt). La rutina gestiona acciones de pulso con estado temporal (deltaTime, fade-in, hold, fade-out, startTime y currentValue) en vectores/mapas. Saltar cada segundo frame sin acumular dt ralentiza el efecto; acumular 2·dt preserva el tiempo total pero reduce la frecuencia de muestreo y puede producir saltos visibles en color/opacity. No aplicar frame skipping global a GJEffectManager ni alterar dt, scheduler o el orden de updates.
+
+Si el perfil demuestra que esta rutina es un cuello de botella, medir por separado duración y cantidad de acciones activas bajo captura; estudiar después una optimización de datos/iteración que mantenga la misma semántica temporal. No se atribuye impacto alto sin esa medición.
+
+### 6. removeUnusedTextures en PlayLayer::onExit — no ejecutar ahí de forma automática
+
+La API Cocos removeUnusedTextures elimina de la caché texturas con retain count 1; la documentación la recomienda después de iniciar una escena nueva. PlayLayer::onExit se ejecuta durante la salida del nodo y no demuestra que la escena y sus referencias ya se hayan liberado. Llamarla en ese punto puede no liberar las texturas aún retenidas; hacer una purga en cada transición también puede eliminar recursos cacheados que el siguiente nivel volverá a cargar, creando stutter de carga. No soluciona recursos que siguen retenidos por otras referencias.
+
+Solo investigar este frente si una traza de memoria entre niveles prueba acumulación de texturas no utilizadas. La limpieza, si se necesitara, debe ocurrir tras una transición completada y tras confirmar que las referencias de la escena anterior desaparecieron; medir memoria liberada y tiempo de recarga antes de mantenerla.
+
+### Orden de trabajo aprobado
+
+1. Medir la descomposición de visibilidad ya disponible (Pre, Enter, Area, Particles y Other) en el mismo tramo de nivel, primero sin gráfica/captura para el benchmark y luego con captura solo para diagnóstico.
+2. A/B de reducción de glow existente, porque elimina sprites completos y no muta el objeto principal; cuantificar beneficio visualmente y en frame time.
+3. A/B de límites/intervalo de partículas existentes por separado; no combinarlo con culling de partículas.
+4. Si la visibilidad Other o el coste de efectos domina, añadir un diagnóstico acotado para localizar la rutina concreta; no saltar updates de todo el gestor.
+5. Investigar memoria/cache únicamente con medidas de memoria por transición.
+
+Criterio de aceptación: una sola variable por prueba, mismo nivel/zona/cámara y condiciones térmicas comparables; registrar median/p95/p99 de frame time y FPS sostenido, no solo un pico. Cualquier cambio visual requiere comparación de imagen y verificación de orden Z, shaders, blending, input, física y colisiones. Sin A/B del dispositivo no se afirma ganancia de FPS.

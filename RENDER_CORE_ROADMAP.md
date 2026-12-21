@@ -212,3 +212,18 @@ No habilitar fusión/reordenación de lotes, cambios de attachments, profundidad
 - Cuatro pruebas nuevas validan la secuencia, la equivalencia matemática contra la referencia de cuatro esquinas, que una partícula visible en cualquier índice nunca se descarte y que coordenadas grandes con cancelación fallen conservadoramente.
 - El culling permanece opt-in y apagado por defecto. El objetivo es reducir el coste CPU del propio culling, para que la medición real pueda decidir si el ahorro GPU neto merece la pena.
 
+
+
+## Priorización de propuestas CPU/visibilidad/glow — revisión 2026-12-21
+
+Las seis ideas enviadas para Render se han auditado contra Geometry Dash 2.2091 y la implementación v0.10.39-beta.1. No se autoriza aplicar directamente los cambios de cámara, omisión global de updates ni purga de caché.
+
+Orden acordado:
+1. **Diagnóstico de visibilidad sin cambiar comportamiento.** Aprovechar la gráfica existente (Pre / Enter / Area / Particles / Other) para distinguir selección espacial de actualización de objetos activos. Si una parte domina, medir sus conteos antes de diseñar un culling.
+2. **Evaluar el presupuesto de glow ya implementado.** La selección top-K oculta solo sprites m_glowSprite y conserva objetos/triggers; probar los límites existentes 0/20/64 bajo A/B.
+3. **Evaluar límites de partículas ya implementados.** Probar cap e intervalo por separado. No reactivar culling offscreen por defecto: la experiencia previa del usuario fue negativa.
+4. **Diagnóstico acotado de GJEffectManager.** Solo si la traza demuestra que updatePulseEffects/updateEffects pesa; no hacer frame skipping del gestor.
+5. **Clasificación de objetos estáticos y labels.** Bloqueada hasta demostrar en cada clase que no existe update dinámico, vínculo a grupos/triggers, contador o acción.
+6. **Memoria de texturas.** Bloqueada hasta demostrar crecimiento de memoria por texturas no referenciadas; nunca purgar dentro de PlayLayer::onExit sin controlar el fin de la transición y las referencias.
+
+Invariantes: no estrechar m_cameraWidth; no ocultar todos los GameObjectType::Decoration; no retornar desde addGlow/customSetup en general; no cambiar dt, scheduler, orden Z, shaders, blending, simulación, físicas, colisiones ni input. Toda hipótesis de rendimiento necesita medición en el Xiaomi 11 Lite 5G NE / Adreno 642L y prueba A/B; el ranking "impacto alto" de una propuesta no sustituye un perfil.

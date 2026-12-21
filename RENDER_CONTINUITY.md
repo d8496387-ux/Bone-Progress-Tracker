@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-21 (America/Bogota) — v0.10.39-beta.1; inactive profiling and Draw Divide hooks short-circuited
+Last updated: 2026-12-21 (America/Bogota) — v0.10.39-beta.1; audit of six CPU/visibility proposals
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1783,4 +1783,19 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - Mantener los 72 tests host y ampliar el validador para exigir los bypasses de hooks inactivos.
 - Ejecutar de nuevo ambos workflows: Android/Windows/iOS y el paquete universal Geode 5/6.
 - Medición en el Xiaomi pendiente. Comparar gameplay con GRAFICA/CAPTURA cerradas, misma zona del nivel y mismo modo de energía.
+
+
+
+## 52. Auditoría de seis propuestas de optimización — 2026-12-21
+
+- Se auditó la lista de culling agresivo en PlayLayer::updateVisibility, eliminación de glow, limitación de partículas, unscheduleUpdate de objetos estáticos/labels, frame skipping de pulsos y removeUnusedTextures en PlayLayer::onExit.
+- **No se cambió runtime ni versión.** Las propuestas no justifican un patch global seguro sin medir y probar: updateVisibility/preUpdateVisibility gestionan selección espacial/objetos activos además de visibilidad; reducir m_cameraWidth altera también el margen de fade y otros cálculos de cámara.
+- ULDM ya utiliza el LDM nativo (High Detail del creador + Extra LDM) y el tratamiento de partículas de Render. No ocultar cada GameObjectType::Decoration: el tipo no prueba ausencia de grupos, pulsos, triggers, animación o efectos.
+- Glow ya se reduce de forma selectiva: reduce-object-glow (predeterminado true), límite 20 por defecto/64 máximo, selección de sprites glow por área y restauración de visibilidad. No se bloquearán addGlow/customSetup ni se forzará m_hasNoGlow sin conocer todos sus usos.
+- Partículas ya admiten cap (64 predeterminado, rango 8–512), intervalo (1–4) y disable-particles. cull-offscreen-particles sigue OFF por defecto debido al A/B negativo comunicado por el usuario.
+- unscheduleUpdate solo elimina el callback update del nodo si fue programado; no demuestra que un LabelGameObject no sea dinámico. No desprogramar objetos por clase sin demostrar ausencia de contador, trigger y acciones.
+- updatePulseEffects actualiza estados temporales de fade-in/hold/fade-out con dt. No hacer frame skipping global ni cambiar scheduler/dt por una supuesta mejora visual sin impacto perceptible.
+- removeUnusedTextures elimina solo texturas con retain count 1 y se documenta su uso después de iniciar una escena nueva; PlayLayer::onExit es demasiado temprano para asumir que la escena previa liberó referencias. No purgar en cada salida.
+- Orden aprobado: (1) medir subcostes de visibilidad existentes; (2) A/B de glow 0/20/64; (3) A/B de cap/intervalo partículas por separado; (4) instrumentar efectos si el perfil los identifica como coste; (5) estudiar static-update y texturas únicamente con prueba específica.
+- No se afirma aumento de FPS sin A/B en el Xiaomi. Preservar Z, shaders, blending, input, dt, scheduler, física y colisiones.
 
