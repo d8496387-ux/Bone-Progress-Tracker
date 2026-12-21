@@ -1,3 +1,13 @@
+## v0.10.30-beta.1 — captura oculta y desglose GPU
+
+- La captura tiene un estado independiente del panel: se inicia desde GRAFICA, continúa con la interfaz cerrada y conserva hasta 48 muestras para consultarlas al volver a pausar.
+- Cerrar GRAFICA ya no detiene la captura ni borra el historial. Solo se detiene desde el control explícito o al salir del nivel.
+- Una de cada ocho pasadas mide la escena completa; las demás toman muestras GPU asíncronas y no anidadas de un lote de sprites, una llamada de partículas y una visita de ShaderLayer.
+- La fase CPU de updateVisibility informa promedio, pico y cantidad de llamadas por intervalo.
+- Se agregan tres pruebas host para el acumulador de fase CPU. Suite host: 49 casos.
+- Los tiempos de subregión son muestras por llamada en fotogramas distintos; no son aditivos ni miden directamente fragmentos o overdraw por píxel.
+- No se altera el orden Z, los shaders del juego, las colisiones, la simulación ni el renderizado nativo.
+
 # Changelog
 
 ## v0.10.29-beta.1 — diagnóstico GPU asíncrono
