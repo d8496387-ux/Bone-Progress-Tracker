@@ -181,3 +181,23 @@ Nunca interceptar o saltar `CCSpriteBatchNode::draw` ni emitir un draw alternati
 
 Consulta RENDER_ADRENO_PROFILING_PLAYBOOK.md para pasos y matriz de interpretación.
 
+
+
+## Instrumentación de metadatos B0–B111 — completada en v0.10.36-beta.1
+
+- El informe de lotes GPU conserva, por índice original, identidad del nodo, quads/capacidad del atlas, conteos de hijos/descendientes, visibilidad, nombre GL y tamaño en píxeles de la textura.
+- Los datos se guardan en arrays fijos y se consultan por intervalo de captura; no hay recorrido de sprites individuales dentro de cada draw.
+- Los dos lotes más costosos del historial compatible muestran esos metadatos directamente en GRAFICA.
+- El historial de tiempos no mezcla snapshots con diferente identidad/carga. Las consultas asíncronas pendientes de un fingerprint antiguo se descartan y reservan su slot hasta que el driver informe que terminaron.
+- El hook mantiene una única llamada a `CCSpriteBatchNode::draw()`; no se envía geometría alternativa ni se cambia secuencia de visita, Z, shaders o blending.
+- Suite host ampliada a 67 casos. Compilación y empaquetado de Geode 5/6 aún deben confirmarse en CI para este commit.
+
+### Siguiente etapa: correlación externa, no optimización especulativa
+
+1. Hacer una traza breve de gameplay con APA System Profiler y registrar solo contadores que el Adreno/driver exponga.
+2. Correlacionar el intervalo con B-index, quads, descendientes, atlas/textura y visibilidad reportados por Render.
+3. Separar saturación de fragmentos, vértices, memoria, CPU/driver y throttling sostenido.
+4. Seleccionar una sola hipótesis. Mantener fallback y opt-in si cambia render.
+5. A/B con ruta nativa equivalente y validar visualmente orden Z, transparencia, shaders, físicas, colisiones y transiciones.
+
+No habilitar fusión/reordenación de lotes, cambios de attachments, profundidad/stencil, shader, buffer parcial ni descarte por oclusión sin evidencia externa y validación específica. Los tiempos B son por llamada y no se suman como partición de GPU S.
