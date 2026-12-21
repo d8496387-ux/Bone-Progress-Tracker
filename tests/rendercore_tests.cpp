@@ -8,6 +8,7 @@
 #include "GpuTimeWindow.hpp"
 #include "CpuPhaseWindow.hpp"
 #include "GpuBatchProfile.hpp"
+#include "GpuBatchMetadata.hpp"
 #include "VisibilityBreakdown.hpp"
 #include "ParticleCull.hpp"
 #include "ParticleCullDiagnostics.hpp"
@@ -870,6 +871,81 @@ void testGpuBatchProbeRejectsEmptyAndOutOfRangeTargets() {
 }
 
 
+void testGpuBatchMetadataRecognizesStableSnapshots() {
+    rendercore::GpuBatchMetadata const empty{};
+    assert(rendercore::sameGpuBatchWorkload(empty, empty));
+
+    rendercore::GpuBatchMetadata snapshot{};
+    snapshot.nodeIdentity = 0x1234u;
+    snapshot.quadCount = 120;
+    snapshot.atlasCapacity = 256;
+    snapshot.childCount = 4;
+    snapshot.descendantCount = 83;
+    snapshot.textureName = 7;
+    snapshot.textureWidthPixels = 1024;
+    snapshot.textureHeightPixels = 512;
+    snapshot.visible = true;
+    snapshot.hasAtlas = true;
+    snapshot.hasTexture = true;
+    assert(rendercore::sameGpuBatchWorkload(snapshot, snapshot));
+}
+
+void testGpuBatchMetadataSeparatesDifferentNodesAndWorkloads() {
+    rendercore::GpuBatchMetadata base{};
+    base.nodeIdentity = 0x1234u;
+    base.quadCount = 120;
+    base.atlasCapacity = 256;
+    base.childCount = 4;
+    base.descendantCount = 83;
+    base.textureName = 7;
+    base.textureWidthPixels = 1024;
+    base.textureHeightPixels = 512;
+    base.visible = true;
+    base.hasAtlas = true;
+    base.hasTexture = true;
+
+    auto changed = base;
+    changed.nodeIdentity++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.quadCount++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.atlasCapacity++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.childCount++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.descendantCount++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.textureName++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.textureWidthPixels++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.textureHeightPixels++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.visible = false;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.hasAtlas = false;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.hasTexture = false;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+}
+
+void testGpuBatchMetadataDefaultsDoNotAliasRealBatch() {
+    rendercore::GpuBatchMetadata const empty{};
+    auto populated = empty;
+    populated.nodeIdentity = 0x1u;
+    assert(!rendercore::sameGpuBatchWorkload(empty, populated));
+}
+
 void testVisibilityRemainderSubtractsMeasuredPhases() {
     auto const other = rendercore::visibilityRemainderMilliseconds(
         9.0, 3.0, 1.0, 2.0, 1.0
@@ -1011,6 +1087,9 @@ int main() {
     testGpuBatchProbeCoversOneHundredTwelveStableIndices();
     testGpuBatchProbeSequenceAdvancesOnlyOnEligibleFrames();
     testGpuBatchProbeRejectsEmptyAndOutOfRangeTargets();
+    testGpuBatchMetadataRecognizesStableSnapshots();
+    testGpuBatchMetadataSeparatesDifferentNodesAndWorkloads();
+    testGpuBatchMetadataDefaultsDoNotAliasRealBatch();
     testVisibilityRemainderSubtractsMeasuredPhases();
     testVisibilityRemainderIgnoresInvalidPhaseTimes();
     testVisibilityRemainderNeverReturnsNegativeOrNonFinite();
@@ -1022,6 +1101,6 @@ int main() {
     testParticleCullBoundsFailsOpenForInvalidDataAndTransforms();
     testParticleCullBoundsCanStopAtFirstViewportIntersection();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (64 cases).\n";
+    std::cout << "Render platform-neutral tests passed (67 cases).\n";
     return 0;
 }
