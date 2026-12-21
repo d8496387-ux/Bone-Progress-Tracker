@@ -206,11 +206,11 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (64 cases)." not in tests_source:
+if "Render platform-neutral tests passed (67 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (64 cases)." not in tests_source:
+if "Render platform-neutral tests passed (67 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
@@ -242,6 +242,49 @@ for batch_test in (
         raise SystemExit(f"GPU batch profile regression test missing: {batch_test}")
 if "kGpuBatchProfileCapacity = 112;" not in (ROOT / "src/renderer/GpuBatchProfile.hpp").read_text(encoding="utf-8"):
     raise SystemExit("GPU batch profiler must cover 112 original m_batchNodes indices")
+batch_metadata_source = (ROOT / "src/renderer/GpuBatchMetadata.hpp").read_text(encoding="utf-8")
+for metadata_field in (
+    "nodeIdentity", "quadCount", "atlasCapacity", "childCount",
+    "descendantCount", "textureName", "textureWidthPixels",
+    "textureHeightPixels", "sameGpuBatchWorkload",
+):
+    if metadata_field not in batch_metadata_source:
+        raise SystemExit(f"Read-only GPU batch metadata contract is missing: {metadata_field}")
+if '#include "renderer/GpuBatchMetadata.hpp"' not in main_source or '#include "GpuBatchMetadata.hpp"' not in tests_source:
+    raise SystemExit("GPU batch metadata include wiring is incomplete")
+for metadata_test in (
+    "testGpuBatchMetadataRecognizesStableSnapshots",
+    "testGpuBatchMetadataSeparatesDifferentNodesAndWorkloads",
+    "testGpuBatchMetadataDefaultsDoNotAliasRealBatch",
+):
+    if f"{metadata_test}();" not in tests_source or f"void {metadata_test}(" not in tests_source:
+        raise SystemExit(f"GPU batch metadata regression test is missing or unregistered: {metadata_test}")
+batch_capture_start = main_source.find("void captureGpuBatchNodes(PlayLayer* layer)")
+batch_capture_end = main_source.find("void captureNativeRenderStats(PlayLayer* layer)", batch_capture_start)
+if batch_capture_start < 0 or batch_capture_end <= batch_capture_start:
+    raise SystemExit("Read-only GPU batch metadata capture function is missing")
+batch_capture_source = main_source[batch_capture_start:batch_capture_end]
+for metadata_api in (
+    "getTotalQuads()", "getCapacity()", "getChildrenCount()",
+    "getDescendants()", "getContentSizeInPixels()", "texture->getName()",
+    "sameGpuBatchWorkload", "g_gpuBatchTimeWindows[i].discard()",
+):
+    if metadata_api not in batch_capture_source:
+        raise SystemExit(f"GPU batch metadata capture is missing {metadata_api}")
+if "std::vector" in batch_capture_source or "new " in batch_capture_source:
+    raise SystemExit("GPU batch metadata capture must use fixed storage and no dynamic allocation")
+if ("m_discardPending" not in main_source or "discardWindow(" not in main_source
+    or "discardGpuRegionTimingWindow(" not in main_source):
+    raise SystemExit("Changed batches must detach pending asynchronous timer results safely")
+batch_draw_start = main_source.find("class $modify(RenderSpriteBatchNode, CCSpriteBatchNode)")
+batch_draw_end = main_source.find("// ShaderLayer compatibility path:", batch_draw_start)
+if batch_draw_start < 0 or batch_draw_end <= batch_draw_start:
+    raise SystemExit("Native CCSpriteBatchNode draw hook is missing")
+batch_draw_source = main_source[batch_draw_start:batch_draw_end]
+if batch_draw_source.count("CCSpriteBatchNode::draw();") != 1:
+    raise SystemExit("GPU batch metadata must preserve exactly one native batch draw call")
+if "B%zu Q%u/%u C%u D%u T%ux%u V%c" not in main_source:
+    raise SystemExit("GRAFICA must show metadata for the hottest GPU batches")
 if "gpuBatchProbeIndex(\n                        g_gpuBatchProbeSequence++" not in main_source:
     raise SystemExit("Batch probe rotation must advance independently of whole-scene samples")
 if "TopScoreSelector<std::size_t, 4>" not in main_source or "batchWeightedMs" not in main_source:
