@@ -1,0 +1,96 @@
+# Render — investigación técnica de optimización
+Fecha: 2026-12-20
+Revisión objetivo: v0.10.28-beta.1
+Ámbito: Geometry Dash 2.2081 / 2.2091, Geode 5.11.2 / 6.1.0, Android ARM64, Windows x64 e iOS ARM64.
+
+## Resumen ejecutivo
+
+La documentación consultada converge en una regla: medir el cuello de botella y optimizar ese punto, no añadir cambios gráficos por intuición. Cocos2d-x identifica como fuentes habituales el exceso de draw calls y trabajo CPU por frame, además del overdraw y el ancho de banda GPU. Android recomienda separar primero límites CPU/GPU y después verificar cada cambio con capturas/perfiles A/B. Apple recomienda reducir cambios de estado y no introducir concurrencia hasta optimizar el flujo de un solo hilo.
+
+Render es un mod que se integra en un motor cerrado. No controla la creación original de spritesheets, el empaquetado de atlas, la geometría del nivel ni el renderer completo. Por eso no todas las recomendaciones de un motor de juego se pueden ejecutar desde Geode de forma segura. La revisión conserva la ruta nativa y se centra en trabajo adicional que Render sí controla.
+
+## Técnicas documentadas y decisión de aplicabilidad
+
+| Técnica | Base documentada | Aplicabilidad en un mod Geode | Decisión |
+|---|---|---|---|
+| Perfilado antes de optimizar | Cocos pide identificar el cuello de botella y perfilar; Android separa CPU-bound y GPU-bound y recomienda comparar A/B. | Alta. Render ya mide FPS/TPS, tiempos de rutinas, partículas, lotes y dispositivo. | Implementado bajo demanda: la inspección pesada solo corre cuando la gráfica está abierta. |
+| Reducir draw calls / batching | Cocos documenta CCSpriteBatchNode: un batch comparte una textura y sus sprites compatibles pueden dibujarse juntos. | Muy limitada. Geometry Dash ya controla m_batchNodes, texturas, blend, Z y jerarquía. Un mod no puede reagrupar objetos sin demostrar que conserva todos esos estados. | RenderCore sigue en sombra. No se intercepta CCSpriteBatchNode::draw ni se sustituyen draws. |
+| Reducir cambios de estado | Apple explica que cambiar estado GL cuesta CPU y recomienda agrupar estados compatibles. | Limitada: el renderer nativo decide shaders, texturas, blend y orden. Modificar bindings externos puede romper la caché interna de Cocos. | No se fuerzan estados ni se ordenan lotes desde Render. |
+| Reducir overdraw | Cocos y Android identifican el overdraw/transparencia como coste de fill-rate y ancho de banda. | Alta solo para capas visuales inequívocas. No es seguro apagar un GameObject completo. | Mantener reducción selectiva de m_glowSprite; combinar con LDM nativo y controles de partículas. |
+| High Detail / LDM | Geometry Dash ya ofrece filtrado nativo de objetos marcados High Detail por el creador. | Alta, porque usa el camino oficial de carga del juego. | Render mantiene ULDM/Extra LDM y excluye Platformer para no arriesgar checkpoints. |
+| LOD, frustum y occlusion culling | Android documenta simplificación de geometría y culling como métodos para reducir trabajo GPU. | Parcial/arriesgada: GameObject::isVisible, cámara, triggers y grupos no garantizan que el objeto sea solo decoración. Culling de nodos completos puede afectar lógica, efectos o visibilidad en transiciones. | No se aplica culling genérico. Futuro trabajo requiere clasificar solo nodos puramente visuales y probar cámara/zoom/portal/dual/gravity. |
+| Reducir geometría | Android recomienda menos vértices y triángulos. | No se puede simplificar de forma general la geometría serializada del nivel sin reescribir objetos y mantener sus animaciones. | No se modifica la geometría de Geometry Dash. |
+| Texture atlases | Cocos recomienda atlas por textura y estado compatible para batching. | En manos del creador y del motor: los assets originales ya están empaquetados por el juego. | No se repaquetan assets del usuario ni se cambia la textura de objetos existentes. |
+| Compresión de texturas | Android documenta ETC1, ETC2 y ASTC; Apple documentó PVRTC para GPUs antiguas. | El loader/renderer nativo selecciona formatos y compatibilidad del dispositivo. Sustituir imágenes puede romper alpha, UV o formatos. | No se convierte el atlas de GD desde el mod. |
+| Partículas | Cocos 2.2 documenta CCParticleBatchNode, pero solo para CCParticleSystemQuad y sistemas con la misma textura, blend y parámetros. | Parcial: Render ya intercepta CCParticleSystemQuad; no es seguro reparentar sistemas activos a un batch compartido. | Se mantienen límite de pool, intervalo de actualización y apagado visual opcional. |
+| Menor resolución / render target | Reducir el objetivo intermedio puede reducir fill-rate y ancho de banda, pero pierde detalle y añade coste de copia/escalado. | Aplicable solo al ShaderLayer identificado y validado; no a toda la escena por defecto. | Se conserva shader-rt-cap experimental, opt-in y con rollback. No se convierte en default. |
+| Shaders y precisión | Android recomienda revisar precisión y shaders con GPU debugger; Apple documenta minimizar trabajo del pipeline. | No es seguro reescribir shaders del juego desde un mod genérico. | No se sustituyen shaders ni se alteran sus uniforms. |
+| Memoria y carga de assets | Cocos recomienda evitar I/O durante gameplay y precargar spritesheets/fuentes/audio. | El juego controla las cargas y sus referencias; cargar de nuevo recursos sin ownership puede duplicar memoria. | No se añaden precargas duplicadas ni purgas arbitrarias de cachés. |
+| Evitar trabajo CPU por frame | Cocos advierte contra trabajo pesado repetido cada frame. | Alta para el propio perfilador de Render. | Los relojes detallados y el recorrido m_batchNodes ahora se suspenden cuando la gráfica está cerrada. |
+| Estructuras top-K | Optimización algorítmica aplicable cuando solo se necesitan los K valores mayores. | Alta: Render solo conserva como máximo 64 brillos candidatos. | Se reemplaza inserción ordenada O(N·K) por min-heap O(N log K), con almacenamiento fijo y empate estable. |
+| Multithreading | Apple recomienda optimizar primero el flujo single-thread y advierte sobre sincronización y ownership del contexto GL. | Baja para hooks que leen/modifican Cocos/GL o el estado vivo de objetos. | No se mueven nodos, partículas ni llamadas GL a hilos secundarios. |
+| Frame pacing | Android documenta medir frame time y verificar consistencia. | Media, pero Render ya experimentó regresiones al omitir visitas; el Director/scheduler son críticos. | Draw Divide permanece desactivado por defecto y no se reactiva en esta revisión. FPS/TPS y governor siguen observando el ciclo nativo. |
+| Migrar OpenGL ES a Metal | Apple marca OpenGL ES como deprecated desde iOS 12 y recomienda Metal para apps nuevas. | No es un cambio aislado de un mod: exigiría sustituir la infraestructura gráfica interna de Geometry Dash y su integración con Geode. | Fuera de alcance; Render mantiene compatibilidad con el renderer que el juego realmente usa. |
+
+## Auditoría del código actual de Render
+
+### Optimizaciones ya existentes
+
+- ultra-low-detail: activa el LDM del propio Geometry Dash para objetos marcados High Detail, junto con Extra LDM. No altera el cubo ni objetos normales. Platformer se excluye.
+- Partículas: limita pools, puede acumular delta para actualizar cada N frames y permite desactivar solo los sistemas de partículas.
+- Alivio adaptativo: ante frame muy largo o caída extrema reduce temporalmente la carga de partículas; puede ampliar la selección de brillos si esa optimización y su presupuesto están habilitados.
+- Brillos: selecciona sprites m_glowSprite grandes; no elimina el GameObject, trigger, hitbox o sprite principal.
+- ShaderLayer: permite un render target intermedio reducido, experimental, solo gameplay y con validación/rollback.
+- FPS/TPS, tiempos por fase, inventario GLES Android, resumen de lotes y perfilador.
+
+### Cambio de esta revisión
+
+1. Perfilador bajo demanda. updateVisibility, processMoveActions y processRotationActions siguen llamando una vez a las rutinas nativas. Sin la gráfica abierta, Render omite los dos accesos a steady_clock de cada cronómetro. El análisis de m_batchNodes y el historial de muestras tampoco se recopilan. Con la gráfica abierta, los datos vuelven a medirse.
+2. Selección top-K con min-heap. El antiguo selector insertaba cada candidato en una lista ordenada, con desplazamientos hasta K posiciones. La nueva estructura mantiene el peor elemento en la raíz de un min-heap fijo; un candidato solo reemplaza la raíz si es mejor. K está limitado a 64; al terminar se ordena una vez para aplicar los mejores primero.
+3. Prueba de stress determinista. 5.000 puntuaciones se comparan contra una referencia stable_sort, incluyendo puntuaciones repetidas. La suite host pasa a 43 casos.
+
+### Lo que no se cambia
+
+- No se salta ni reemplaza CCDirector::drawScene.
+- No se llama manualmente a CCScheduler::update ni se cambia el delta del juego.
+- No se reordena m_batchNodes, no se relaja la barrera Z y no se intercepta CCSpriteBatchNode::draw.
+- No se modifica input, colisiones, triggers, velocidad, checkpoints ni física.
+- Draw Divide sigue apagado por defecto y no está disponible en iOS.
+- No se declara un aumento de FPS sin una prueba A/B del mismo nivel y dispositivo.
+
+## Protocolo de experimentación y verificación
+
+### Pruebas automatizadas
+
+- Ejecutar tests/rendercore_tests.cpp con -Wall -Wextra -Werror -pedantic.
+- Validar que el top-64 resultante coincida exactamente con una referencia estable para 5.000 puntuaciones.
+- Validar que empates retengan el orden original y que puntuaciones no finitas/no positivas se rechacen.
+- Ejecutar tools/validate_mod.py y los seis builds del paquete universal: Geode 5 y Geode 6 en Android64, Win64 e iOS.
+
+### Pruebas A/B en hardware
+
+Para comparar el perfilador, usar el mismo nivel, dispositivo, modo de energía, frecuencia y ajustes. Registrar una pasada con gráfica cerrada y otra con gráfica abierta. Comparar FPS, frame time, estabilidad y uso de CPU; la gráfica abierta es diagnóstico y puede añadir trabajo.
+
+Para la selección de brillos, verificar nivel normal y denso, comprobar que los objetos principales permanecen visibles y que las colisiones/checkpoints siguen intactos. Comparar con la opción desactivada para separar la mejora de la pérdida visual deliberada.
+
+Repetir Android, Windows e iOS por separado. La compilación iOS no demuestra que Render cargue o funcione en un dispositivo iOS real. No convertir una sola captura ni un valor de FPS aislado en una conclusión.
+
+## Fuentes consultadas
+
+1. Cocos2d-x — Optimizing Graphics: https://docs.cocos2d-x.org/cocos2d-x/v3/en/advanced_topics/optimizing.html
+2. Cocos2d-x 2.2 — CCSpriteBatchNode: https://docs.cocos2d-x.org/api-ref/cplusplus/V2.2/dd/d95/classcocos2d_1_1_c_c_sprite_batch_node.html
+3. Cocos2d-x 2.2.1 — CCParticleBatchNode: https://docs.cocos2d-x.org/api-ref/cplusplus/V2.2.1/d0/d0a/classcocos2d_1_1_c_c_particle_batch_node.html
+4. Cocos2d-x — Sprite rendering guidance: https://docs.cocos2d-x.org/api-ref/cplusplus/v3x/d3/d5c/classcocos2d_1_1_sprite.html
+5. Geode SDK — class modification/hooks: https://github.com/geode-sdk/docs/blob/main/tutorials/modify.md
+6. Geode SDK — settings: https://github.com/geode-sdk/docs/blob/main/mods/settings.md
+7. Android Developers — analyze and optimize game performance: https://developer.android.com/games/optimize/gameperformance
+8. Android Developers — CPU and GPU optimization tips: https://developer.android.com/games/optimize/optimization-tips
+9. Android Developers — inspect rendering speed and GPU overdraw: https://developer.android.com/topic/performance/rendering/inspect-gpu-rendering
+10. Android Developers — reduce overdraw: https://developer.android.com/topic/performance/rendering/overdraw
+11. Android Developers — texture formats ETC1/ETC2/ASTC: https://developer.android.com/games/optimize/textures
+12. Apple — OpenGL ES design guidelines (archived): https://developer.apple.com/library/archive/documentation/3DDrawing/Conceptual/OpenGLES_ProgrammingGuide/OpenGLESApplicationDesign/OpenGLESApplicationDesign.html
+13. Apple — OpenGL ES concurrency guidance (archived): https://developer.apple.com/library/archive/documentation/3DDrawing/Conceptual/OpenGLES_ProgrammingGuide/ConcurrencyandOpenGLES/ConcurrencyandOpenGLES.html
+14. Apple — OpenGL ES status and EAGL overview: https://developer.apple.com/documentation/opengles/
+15. Microsoft Learn — OpenGL performance tips: https://learn.microsoft.com/en-us/windows/win32/opengl/opengl-performance-tips
+
+Nota de alcance: estas fuentes documentan patrones generales y requisitos de APIs. No demuestran que cada técnica sea aplicable al renderer cerrado de Geometry Dash; la tabla registra expresamente qué queda fuera del control seguro de un mod.
