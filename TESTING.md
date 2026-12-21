@@ -1,6 +1,6 @@
 ## Diagnóstico de culling y captura final — v0.10.35-beta.1
 
-1. Activa Culling de partículas solo para esta prueba; permanece desactivado por defecto.
+1. Activa Culling de particulas solo para esta prueba; permanece desactivado por defecto.
 2. Abre pausa → GRAFICA → INICIAR CAPTURA; cierra el panel, reanuda y juega 20–30 segundos.
 3. Pausa y abre GRAFICA. DEBUG muestra el motivo dominante y su cantidad: BATCHED, CAMERA, GRID, 3D-TRANSFORM, BUDGET, VISIBLE-EARLY, VISIBLE-BOUNDS, etc.
 4. Comprueba GAME FR para saber cuántos fotogramas de gameplay se capturaron. Al detener la captura, el último intervalo parcial debe quedar guardado.

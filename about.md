@@ -8,7 +8,6 @@
 - Añade dos pruebas host para la salida temprana y la atribución del motivo dominante. Suite total: 64 casos.
 - El culling sigue opt-in y apagado por defecto; ahorro neto e integridad visual pendientes de A/B físico.
 
-
 ## v0.10.34-beta.1
 
 - Añade culling experimental, opt-in y desactivado por defecto, de sistemas de partículas individuales completamente fuera del viewport.

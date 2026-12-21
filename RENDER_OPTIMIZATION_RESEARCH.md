@@ -2,18 +2,26 @@
 
 Cada sistema individual se analiza para determinar si todo su conjunto activo de partículas queda fuera del viewport ampliado. Antes se inspeccionaban todas las partículas incluso cuando el sistema no podía descartarse. Ahora, después de incorporar cada partícula a un AABB conservador, Render comprueba si el límite parcial ya toca el viewport. Si lo toca, detiene el escaneo y dibuja el sistema por la ruta nativa. Esto reduce trabajo CPU en sistemas visibles o parcialmente visibles. La condición solo puede producir un falso negativo de culling (dibujar algo que quizá podría descartarse); nunca habilita el descarte de un sistema cuyo límite intersecta el área visible.
 
-El contador conserva el motivo dominante por intento: OFFSCREEN, BATCHED, EMPTY, STORAGE, BUDGET, SCENE, GRID, CAMERA, 3D-TRANSFORM, POSITION, FREE-ORIGIN, DIRECTOR, VIEWPORT, BOUNDS, VISIBLE-EARLY o VISIBLE-BOUNDS. Al detener captura, la ventana parcial final se agrega al historial en lugar de perderse entre muestras de 0,5 s.
+El depurador cuenta un motivo principal por intento: OFFSCREEN, BATCHED, EMPTY, STORAGE, BUDGET, SCENE, GRID, CAMERA, 3D-TRANSFORM, POSITION, FREE-ORIGIN, DIRECTOR, VIEWPORT, BOUNDS, VISIBLE-EARLY o VISIBLE-BOUNDS. Al detener captura, la ventana parcial final se agrega al historial en lugar de perderse entre muestras de 0,5 s.
 
 ### Investigación contrastada
 
-- Android recomienda identificar primero si el juego está limitado por CPU o GPU y después verificar el resultado con pruebas A/B: https://developer.android.com/games/optimize/gameperformance
-- La guía de optimización GPU recomienda usar un frame debugger para inspeccionar render passes, draw calls, geometría, attachments y shaders; no desactivar estado gráfico sin inspeccionar su uso real: https://developer.android.com/games/optimize/optimization-tips
-- Android describe el overdraw como volver a dibujar píxeles que quedan cubiertos y sugiere analizarlo con herramientas disponibles para el proceso y el driver: https://developer.android.com/topic/performance/rendering/overdraw
-- Android GPU Inspector / Perfetto o un profiler específico del fabricante pueden determinar si los lotes calientes se deben a fragmentos, uploads, sincronizaciones o CPU. El temporizador GPU de Render mide duración de regiones, pero no identifica por sí solo el shader ni el attachment que consume tiempo.
+- Android recomienda determinar primero si el cuello de botella es CPU o GPU, usar el profiler adecuado y repetir el mismo procedimiento A/B después del cambio: https://developer.android.com/games/optimize/gameperformance
+- Para un límite de GPU, Android recomienda un frame debugger que analice render passes y draw calls. Sugiere eliminar pases sin llamadas o cuyo resultado no se use; la fusión solo es válida si comparten framebuffer/attachments, operaciones load/store compatibles y no hay barreras de dependencia: https://developer.android.com/games/optimize/optimization-tips
+- La guía de Android detalla que la geometría, el overdraw y los attachments deben comprobarse con el profiler antes de cambiarlos. En particular, depth/stencil no se puede descartar globalmente porque algún pase o shader posterior podría leerlos: https://developer.android.com/games/optimize/optimization-tips
+- Arm explica que las GPUs móviles tiled mantienen color/depth/stencil en tile memory; los attachments transitorios pueden invalidarse al terminar el pase solo si no se necesitan después. Un FBO puede dividirse en varios render passes si las llamadas se intercalan, aumentando cargas/almacenamientos: https://documentation-service.arm.com/static/6560a5942c8b3557fee70a16
+- Samsung recomienda comunicar al driver cuándo un attachment no se preserva (glInvalidateFramebuffer en GLES 3.x, GL_EXT_discard_framebuffer en GLES 2.0), pero únicamente cuando su contenido no se necesita fuera del pase: https://developer.samsung.com/galaxy-gamedev/resources/articles/opengl.html
+- En Android, Android GPU Inspector incluye System Profile y Frame Profiler para localizar cuellos de botella, aunque la compatibilidad de captura depende del dispositivo, API y GPU: https://developer.android.com/games/develop/vulkan/tools-and-advanced-features
 
-### Candidatos mantenidos bajo evidencia
+### Qué se implementó y qué sigue pendiente
 
-La actualización parcial de buffers, depth/stencil discard, shader simplification y fusión de lotes siguen sin activarse. Primero se necesita una captura GPU que pruebe que ese trabajo ocurre y que es relevante. No interceptar ni reordenar CCSpriteBatchNode::draw, no alterar Z, no cambiar estado global de GL y no suprimir attachments sin demostrar quién los usa.
+La salida temprana en bounds y el depurador de motivos ya están en el código. El culling permanece desactivado por defecto; el beneficio neto GPU no está demostrado y requiere A/B en el mismo dispositivo/tramo con GPU S, CPU de culling y frame time.
+
+La siguiente investigación técnica debe inspeccionar capturas reales de Geometry Dash 2.2091 para saber si el coste dominante está en fragmentos/overdraw, geometría, cambios de FBO, uploads de texturas/buffers o CPU. Render no dispone todavía de una captura de frame de AGI/RenderDoc que permita atribuir esos costes a comandos concretos.
+
+### Candidatos que no se activan por intuición
+
+La actualización parcial de buffers, depth/stencil discard, simplificación de shaders y fusión de lotes siguen condicionados a evidencia. Primero hay que demostrar que la operación existe en un pase concreto, que sus dependencias están identificadas y que quitarla no altera la imagen. La orden Z, la secuencia de visita, blend y shaders permanecen como barreras.
 
 ## Candidatos gráficos añadidos tras la captura de 112 lotes — 2026-12-21
 
