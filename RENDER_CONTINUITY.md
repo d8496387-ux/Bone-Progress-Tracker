@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-21 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.33-beta.1
+Last updated: 2026-12-21 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.34-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -116,6 +116,10 @@ After a verified delivery, ask the user to confirm the installed mod version in 
 Do not ask the user to repeat environment details already recorded here. Keep explanations in Spanish unless the user changes language. Be direct, distinguish compile success from device testing, and never claim unconfirmed results.
 
 ## 9. Change log
+- 2026-12-21: v0.10.33-beta.1 universal and combined-package workflows did not complete: Android/Windows and host validation passed, but both iOS runners were cancelled and merge/package steps were skipped. No complete universal ZIP or three-platform package was produced.
+- 2026-12-21: v0.10.34-beta.1 adds opt-in, default-off particle draw culling for individual non-batched systems only. It computes bounds from live particle positions/sizes and emitter world basis; fails open for custom cameras, grids, non-2D rotations, nonzero vertex depth, disconnected scenes, invalid data and uninitialized Free-position origins. Native particle update and dt remain untouched. Work is capped at 8,192 particles and 256 systems per Director frame. Adds six host tests and profiler counters for checks/skips/scanned particles/CPU cost. Device A/B and visual validation remain pending at commit creation.
+
+
 
 - 2026-12-21: First v0.10.33-beta.1 validation stopped before compilation because the validator still expected the old per-batch format `B%u:%.2f/%u`; the new HOT summary uses `%sB%zu:%.2f/%llu`. Updated the guard to match the actual output format. No platform binary was built in the failed run.
 - 2026-12-21: v0.10.33-beta.1 expands GPU batch timing from 8 to 112 original m_batchNodes indices, decouples batch rotation from the every-eighth whole-scene sample so B0 can receive samples, and ranks the four highest weighted per-call batch averages over the retained 48-sample history. Adds host tests for 112-index coverage and eligible-frame rotation (56 total). Records particle draw culling, partial buffer updates, depth/stencil discard and compatible-batch merging as evidence-gated research only; none is enabled. Preserves native draw, updates, Z-order, shaders, physics and collisions. CI/build result pending at commit creation.

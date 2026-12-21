@@ -1,4 +1,10 @@
-## Desglose CPU de visibilidad — v0.10.32-beta.1
+## Desglose CPU de visibilidad — v0.10.32-beta.1## Culling experimental de partículas — v0.10.34-beta.1
+
+El ajuste opt-in, desactivado por defecto, omite únicamente el draw de sistemas individuales que estén completamente fuera del viewport ampliado. La actualización nativa y el dt original se mantienen. Los sistemas batched, cámaras o grids no estándar, jerarquías fuera de la escena activa y datos no verificables pasan por el dibujo original.
+
+La captura muestra sistemas examinados/omitidos, partículas inspeccionadas, presupuesto agotado y coste CPU medio/pico. No se afirma una mejora automática: debe compararse GPU S con el ajuste apagado y encendido en el mismo nivel y dispositivo.
+
+
 
 El renglón `VIS` separa el tiempo de `PlayLayer::updateVisibility` en `PRE` (preUpdateVisibility/cálculo de cámara y objetos visibles), `AREA` (processAreaEffects), `ENTER` (updateEnterEffects), `PART` (updateParticles) y `REST` (tiempo restante de la actualización). Cada valor se muestra como promedio en ms por actualización y número de muestras. `REST` es el residual después de restar las fases instrumentadas; no identifica por sí solo una función concreta.
 
@@ -20,7 +26,7 @@ GPU S mide la escena completa, B mide una llamada representativa de un lote de s
 
 # Render — Geometry Dash (Android + Windows + iOS)
 
-**Versión candidata: `v0.10.33-beta.1`**
+**Versión candidata: `v0.10.34-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash 2.2091 · Android ARM64 (`arm64-v8a`), Windows x64 (`Win64`) e iOS ARM64.
 
@@ -31,7 +37,7 @@ El flujo de GitHub Actions compila Android ARM64, Windows x64 e iOS ARM64 en run
 ## Actualización
 
 - Mantén el ID `damian.render`; cambiarlo crearía otra instalación y otra configuración.
-- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.33-beta.1`.
+- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.34-beta.1`.
 - Si Geode conserva una copia antigua, reinstala el paquete combinado del mismo ID. No instales paquetes separados por plataforma con el mismo ID uno encima del otro.
 - Los ajustes ya guardados pueden conservar valores anteriores: revisa Draw Divide y el perfil seleccionado después de actualizar. Si Draw Divide estaba activado en una versión anterior, se restablece y requiere confirmación para esta versión.
 

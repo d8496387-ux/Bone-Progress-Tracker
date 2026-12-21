@@ -1,10 +1,19 @@
-## Candidatos gráficos añadidos tras la captura de 112 lotes — 2026-12-21
+## Candidatos gráficos añadidos tras la captura de 112 lotes — 2026-12-21## Prototipo v0.10.34-beta.1 — culling de partículas fuera de pantalla
+
+- Añade un prototipo opt-in y desactivado por defecto en el draw de CCParticleSystemQuad.
+- Solo omite sistemas individuales no agrupados en CCParticleBatchNode cuando el AABB de todas sus partículas activas queda fuera del viewport más un margen de 160 puntos.
+- Construye el límite desde m_pParticles, tamaño y tipo Free/Relative/Grouped, y lo transforma mediante la base mundial del emisor. Rechaza cámaras no estándar, grids, rotaciones X/Y, vertex-Z no cero, escenas desconectadas, world-position Free sin inicializar, límites de array incoherentes y datos no finitos.
+- La simulación y update(dt) original continúan ejecutándose. El hook solo retorna antes de CCParticleSystemQuad::draw().
+- Presupuesto fijo de 8.192 partículas y 256 sistemas examinados por frame; al agotarse, el resto dibuja normalmente. El coste CPU se captura junto a sistemas examinados/omitidos.
+- No hay prueba A/B física; permanece apagado por defecto hasta verificar imagen y ahorro neto de GPU.
+
+
 
 Estas propuestas son hipótesis de optimización posteriores al perfilado. No se activan en esta revisión.
 
 | Candidato | Condición para investigarlo | Riesgo / criterio de aceptación |
 |---|---|---|
-| Culling de partículas fuera de pantalla | Medir el coste CPU de calcular límites por sistema y compararlo con el coste GPU de dibujar sistemas completamente fuera del viewport. | La simulación `update(dt)` debe ejecutarse con el delta original; solo podría omitirse el draw de sistemas demostrablemente invisibles. No cambiar jerarquía, orden de visita ni estado de los sistemas. Aceptar solo si el ahorro GPU repetido supera el coste CPU del análisis y no aparecen partículas tardías al cambiar cámara, zoom, portal o gravedad. |
+| Culling de partículas fuera de pantalla | Prototipo opt-in v0.10.34-beta.1; requiere A/B y validación visual. | Mantener update(dt), jerarquía y orden. Aceptar solo si el ahorro GPU supera el coste CPU y no aparecen partículas tardías tras cámara, zoom, portal o gravedad. |
 | Actualización parcial de buffers | Primero demostrar con una captura externa del driver que `glBufferData`, `glBufferSubData`, mapeos o esperas/sincronizaciones de buffers son parte relevante del tiempo. | No interceptar ni cambiar uploads de Cocos por intuición. Exigir ownership del buffer, rango modificado y política de sincronización conocidos; comparar visualmente y medir stutter antes/después. |
 | Descartar profundidad/stencil | Verificar por framebuffer y fase qué attachments existen, si los tests están habilitados y si algún shader/efecto depende de ellos. | No deshabilitar estado GL global. Solo sería candidato en un contexto aislado con estado restaurado exactamente y comparación visual idéntica; el beneficio podría ser nulo en hardware donde esas pruebas ya sean baratas. |
 | Fusionar lotes compatibles | Confirmar compatibilidad de lotes adyacentes y medir que el ahorro de llamadas/estado supera el coste de preparar geometría y texturas. | Preservar índice/orden, parent, shader, cámara, transform, vertex Z, Z-order, blend y límite de texturas. El planner actual es sombra; no autoriza sustituir draws nativos. |

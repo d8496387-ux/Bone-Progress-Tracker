@@ -1,3 +1,13 @@
+## v0.10.34-beta.1 — culling experimental de partículas
+
+- Añade un ajuste opt-in, desactivado por defecto, para omitir el draw de sistemas individuales completamente fuera del viewport.
+- Mantiene la actualización nativa y el dt original; no toca partículas, jerarquía, orden, colisiones ni física.
+- Sistemas batched, cámaras/grid no estándar, escenas desconectadas y datos inválidos fallan abierto.
+- Añade margen conservador y presupuestos fijos de 8.192 partículas y 256 sistemas por fotograma.
+- El perfilador muestra intentos, draws omitidos, partículas examinadas, presupuesto agotado y coste CPU medio/pico.
+- Seis pruebas host nuevas; suite total: 62 casos.
+- La ganancia GPU y la integridad visual siguen pendientes de prueba A/B física.
+
 ## v0.10.33-beta.1 — cobertura GPU de los 112 lotes
 
 - Amplía el sondeo GPU por índice original de `m_batchNodes` de 8 a 112 entradas.

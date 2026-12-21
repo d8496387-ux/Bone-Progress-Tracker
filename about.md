@@ -1,5 +1,14 @@
 # Render
 
+## v0.10.34-beta.1
+
+- Añade culling experimental, opt-in y desactivado por defecto, de sistemas de partículas individuales completamente fuera del viewport.
+- Conserva la actualización nativa y el dt; sistemas batched y transformaciones no verificables usan el dibujo original.
+- Añade presupuestos fijos por fotograma y métricas de CPU, sistemas omitidos y partículas examinadas.
+- Añade seis pruebas host de bounds, modos Free/Relative/Grouped, esquinas rotadas y datos inválidos.
+- La ganancia GPU y la integridad visual requieren A/B físico.
+
+
 ## v0.10.33-beta.1
 
 - Amplía el perfil GPU a 112 índices originales de m_batchNodes y corrige la rotación para que B0 también reciba muestras.

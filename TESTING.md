@@ -1,4 +1,13 @@
-## Perfil GPU de los 112 lotes — v0.10.33-beta.1
+## Perfil GPU de los 112 lotes — v0.10.33-beta.1## Culling experimental de partículas — v0.10.34-beta.1
+
+1. Deja **Culling de particulas fuera de pantalla** desactivado y captura 30–60 segundos en el mismo tramo de un nivel exigente. Guarda GPU S, FPS, frame time y la fila PARTICLE CULL.
+2. Activa el ajuste en Geode, reinicia la captura y repite exactamente el mismo tramo, con el mismo refresco y perfil.
+3. Comprueba que TEST y SKIP aumenten, que CPU indique el coste del análisis y que BUDGET muestre si se agotó el máximo de sistemas o partículas por fotograma.
+4. Compara GPU S y frame time entre ambas pasadas. No sumes los tiempos B/P como si pertenecieran al mismo fotograma.
+5. Revisa cámara, zoom, portales, gravedad y partículas libres/relativas. Si una partícula visible desaparece o aparece tarde, desactiva el ajuste y conserva la captura.
+6. El culling falla abierto para sistemas batched, cámaras/grid no estándar, jerarquías ajenas a la escena activa, datos inconsistentes o presupuesto agotado. La simulación update(dt) no se omite.
+
+
 
 1. Inicia una captura oculta y juega al menos 30 segundos en el mismo nivel exigente.
 2. Pausa y abre GRAFICA. La línea GPU muestra HOT y hasta cuatro índices con mayor promedio ponderado en el historial conservado.

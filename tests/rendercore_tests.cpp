@@ -9,6 +9,7 @@
 #include "CpuPhaseWindow.hpp"
 #include "GpuBatchProfile.hpp"
 #include "VisibilityBreakdown.hpp"
+#include "ParticleCull.hpp"
 
 #include <algorithm>
 #include <array>
@@ -903,6 +904,36 @@ void testVisibilityRemainderNeverReturnsNegativeOrNonFinite() {
 } // namespace
 
 int main() {
+
+void testParticleCullBoundsGroupedParticlesFullyOffscreen(){
+ rendercore::ParticleCullBounds b;assert(b.include(-400,50,0,0,12,rendercore::ParticleCullPositionMode::Grouped,0,0));
+ rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(b.completelyOutside(a,v,0));
+}
+void testParticleCullBoundsKeepsIntersectingParticles(){
+ rendercore::ParticleCullBounds b;assert(b.include(-6,50,0,0,12,rendercore::ParticleCullPositionMode::Grouped,0,0));
+ rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(!b.completelyOutside(a,v,0));
+}
+void testParticleCullBoundsRebasesRelativeParticles(){
+ rendercore::ParticleCullBounds b;assert(b.include(80,50,80,50,4,rendercore::ParticleCullPositionMode::Relative,260,50));
+ rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(b.completelyOutside(a,v,0));
+}
+void testParticleCullBoundsRebasesFreeParticles(){
+ rendercore::ParticleCullBounds b;assert(b.include(80,50,80,50,4,rendercore::ParticleCullPositionMode::Free,300,50));
+ rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(b.completelyOutside(a,v,0));
+}
+void testParticleCullBoundsProtectsRotatedQuadCorners(){
+ rendercore::ParticleCullBounds b;assert(b.include(-6.8,50,0,0,10,rendercore::ParticleCullPositionMode::Grouped,0,0));
+ rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(!b.completelyOutside(a,v,0));
+}
+void testParticleCullBoundsFailsOpenForInvalidDataAndTransforms(){
+ rendercore::ParticleCullBounds bad;assert(!bad.include(std::numeric_limits<double>::quiet_NaN(),0,0,0,8,rendercore::ParticleCullPositionMode::Grouped,0,0));
+ rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(!bad.completelyOutside(a,v,0));
+ rendercore::ParticleCullBounds good;assert(good.include(-400,50,0,0,8,rendercore::ParticleCullPositionMode::Grouped,0,0));
+ a.xAxisX=std::numeric_limits<double>::infinity();assert(!good.completelyOutside(a,v,0));
+ a={};v.valid=false;assert(!good.completelyOutside(a,v,0));
+}
+
+
     testCompatibleAdjacentBatchesMerge();
     testTransformProgramAndParentBarriers();
     testCameraStateAndGridBarriers();
@@ -959,6 +990,12 @@ int main() {
     testVisibilityRemainderSubtractsMeasuredPhases();
     testVisibilityRemainderIgnoresInvalidPhaseTimes();
     testVisibilityRemainderNeverReturnsNegativeOrNonFinite();
-    std::cout << "Render platform-neutral tests passed (56 cases).\n";
+    testParticleCullBoundsGroupedParticlesFullyOffscreen();
+    testParticleCullBoundsKeepsIntersectingParticles();
+    testParticleCullBoundsRebasesRelativeParticles();
+    testParticleCullBoundsRebasesFreeParticles();
+    testParticleCullBoundsProtectsRotatedQuadCorners();
+    testParticleCullBoundsFailsOpenForInvalidDataAndTransforms();
+    std::cout << "Render platform-neutral tests passed (62 cases).\n";
     return 0;
 }

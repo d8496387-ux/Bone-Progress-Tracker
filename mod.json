@@ -7,7 +7,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.33-beta.1",
+  "version": "v0.10.34-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
   "links": {
@@ -240,6 +240,12 @@
         "arrows": false,
         "input": true
       }
+    },
+    "cull-offscreen-particles": {
+      "name": "Culling de particulas fuera de pantalla (experimental)",
+      "description": "Omite solo el dibujo de sistemas individuales no agrupados que esten completamente fuera del viewport. La simulacion continua con el dt original. Usa limites conservadores y falla abierto si hay camara, grid, datos o transformaciones no compatibles. Desactivado por defecto; compara GPU y coste CPU antes de mantenerlo activado.",
+      "type": "bool",
+      "default": false
     }
   }
 }

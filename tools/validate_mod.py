@@ -206,11 +206,11 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (56 cases)." not in tests_source:
+if "Render platform-neutral tests passed (62 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (56 cases)." not in tests_source:
+if "Render platform-neutral tests passed (62 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
@@ -337,6 +337,34 @@ for doc in ("about.md", "changelog.md"):
     if not headings or headings[0] != version:
         first = headings[0] if headings else "none"
         raise SystemExit(f"{doc} latest version heading is {first}; expected {version}")
+
+
+if '#include "ParticleCull.hpp"' not in tests_source or '#include "renderer/ParticleCull.hpp"' not in main_source:
+    raise SystemExit("Particle culling helper include/test wiring is incomplete")
+for particle_cull_test in (
+    "testParticleCullBoundsGroupedParticlesFullyOffscreen",
+    "testParticleCullBoundsKeepsIntersectingParticles",
+    "testParticleCullBoundsRebasesRelativeParticles",
+    "testParticleCullBoundsRebasesFreeParticles",
+    "testParticleCullBoundsProtectsRotatedQuadCorners",
+    "testParticleCullBoundsFailsOpenForInvalidDataAndTransforms",
+):
+    if f"{particle_cull_test}();" not in tests_source or f"void {particle_cull_test}(" not in tests_source:
+        raise SystemExit(f"Particle culling regression test missing: {particle_cull_test}")
+for particle_cull_guard in (
+    "g_cachedCullOffscreenParticles",
+    "particleSystemCompletelyOffscreen",
+    "system->getBatchNode()",
+    "system->m_bWorldPosUninitialized",
+    "kParticleCullScanBudgetPerFrame",
+    "kParticleCullSystemBudgetPerFrame",
+    "CCParticleSystemQuad::update(dt);",
+    "CCParticleSystemQuad::draw();",
+):
+    if particle_cull_guard not in main_source:
+        raise SystemExit(f"Particle culling safety guard missing: {particle_cull_guard}")
+if 'getSettingValue<bool>("cull-offscreen-particles")' not in main_source:
+    raise SystemExit("Particle culling setting is not connected to runtime cache")
 
 print(f"{version}")
 print(f"Validated {len(settings)} settings; Android ARM64 + Windows x64 metadata and platform guards are consistent.", file=sys.stderr)
