@@ -255,3 +255,44 @@ La captura consulta las 112 posiciones en un intervalo del perfilador, con memor
 **Alcance:** el fingerprint no describe el contenido completo de cada quad, shader, UV o estado por sprite. Es un contexto de tamaño/recursos para priorizar la investigación, no una identidad exhaustiva de la carga GPU. Un batch con igual cantidad de quads puede seguir cambiando geometría, coordenadas o colores entre frames. La captura externa y la correlación con contadores Adreno continúan siendo necesarias.
 
 No se introduce optimización ni se proclama ahorro de GPU/FPS. La secuencia original y la única llamada nativa de `CCSpriteBatchNode::draw()` permanecen intactas.
+
+
+## Investigación de optimizaciones seguras adicionales — 2026-12-21
+
+### Candidatos comprobados y descartados
+
+1. **Saltar nodos invisibles:** `CCNode::visit` en Cocos ya retorna inmediatamente cuando `m_bVisible` es false y evita visitar sus hijos. Repetir ese gate en un hook no reduce la carga del engine.
+2. **Saltar lotes vacíos:** la implementación de referencia de `CCSpriteBatchNode::draw` ya retorna cuando `CCTextureAtlas::getTotalQuads()==0`. Render no necesita duplicar ese fast path.
+3. **Reducir llamadas de dibujo:** un `CCSpriteBatchNode` ya dibuja sus sprites del mismo atlas en una sola llamada nativa. Render no tiene el control completo de materiales, atlas y visita de GD para crear batches nuevos sin alterar contenido u orden.
+4. **Ordenar draws para bajar overdraw:** Cocos 2D mantiene orden atrás-hacia-delante cuando hay transparencia para que alpha blending sea correcto. Ordenar globalmente por textura o mover opaque/translucent sin demostrar clases de mezcla puede cambiar la imagen, así que se descarta.
+5. **Polygon sprites / trimming:** los quad sprites incluyen píxeles transparentes, y los polígonos pueden reducir fragmentos, pero cambiar la geometría de sprites dentro de `CCTextureAtlas` toca UVs, índices, transforms y updates dinámicos. No es seguro como modificación genérica del juego cerrado.
+6. **Occlusion culling de lotes:** `m_batchNodes` agrupa por textura y puede contener sprites en zonas separadas. Un bounds de nodo o el content size de su contenedor no demuestra que todos los quads estén fuera de pantalla; recorrer descendants en cada frame puede costar más que el draw ya batched. No se implementa.
+7. **Depth/stencil, attachments y render targets:** quitar estado o attachments solo ayuda si se prueba que son innecesarios para los passes reales; el mod no posee el render graph de Geometry Dash y no debe alterar estado GLES global.
+8. **Buffers parciales y streaming:** dependen de la estrategia real de subida de `CCTextureAtlas`/GL y del perfil del driver; no deben suponerse desde el tamaño del atlas.
+9. **Textura/precision/mipmap/filtering:** pueden ser útiles para assets propios y shaders controlados, pero no es posible recomprimir o cambiar en bloque los recursos del juego sin afectar compatibilidad visual, alfa, mip levels o memoria.
+10. **Dirty transform / sprite updates:** la implementación Cocos de referencia revisa `CCSprite::isDirty()` antes de recalcular el quad; otra optimización superficial que duplique dirty checks no elimina el trabajo importante.
+
+### Mejora elegida e implementada: probes dispersos y AABB afín
+
+El análisis del culling experimental hacía una transformación de cuatro esquinas del bounds acumulado después de **cada** partícula. Como ese bounds solo se amplía, no hace falta medir la intersección cada vez.
+
+- Se calcula el AABB world-space de la transformación afín usando centro + semiextensiones y valores absolutos de cada eje.
+- Cada extremo se expande con `std::nextafter` hacia afuera para preservar conservadurismo numérico; cualquier valor no finito falla abierto.
+- La primera partícula se comprueba de inmediato. Después, la prueba de viewport se hace cada cuatro partículas. Una partícula que intersecta entre sondas sigue dentro del bounds acumulado; la próxima sonda o el check final evita su descarte.
+- Un sistema completamente offscreen de 112 partículas pasa de 113 transformaciones de bounds (112 sondas y una final) a 30 (29 sondas y una final): aproximadamente 73.5% menos llamadas a la operación de transformación de bounds en ese caso acotado. No equivale a 73.5% menos CPU total porque el scan de posiciones y el coste de incluir partículas siguen existiendo.
+- Para una partícula visible que aparece tras una sonda, el algoritmo puede inspeccionar hasta tres entradas adicionales antes de salir. La actualización/dibujo siguen por la ruta original.
+
+### Validación de seguridad
+
+- Tres tests host nuevos validan el schedule 1,4,8,...; la equivalencia con una referencia independiente de cuatro esquinas para matrices identity/rotación/reflexión/escala/shear; y que colocar una partícula visible en cualquier índice dentro de 32 no permite descartar el sistema.
+- El culling continúa opt-in/OFF por defecto. No se afirma mejora de FPS hasta A/B en el dispositivo.
+- Si el perfil muestra que el coste CPU del culling aún supera el tiempo GPU ahorrado, debe permanecer desactivado.
+
+### Fuentes nuevas de la investigación
+
+- Cocos2d-x optimizing graphics: https://docs.cocos2d-x.org/cocos2d-x/v3/en/advanced_topics/optimizing.html
+- Cocos2d-x SpriteBatchNode batching contract: https://github.com/aloaf812/cocos2d-x/blob/main/cocos2dx/sprite_nodes/CCSpriteBatchNode.h
+- Cocos 1.71 reference SpriteBatchNode implementation (empty atlas early return): https://github.com/ItzZyann/OpenGD-1.71-cocos2dx/blob/main/cocos2dx/sprite_nodes/CCSpriteBatchNode.cpp
+- Android CPU/GPU optimization tips: https://developer.android.com/games/optimize/optimization-tips
+- Qualcomm Adreno low-power profiling/optimization (Aug 5, 2025): https://www.qualcomm.com/developer/blog/2025/08/optimize-performance-and-graphics-for-adreno-gpu-low-power-gaming
+
