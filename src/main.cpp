@@ -60,6 +60,7 @@
 #include "renderer/GpuTimeWindow.hpp"
 #include "renderer/GpuBatchProfile.hpp"
 #include "renderer/CpuPhaseWindow.hpp"
+#include "renderer/VisibilityBreakdown.hpp"
 #include <vector>
 
 using namespace geode::prelude;
@@ -172,6 +173,16 @@ std::size_t g_gpuBatchProfileNodeCount = 0;
 rendercore::GpuTimeWindow g_gpuParticleTimeWindow{};
 rendercore::GpuTimeWindow g_gpuShaderTimeWindow{};
 rendercore::CpuPhaseWindow g_visibilityTimeWindow{};
+rendercore::CpuPhaseWindow g_visibilityPreWindow{};
+rendercore::CpuPhaseWindow g_visibilityEnterWindow{};
+rendercore::CpuPhaseWindow g_visibilityAreaWindow{};
+rendercore::CpuPhaseWindow g_visibilityParticleWindow{};
+rendercore::CpuPhaseWindow g_visibilityOtherWindow{};
+std::uint32_t g_visibilityBreakdownDepth = 0;
+double g_visibilityPreCallMs = 0.0;
+double g_visibilityEnterCallMs = 0.0;
+double g_visibilityAreaCallMs = 0.0;
+double g_visibilityParticleCallMs = 0.0;
 bool g_gpuTimerResetPending = true;
 bool g_performanceCaptureEnabled = false;
 bool g_gpuCaptureThisFrame = false;
@@ -196,6 +207,16 @@ struct PerformanceSample {
     double visibilityMs = 0.0;
     double visibilityPeakMs = 0.0;
     std::uint32_t visibilityCalls = 0;
+    double visibilityPreMs = 0.0;
+    std::uint32_t visibilityPreCalls = 0;
+    double visibilityEnterMs = 0.0;
+    std::uint32_t visibilityEnterCalls = 0;
+    double visibilityAreaMs = 0.0;
+    std::uint32_t visibilityAreaCalls = 0;
+    double visibilityParticleMs = 0.0;
+    std::uint32_t visibilityParticleCalls = 0;
+    double visibilityOtherMs = 0.0;
+    std::uint32_t visibilityOtherCalls = 0;
     double moveActionsMs = 0.0;
     double rotationActionsMs = 0.0;
     std::uint32_t particleUpdates = 0;
@@ -237,6 +258,7 @@ CCDrawNode* g_frameTimeGraphNode = nullptr;
 CCLabelBMFont* g_performanceGraphPrimary = nullptr;
 CCLabelBMFont* g_performanceGraphSecondary = nullptr;
 CCLabelBMFont* g_performanceGraphMetrics = nullptr;
+CCLabelBMFont* g_performanceGraphVisibility = nullptr;
 CCLabelBMFont* g_performanceGraphBlockers = nullptr;
 CCLabelBMFont* g_performanceGraphOrderSummary = nullptr;
 CCLabelBMFont* g_performanceGraphOrderFirst = nullptr;
@@ -1575,6 +1597,11 @@ void recordPerformanceSample() {
     auto const gpuParticle = g_gpuParticleTimeWindow.consume();
     auto const gpuShader = g_gpuShaderTimeWindow.consume();
     auto const visibility = g_visibilityTimeWindow.consume();
+    auto const visibilityPre = g_visibilityPreWindow.consume();
+    auto const visibilityEnter = g_visibilityEnterWindow.consume();
+    auto const visibilityArea = g_visibilityAreaWindow.consume();
+    auto const visibilityParticle = g_visibilityParticleWindow.consume();
+    auto const visibilityOther = g_visibilityOtherWindow.consume();
     g_visibilityMs = visibility.averageMilliseconds;
 
     auto* layer = PlayLayer::get();
@@ -1600,6 +1627,16 @@ void recordPerformanceSample() {
     sample.visibilityMs = visibility.averageMilliseconds;
     sample.visibilityPeakMs = visibility.peakMilliseconds;
     sample.visibilityCalls = visibility.sampleCount;
+    sample.visibilityPreMs = visibilityPre.averageMilliseconds;
+    sample.visibilityPreCalls = visibilityPre.sampleCount;
+    sample.visibilityEnterMs = visibilityEnter.averageMilliseconds;
+    sample.visibilityEnterCalls = visibilityEnter.sampleCount;
+    sample.visibilityAreaMs = visibilityArea.averageMilliseconds;
+    sample.visibilityAreaCalls = visibilityArea.sampleCount;
+    sample.visibilityParticleMs = visibilityParticle.averageMilliseconds;
+    sample.visibilityParticleCalls = visibilityParticle.sampleCount;
+    sample.visibilityOtherMs = visibilityOther.averageMilliseconds;
+    sample.visibilityOtherCalls = visibilityOther.sampleCount;
     sample.moveActionsMs = g_moveActionsMs;
     sample.rotationActionsMs = g_rotationActionsMs;
     sample.particleUpdates = g_particleUpdatesPerSecond;
@@ -1843,6 +1880,16 @@ void resetPerformanceCaptureData() {
     g_performanceSampleWrite = 0;
     g_performanceSampleCount = 0;
     g_visibilityTimeWindow.discard();
+    g_visibilityPreWindow.discard();
+    g_visibilityEnterWindow.discard();
+    g_visibilityAreaWindow.discard();
+    g_visibilityParticleWindow.discard();
+    g_visibilityOtherWindow.discard();
+    g_visibilityBreakdownDepth = 0;
+    g_visibilityPreCallMs = 0.0;
+    g_visibilityEnterCallMs = 0.0;
+    g_visibilityAreaCallMs = 0.0;
+    g_visibilityParticleCallMs = 0.0;
     g_visibilityMs = 0.0;
     g_moveActionsMs = 0.0;
     g_rotationActionsMs = 0.0;
@@ -1893,6 +1940,7 @@ void closePerformanceGraph() {
     g_performanceGraphPrimary = nullptr;
     g_performanceGraphSecondary = nullptr;
     g_performanceGraphMetrics = nullptr;
+    g_performanceGraphVisibility = nullptr;
     g_performanceGraphBlockers = nullptr;
     g_performanceGraphOrderSummary = nullptr;
     g_performanceGraphOrderFirst = nullptr;
@@ -2064,6 +2112,24 @@ void updatePerformanceGraph() {
     }
     if (g_performanceGraphMetrics) {
         setPerformanceGraphLabel(g_performanceGraphMetrics, metrics, 0.50f);
+    }
+    if (g_performanceGraphVisibility) {
+        char visibility[256] = {};
+        if (latest.visibilityCalls > 0) {
+            std::snprintf(
+                visibility, sizeof(visibility),
+                "VIS PRE %.2f/%u AREA %.2f/%u ENTER %.2f/%u PART %.2f/%u REST %.2f/%u",
+                latest.visibilityPreMs, latest.visibilityPreCalls,
+                latest.visibilityAreaMs, latest.visibilityAreaCalls,
+                latest.visibilityEnterMs, latest.visibilityEnterCalls,
+                latest.visibilityParticleMs, latest.visibilityParticleCalls,
+                latest.visibilityOtherMs, latest.visibilityOtherCalls
+            );
+        }
+        else {
+            std::snprintf(visibility, sizeof(visibility), "VIS N/D");
+        }
+        setPerformanceGraphLabel(g_performanceGraphVisibility, visibility, 0.42f);
     }
     if (g_performanceGraphBlockers) {
         auto const& b = latest.renderCoreBlockers;
@@ -2865,6 +2931,9 @@ void openPerformanceGraph(
     );
     g_performanceGraphMetrics = addText(
         "GPU N/D | CPU V -- M -- R -- | P --/--", {14.f, 86.f}, 0.50f, false
+    );
+    g_performanceGraphVisibility = addText(
+        "VIS PRE -- AREA -- ENTER -- PART -- REST --", {14.f, 134.f}, 0.42f, false
     );
     g_performanceGraphBlockers = addText(
         "BLK U/P/SH/CA/G 0/0/0/0/0 | T/VZ/Z/BL/X6 0/0/0/0/0",
@@ -3745,12 +3814,38 @@ class $modify(RenderPlayLayer, PlayLayer) {
             PlayLayer::updateVisibility(dt);
             return;
         }
+
+        bool const rootCall = g_visibilityBreakdownDepth == 0;
+        if (!rootCall) {
+            ++g_visibilityBreakdownDepth;
+            PlayLayer::updateVisibility(dt);
+            --g_visibilityBreakdownDepth;
+            return;
+        }
+
+        g_visibilityPreCallMs = 0.0;
+        g_visibilityEnterCallMs = 0.0;
+        g_visibilityAreaCallMs = 0.0;
+        g_visibilityParticleCallMs = 0.0;
+        ++g_visibilityBreakdownDepth;
+
         auto const started = std::chrono::steady_clock::now();
         PlayLayer::updateVisibility(dt);
         auto const elapsedMs = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - started
         ).count();
+
+        --g_visibilityBreakdownDepth;
+        auto const otherMs = rendercore::visibilityRemainderMilliseconds(
+            elapsedMs, g_visibilityPreCallMs, g_visibilityAreaCallMs,
+            g_visibilityEnterCallMs, g_visibilityParticleCallMs
+        );
         g_visibilityTimeWindow.addMilliseconds(elapsedMs);
+        g_visibilityPreWindow.addMilliseconds(g_visibilityPreCallMs);
+        g_visibilityEnterWindow.addMilliseconds(g_visibilityEnterCallMs);
+        g_visibilityAreaWindow.addMilliseconds(g_visibilityAreaCallMs);
+        g_visibilityParticleWindow.addMilliseconds(g_visibilityParticleCallMs);
+        g_visibilityOtherWindow.addMilliseconds(otherMs);
     }
 
     void togglePerformanceGraph(CCObject*) {
@@ -4018,6 +4113,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
 
     void onExit() {
         g_performanceCaptureEnabled = false;
+        g_visibilityBreakdownDepth = 0;
         g_gpuTimerResetPending = true;
         g_gpuCaptureThisFrame = false;
         g_gpuMeasureWholeSceneThisFrame = false;
@@ -4073,6 +4169,64 @@ class $modify(RenderPlayLayer, PlayLayer) {
     }};
 
 class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
+    void preUpdateVisibility(float dt) {
+        if (g_visibilityBreakdownDepth == 0) {
+            GJBaseGameLayer::preUpdateVisibility(dt);
+            return;
+        }
+        auto const started = std::chrono::steady_clock::now();
+        GJBaseGameLayer::preUpdateVisibility(dt);
+        g_visibilityPreCallMs += std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - started
+        ).count();
+    }
+
+    void updateEnterEffects(float dt) {
+        if (g_visibilityBreakdownDepth == 0) {
+            GJBaseGameLayer::updateEnterEffects(dt);
+            return;
+        }
+        auto const started = std::chrono::steady_clock::now();
+        GJBaseGameLayer::updateEnterEffects(dt);
+        g_visibilityEnterCallMs += std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - started
+        ).count();
+    }
+
+#if GEODE_COMP_GD_VERSION >= 22090
+    void processAreaEffects(
+        std::vector<EnterEffectInstance>* effects,
+        GJAreaActionType type, float dt, bool visibleFrame
+    ) {
+#else
+    void processAreaEffects(
+        gd::vector<EnterEffectInstance>* effects,
+        GJAreaActionType type, float dt, bool visibleFrame
+    ) {
+#endif
+        if (g_visibilityBreakdownDepth == 0) {
+            GJBaseGameLayer::processAreaEffects(effects, type, dt, visibleFrame);
+            return;
+        }
+        auto const started = std::chrono::steady_clock::now();
+        GJBaseGameLayer::processAreaEffects(effects, type, dt, visibleFrame);
+        g_visibilityAreaCallMs += std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - started
+        ).count();
+    }
+
+    void updateParticles(float dt) {
+        if (g_visibilityBreakdownDepth == 0) {
+            GJBaseGameLayer::updateParticles(dt);
+            return;
+        }
+        auto const started = std::chrono::steady_clock::now();
+        GJBaseGameLayer::updateParticles(dt);
+        g_visibilityParticleCallMs += std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - started
+        ).count();
+    }
+
     void handleButton(bool down, int button, bool isPlayer1) {
         noteDrawDivideInteraction(std::chrono::milliseconds(250));
         GJBaseGameLayer::handleButton(down, button, isPlayer1);
