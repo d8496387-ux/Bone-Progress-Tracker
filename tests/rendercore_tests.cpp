@@ -6,11 +6,13 @@
 #include "DrawDivideSnapshotGeometry.hpp"
 #include "DisplaySyncPlanner.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdint>
 #include <iostream>
 #include <limits>
+#include <vector>
 
 using rendercore::BatchPlanner;
 using rendercore::NativeBatchInput;
@@ -368,6 +370,7 @@ void testTopScoreSelectorKeepsTwentyLargestAndStableTies() {
         selector.insert(value, static_cast<double>(value));
     }
     assert(selector.size() == 20);
+    selector.sortDescending();
     assert(selector.at(0).value == 29);
     assert(selector.at(19).value == 10);
 
@@ -376,6 +379,7 @@ void testTopScoreSelectorKeepsTwentyLargestAndStableTies() {
     assert(tied.insert(2, 5.0));
     assert(tied.insert(3, 5.0));
     assert(!tied.insert(4, 5.0));
+    tied.sortDescending();
     assert(tied.at(0).value == 1);
     assert(tied.at(2).value == 3);
 }
@@ -388,9 +392,38 @@ void testTopScoreSelectorRejectsInvalidScoresAndOrdersLargestFirst() {
     assert(selector.insert(4, 12.0));
     assert(selector.insert(5, 30.0));
     assert(selector.insert(6, 22.0));
+    selector.sortDescending();
     assert(selector.at(0).value == 5);
     assert(selector.at(1).value == 6);
     assert(selector.at(2).value == 4);
+}
+
+void testTopScoreSelectorMatchesStableReferenceForLargeInput() {
+    constexpr std::size_t kCapacity = 64;
+    rendercore::TopScoreSelector<int, kCapacity> selector;
+    std::vector<std::pair<int, double>> reference;
+    reference.reserve(5000);
+
+    for (int value = 0; value < 5000; ++value) {
+        auto const score = static_cast<double>((value * 73) % 997 + 1);
+        assert(selector.insert(value, score));
+        reference.emplace_back(value, score);
+    }
+
+    std::stable_sort(
+        reference.begin(), reference.end(),
+        [](auto const& left, auto const& right) {
+            return left.second > right.second;
+        }
+    );
+    reference.resize(kCapacity);
+    selector.sortDescending();
+
+    assert(selector.size() == kCapacity);
+    for (std::size_t i = 0; i < kCapacity; ++i) {
+        assert(selector.at(i).value == reference[i].first);
+        assert(selector.at(i).score == reference[i].second);
+    }
 }
 
 void testDrawDividePacerTargetsNinetyHzFromTwoHundredFortyHz() {
@@ -724,6 +757,7 @@ int main() {
     testFpsExtremesHaveNoResultWhenAllSamplesArePaused();
     testTopScoreSelectorKeepsTwentyLargestAndStableTies();
     testTopScoreSelectorRejectsInvalidScoresAndOrdersLargestFirst();
+    testTopScoreSelectorMatchesStableReferenceForLargeInput();
     testDrawDividePacerTargetsNinetyHzFromTwoHundredFortyHz();
     testDrawDividePacerUsesPerLoopElapsedTimeWithJitter();
     testDrawDividePacerFailsOpenAndResetsAfterHitch();
@@ -745,6 +779,6 @@ int main() {
     testDrawDivideSnapshotGeometryTracksViewportAndLogicalWindow();
     testDrawDivideSnapshotGeometryRejectsInvalidValuesAndAllowsFloatNoise();
     testDrawDividePacerAcceptsOneThousandFpsCustomTarget();
-    std::cout << "Render platform-neutral tests passed (42 cases).\n";
+    std::cout << "Render platform-neutral tests passed (43 cases).\n";
     return 0;
 }
