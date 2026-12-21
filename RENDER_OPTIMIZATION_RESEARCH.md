@@ -1,3 +1,13 @@
+## Fase 1 — captura oculta y atribución de subregiones (v0.10.30-beta.1)
+
+- La captura tiene un estado independiente de la visibilidad del panel. El usuario la inicia/detiene explícitamente; cerrar la UI o pausar no borra el historial.
+- Las muestras se registran únicamente durante gameplay con el panel oculto. El informe puede abrirse después desde pausa.
+- En Android, una de cada ocho pasadas mide el bloque completo de CCDirector. En otras pasadas, el anillo de queries mide una llamada representativa de CCSpriteBatchNode::draw, una llamada de partículas y una visita de ShaderLayer. Las consultas no se anidan: si una visita de ShaderLayer contiene lotes/partículas, esos draws quedan dentro de la muestra ShaderLayer y no se cuentan dos veces.
+- Los tiempos B/P/SH son promedios por llamada en otros fotogramas, no sumas que deban igualar GPU S ni una partición exhaustiva de GPU.
+- updateVisibility acumula promedio, pico y número de llamadas por intervalo para distinguir un pico de un coste repetido.
+- Las muestras de batch ayudan a priorizar llamadas costosas, pero no miden directamente fragmentos, píxeles solapados ni overdraw real. Para ese diagnóstico hace falta una captura con herramientas del driver.
+- Se conserva el renderizado nativo; no se reordenan lotes ni se modifican Z, shaders, colisiones, simulación o física.
+
 # Render — investigación técnica de optimización
 Fecha: 2026-12-20
 Revisión objetivo: v0.10.28-beta.1
