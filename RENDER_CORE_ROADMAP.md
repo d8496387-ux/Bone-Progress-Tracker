@@ -201,3 +201,14 @@ Consulta RENDER_ADRENO_PROFILING_PLAYBOOK.md para pasos y matriz de interpretaci
 5. A/B con ruta nativa equivalente y validar visualmente orden Z, transparencia, shaders, físicas, colisiones y transiciones.
 
 No habilitar fusión/reordenación de lotes, cambios de attachments, profundidad/stencil, shader, buffer parcial ni descarte por oclusión sin evidencia externa y validación específica. Los tiempos B son por llamada y no se suman como partición de GPU S.
+
+
+## Reducción de coste del análisis de partículas — v0.10.37-beta.1
+
+- El cálculo del AABB transformado cambia de cuatro esquinas a centro y semiextensiones de una transformación afín. Se valida cada intermediario y se redondea hacia afuera un ULP; si algo no es finito, no se descarta.
+- La intersección de viewport se comprueba en la primera partícula y luego cada cuatro partículas. La monotonía del bounds hace segura la reducción de sondas: una vez que el bounds acumulado toca el viewport, no puede volver a quedar fuera.
+- La comprobación final del AABB completo se mantiene para sistemas cortos o cuando la intersección aparece entre sondas.
+- En un sistema totalmente offscreen de 112 partículas se pasan de 112 sondas intermedias + final a 29 sondas + final. Es una reducción de trabajo aritmético repetido, no un resultado medido de GPU/FPS.
+- Tres pruebas nuevas validan la secuencia, la equivalencia matemática contra la referencia de cuatro esquinas y que una partícula visible en cualquier índice nunca se descarte.
+- El culling permanece opt-in y apagado por defecto. El objetivo es reducir el coste CPU del propio culling, para que la medición real pueda decidir si el ahorro GPU neto merece la pena.
+
