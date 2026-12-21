@@ -1706,3 +1706,15 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - Validar 70 tests, manifesto/recursos y seis builds del paquete universal. Auditar artefactos antes de entregar.
 - En el Xiaomi: comparar culling OFF vs ON sobre el mismo nivel y tramo, primero con perfilador externo apagado. Luego, si se desea investigar el culling, comparar coste CPU de análisis, partículas examinadas, sistemas descartados y frame time. No mantener ON si el coste CPU supera el trabajo GPU omitido ni si aparece una diferencia visual.
 - El siguiente cuello de botella debe elegirse con APA System Profiler / contadores Adreno, no por el tamaño de un batch aislado ni por GPU timer queries internos sin validar el driver.
+
+
+## 49. Segunda revisión OpenGL ES/Cocos/Adreno — 2026-12-21
+
+- Se contrastaron las ideas habituales de batching, mipmaps, buffer orphaning/multibuffering, textura dinámica, texture warm-up, shader cache/precision, framebuffer invalidation, depth/stencil, culling y overdraw con guías de Samsung, Android y Cocos.
+- Cocos ya hace batching por CCTextureAtlas dentro de CCSpriteBatchNode, deja que CCNode::visit omita ramas invisibles y CCSpriteBatchNode::draw hace fast return para atlas sin quads en la implementación de referencia. Duplicar esos gates en el hook no ahorra trabajo.
+- Samsung describe posibles stalls cuando se modifican buffers/texturas todavía usados por draws en vuelo. Render no posee el upload de buffers ni atlas de GD; inventar una ruta de buffer/texture streaming separada podría causar más sincronización o memoria.
+- Mipmaps, shader precision, shader compile/warm-up y atlas layout corresponden al asset/shader pipeline del juego. No se modifican sin control de recursos y verificación visual entre drivers.
+- La guía Samsung describe cambios de FBO como potencial causa de partial renders y attachment traffic, pero también recomienda invalidar attachments solo cuando el pass no vaya a necesitarlos. Render no conoce el grafo de passes ni todos los usos posteriores de color/depth/stencil, por eso no se aplica.
+- El orden opaque/alpha-test/blended y el uso de depth early rejection dependen de garantías de cada pass. Geometry Dash mezcla efectos 2D y transparencia, así que no se toca orden Z ni GL state global.
+- La búsqueda no identifica una segunda optimización genérica, demostrable y de bajo riesgo desde Geode. La nueva optimización implementada en v0.10.37 es la reducción de sondas del culling de partículas, con guard numérico conservador y suite host de 71 casos.
+- Los únicos pasos posteriores de optimización de GPU quedan condicionados a captura APA/Adreno real que pruebe fragment/memory/buffer/attachment cost y a una visual equivalence check por cada cambio.
