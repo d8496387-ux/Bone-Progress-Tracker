@@ -97,6 +97,9 @@ if ("g_governorGlowRelief" not in main_source
 if ("if (g_performanceGraphVisible)" not in main_source
     or "recordPerformanceSample();" not in main_source):
     raise SystemExit("Performance history must be collected only while the graph is visible")
+if ("g_performanceSamples.fill(PerformanceSample{});" not in main_source
+    or "g_performanceSampleCount = 0;" not in main_source):
+    raise SystemExit("Reopening the profiler must start a fresh measurement window")
 if ("if (!g_performanceGraphVisible)" not in main_source
     or "g_visibilityMs = 0.0;" not in main_source
     or "g_moveActionsMs = 0.0;" not in main_source
