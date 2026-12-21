@@ -290,10 +290,12 @@ if "gpuBatchProbeIndex(\n                        g_gpuBatchProbeSequence++" not 
     raise SystemExit("Batch probe rotation must advance independently of whole-scene samples")
 if "TopScoreSelector<std::size_t, 4>" not in main_source or "batchWeightedMs" not in main_source:
     raise SystemExit("GPU batch report must rank weighted history rather than only the latest interval")
-if ("g_gpuBatchProfileNodes[i] != this" not in main_source
-    or "beginGpuRegionTimer(g_gpuBatchTimeWindows[i])" not in main_source
+if ("this == g_gpuBatchProbeNode" not in batch_draw_source
+    or "g_gpuBatchProbeNode = g_gpuBatchProfileNodes[g_gpuBatchProbeTarget];" not in main_source
+    or "beginGpuRegionTimer(" not in batch_draw_source
+    or "g_gpuBatchTimeWindows[g_gpuBatchProbeTarget]" not in batch_draw_source
     or "%sB%zu:%.2f/%llu" not in main_source):
-    raise SystemExit("GPU batch timings must be attributed to stable m_batchNodes indices")
+    raise SystemExit("GPU batch timing must use the cached node while retaining the original m_batchNodes index")
 if ("g_performanceCaptureEnabled && !g_performanceGraphVisible" not in main_source
     or "g_gpuCaptureThisFrame =" not in main_source
     or "g_performanceGraphCaptureLabel" not in main_source):
