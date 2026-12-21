@@ -296,3 +296,31 @@ El análisis del culling experimental hacía una transformación de cuatro esqui
 - Android CPU/GPU optimization tips: https://developer.android.com/games/optimize/optimization-tips
 - Qualcomm Adreno low-power profiling/optimization (Aug 5, 2025): https://www.qualcomm.com/developer/blog/2025/08/optimize-performance-and-graphics-for-adreno-gpu-low-power-gaming
 
+
+
+## Segunda revisión OpenGL ES / Cocos / Adreno — 2026-12-21
+
+Se amplió la investigación a recomendaciones actuales de Samsung GameDev, Android Developers, Cocos2d-x 2.2 y Qualcomm.
+
+### Técnicas documentadas y aplicabilidad real a Geometry Dash
+
+- **Batching por atlas:** Cocos2d-x 2.2 documenta que un CCSpriteBatchNode con hijos compatibles puede dibujarlos en una única llamada OpenGL. Render ya muestra el atlas y el número de quads; no puede fusionar lotes arbitrarios porque el motor ya aplica batching por textura y el orden/estado pueden ser distintos.
+- **Mipmaps:** Android documenta que pueden reducir ancho de banda y mejorar cache locality al elegir niveles por tamaño del fragmento, pero añaden aproximadamente 33% de memoria a la textura. Geometry Dash usa recursos existentes y Render no puede cambiar el mip-chain de todos los assets sin reconstrucción de texturas y riesgo de artefactos en sprites 2D de tamaño/posición variables. No se activa automáticamente.
+- **Buffer orphaning / multi-buffering:** Samsung explica que modificar buffers todavía usados por draws en vuelo puede causar sincronización y stalls; orphaning y multi-buffering pueden reducir dependencias, pero el primero puede duplicar memoria y causar OOM. El mod no posee la estrategia de subida del CCTextureAtlas de Geometry Dash, así que añadir uploads/buffers paralelos sería una segunda ruta de geometría sin medir el driver.
+- **Texture uploads / atlas orphaning:** Samsung documenta que uploads de texturas pueden bloquear la copia del host y que cambios frecuentes del atlas pueden provocar orphaning en drivers móviles. Render no sube los atlas del juego ni posee su calendario de carga; modificar o recargar texturas durante gameplay sería contraproducente y potencialmente inseguro. Sí es una hipótesis que APA/Adreno puede ayudar a confirmar si el nivel muestra stalls de textura o tráfico anormal.
+- **Texture warm-up y shader compile cache:** se recomiendan para juegos que controlan creación de texturas y compilación de shaders, especialmente para evitar stutters al primer uso. El código actual de Render no crea ni administra los shaders/atlas de GD, y no debe emitir draws ficticios ni recompilar programas ajenos para intentar calentar recursos.
+- **Shader precision:** Samsung avisa de que los drivers pueden promocionar qualifiers lowp/mediump y de que reducir precisión puede crear artefactos entre GPU/driver. Render no controla los shaders de Geometry Dash, por lo que parchearlos globalmente no es una optimización segura ni verificable.
+- **Framebuffer attachments / invalidate:** en GPUs tile-based, los cambios de framebuffer entre draws pueden forzar partial renders y tráfico de memoria; glInvalidateFramebuffer puede descartar attachments que realmente ya no sean necesarios al final de un pass. Geometry Dash controla esos passes y el mod no conoce qué depth/stencil/color serán leídos después. No se añade invalidate, clear ni cambio de attachment sin frame capture de cada pass y control del render graph.
+- **Opaque/transparent ordering:** Samsung recomienda separar opaque, alpha-test y blended para poder usar depth rejection en escenas que controlan el depth buffer. Geometry Dash mezcla numerosos sprites y efectos 2D con composición/transparencia. Cambiar su orden o forzar depth/stencil no es equivalente y se descarta sin demostrar el contrato de todos los draws.
+- **Frustum culling:** Samsung respalda que una llamada no enviada es la más barata, pero la decisión de culling debe ser más barata que el trabajo evitado y usar bounds correctos. El culling de partículas de Render es la única implementación local con un conjunto de objetos y bounds que podemos observar conservadoramente; por eso se optimizó su propio coste mediante probes monótonos.
+
+### Resultado de la búsqueda
+
+No aparece otro cambio genérico de GPU, aplicable solo con un hook Geode y demostrable sin acceder al render graph/assets internos de Geometry Dash. La única nueva optimización segura de esta ronda es v0.10.37: menos transformaciones de AABB en el culling opt-in. Las demás técnicas son válidas para un renderer/asset pipeline que controle sus recursos; no son un patch ciego que Render deba aplicar a un motor cerrado.
+
+### Referencias añadidas
+
+- Samsung Developer — OpenGL ES Usage Recommendations: https://developer.samsung.com/galaxy-gamedev/resources/articles/opengl.html
+- Android Developers — Textures: https://developer.android.com/games/optimize/textures
+- Cocos2d-x 2.2 — CCSpriteBatchNode: https://docs.cocos2d-x.org/api-ref/cplusplus/V2.2/dd/d95/classcocos2d_1_1_c_c_sprite_batch_node.html
+- Qualcomm Adreno profiling and low-power gaming (Aug 5, 2025): https://www.qualcomm.com/developer/blog/2025/08/optimize-performance-and-graphics-for-adreno-gpu-low-power-gaming
