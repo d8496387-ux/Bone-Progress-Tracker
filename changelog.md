@@ -1,3 +1,13 @@
+## v0.10.37-beta.1 — culling de partículas con menos comprobaciones repetidas
+
+- Mantiene la primera prueba de viewport inmediata y después comprueba la intersección del AABB cada cuatro partículas escaneadas.
+- La reducción de frecuencia es segura porque el AABB acumulado solo se expande: cuando intersecta el viewport, no puede volver a quedar completamente fuera al añadir partículas.
+- El resultado final todavía aplica una comprobación completa conservadora. Los sistemas de menos de cuatro partículas que no activan una sonda temprana fallan abierto si el AABB final toca el viewport.
+- La conversión del AABB usa centro/semiextensiones y los valores absolutos de los dos ejes de la transformación afín, en vez de transformar cuatro esquinas y recorrer arrays temporales en cada sonda.
+- Los límites se expanden un ULP hacia afuera con `std::nextafter`; cualquier overflow/no finito impide descartar el sistema.
+- Añade tres pruebas host: secuencia de sondas, comparación con oráculo de cuatro esquinas en transformaciones afines y prueba con partículas visibles en todos los índices. Suite: 70 casos.
+- El culling sigue opcional y desactivado por defecto. Se optimiza el coste CPU de analizar partículas, no la simulación ni el draw nativo. La ganancia neta debe medirse en dispositivo.
+
 ## v0.10.36-beta.1 — metadatos de lotes GPU
 
 - La captura de GRAFICA conserva metadatos de los 112 índices originales de `PlayLayer::m_batchNodes`: quads y capacidad del atlas, hijos, descendientes, visibilidad, nombre GL y dimensiones en píxeles de la textura.
