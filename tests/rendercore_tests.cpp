@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <limits>
@@ -979,6 +980,100 @@ void testVisibilityRemainderNeverReturnsNegativeOrNonFinite() {
 }
 
 
+void testParticleCullViewportProbeSchedule() {
+    using rendercore::shouldProbeParticleCullViewport;
+    assert(!shouldProbeParticleCullViewport(0));
+    assert(shouldProbeParticleCullViewport(1));
+    assert(!shouldProbeParticleCullViewport(2));
+    assert(!shouldProbeParticleCullViewport(3));
+    assert(shouldProbeParticleCullViewport(4));
+    assert(!shouldProbeParticleCullViewport(5));
+    assert(!shouldProbeParticleCullViewport(7));
+    assert(shouldProbeParticleCullViewport(8));
+    assert(shouldProbeParticleCullViewport(12));
+    assert(shouldProbeParticleCullViewport(112));
+}
+
+void testParticleCullAffineBoundsMatchFourCornerOracle() {
+    using rendercore::ParticleCullBounds;
+    using rendercore::ParticleCullBasis;
+    using rendercore::ParticleCullPositionMode;
+    using rendercore::ParticleCullViewport;
+
+    struct ParticlePoint {
+        double x;
+        double y;
+        double size;
+    };
+    constexpr std::array<ParticlePoint, 4> particles{{
+        {-80.0, 25.0, 12.0},
+        {-15.0, -40.0, 20.0},
+        {38.0, 65.0, 8.0},
+        {62.0, -10.0, 15.0}
+    }};
+
+    double left = std::numeric_limits<double>::infinity();
+    double right = -std::numeric_limits<double>::infinity();
+    double bottom = std::numeric_limits<double>::infinity();
+    double top = -std::numeric_limits<double>::infinity();
+    ParticleCullBounds bounds;
+    for (auto const& particle : particles) {
+        auto const pad = std::abs(particle.size) * 0.7072;
+        left = std::min(left, particle.x - pad);
+        right = std::max(right, particle.x + pad);
+        bottom = std::min(bottom, particle.y - pad);
+        top = std::max(top, particle.y + pad);
+        assert(bounds.include(
+            particle.x, particle.y, 0.0, 0.0, particle.size,
+            ParticleCullPositionMode::Grouped, 0.0, 0.0
+        ));
+    }
+
+    // Exercise identity, rotation, reflection, non-uniform scale and shear.
+    constexpr std::array<ParticleCullBasis, 8> transforms{{
+        {0.0, 0.0, 1.0, 0.0, 0.0, 1.0},
+        {20.0, -10.0, 0.0, 1.0, -1.0, 0.0},
+        {-30.0, 15.0, 0.7071067811865476, 0.7071067811865476,
+            -0.7071067811865476, 0.7071067811865476},
+        {11.0, 7.0, -1.25, 0.0, 0.0, 0.75},
+        {-5.0, -17.0, 1.5, 0.25, -0.4, 0.8},
+        {35.0, 21.0, 0.5, -1.0, 0.75, 0.25},
+        {-42.0, 8.0, -0.6, -0.8, 1.1, -0.3},
+        {6.0, -26.0, 2.0, 0.0, 1.25, 0.5}
+    }};
+
+    ParticleCullViewport const viewport{-35.0, -30.0, 55.0, 50.0, true};
+    constexpr double margin = 1.75;
+    for (auto const& basis : transforms) {
+        double const cornerX[4] = {
+            basis.originX + left * basis.xAxisX + bottom * basis.yAxisX,
+            basis.originX + right * basis.xAxisX + bottom * basis.yAxisX,
+            basis.originX + left * basis.xAxisX + top * basis.yAxisX,
+            basis.originX + right * basis.xAxisX + top * basis.yAxisX
+        };
+        double const cornerY[4] = {
+            basis.originY + left * basis.xAxisY + bottom * basis.yAxisY,
+            basis.originY + right * basis.xAxisY + bottom * basis.yAxisY,
+            basis.originY + left * basis.xAxisY + top * basis.yAxisY,
+            basis.originY + right * basis.xAxisY + top * basis.yAxisY
+        };
+        auto const oldLeft = *std::min_element(std::begin(cornerX), std::end(cornerX));
+        auto const oldRight = *std::max_element(std::begin(cornerX), std::end(cornerX));
+        auto const oldBottom = *std::min_element(std::begin(cornerY), std::end(cornerY));
+        auto const oldTop = *std::max_element(std::begin(cornerY), std::end(cornerY));
+        bool const oracleIntersects = !(
+            oldRight < viewport.left - margin
+            || oldLeft > viewport.right + margin
+            || oldTop < viewport.bottom - margin
+            || oldBottom > viewport.top + margin
+        );
+        bool const oracleOutside = !oracleIntersects;
+
+        assert(bounds.intersectsViewport(basis, viewport, margin) == oracleIntersects);
+        assert(bounds.completelyOutside(basis, viewport, margin) == oracleOutside);
+    }
+}
+
 void testParticleCullBoundsGroupedParticlesFullyOffscreen(){
  rendercore::ParticleCullBounds b;assert(b.include(-400,50,0,0,12,rendercore::ParticleCullPositionMode::Grouped,0,0));
  rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(b.completelyOutside(a,v,0));
@@ -1093,6 +1188,8 @@ int main() {
     testVisibilityRemainderSubtractsMeasuredPhases();
     testVisibilityRemainderIgnoresInvalidPhaseTimes();
     testVisibilityRemainderNeverReturnsNegativeOrNonFinite();
+    testParticleCullViewportProbeSchedule();
+    testParticleCullAffineBoundsMatchFourCornerOracle();
     testParticleCullBoundsGroupedParticlesFullyOffscreen();
     testParticleCullBoundsKeepsIntersectingParticles();
     testParticleCullBoundsRebasesRelativeParticles();
@@ -1101,6 +1198,6 @@ int main() {
     testParticleCullBoundsFailsOpenForInvalidDataAndTransforms();
     testParticleCullBoundsCanStopAtFirstViewportIntersection();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (67 cases).\n";
+    std::cout << "Render platform-neutral tests passed (69 cases).\n";
     return 0;
 }
