@@ -237,3 +237,21 @@ Repetir Android, Windows e iOS por separado. La compilación iOS no demuestra qu
 15. Microsoft Learn — OpenGL performance tips: https://learn.microsoft.com/en-us/windows/win32/opengl/opengl-performance-tips
 
 Nota de alcance: estas fuentes documentan patrones generales y requisitos de APIs. No demuestran que cada técnica sea aplicable al renderer cerrado de Geometry Dash; la tabla registra expresamente qué queda fuera del control seguro de un mod.
+
+
+## Metadatos de lote y validez de la historia GPU — v0.10.36-beta.1
+
+Se añadió instrumentación de lectura para enlazar cada índice B0–B111 con su contenido observable sin modificar la ruta de dibujo:
+
+- Identidad del objeto batch y estado de visibilidad.
+- Total de quads y capacidad del `CCTextureAtlas`.
+- Cantidad de hijos directos y descendientes declarados por `CCSpriteBatchNode`.
+- Nombre del recurso GL y dimensiones en píxeles de `CCTexture2D`.
+
+La captura consulta las 112 posiciones en un intervalo del perfilador, con memoria fija. No itera los sprites, no copia vértices/índices y no añade trabajo a cada llamada `draw()`. El informe muestra metadatos de los dos índices más calientes.
+
+**Control de cohortes:** el promedio de un batch solo incluye muestras con el mismo nodo y los mismos metadatos. Cuando el fingerprint cambia, se vacía su acumulador. Como GL timer queries pueden finalizar después de iniciada otra ventana, el query pendiente se desvincula del acumulador antiguo y su slot permanece reservado hasta que el resultado esté disponible; ese resultado se consume y descarta, nunca se añade al batch nuevo.
+
+**Alcance:** el fingerprint no describe el contenido completo de cada quad, shader, UV o estado por sprite. Es un contexto de tamaño/recursos para priorizar la investigación, no una identidad exhaustiva de la carga GPU. Un batch con igual cantidad de quads puede seguir cambiando geometría, coordenadas o colores entre frames. La captura externa y la correlación con contadores Adreno continúan siendo necesarias.
+
+No se introduce optimización ni se proclama ahorro de GPU/FPS. La secuencia original y la única llamada nativa de `CCSpriteBatchNode::draw()` permanecen intactas.
