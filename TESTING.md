@@ -59,7 +59,7 @@
 
 1. Abre un nivel con la gráfica Render cerrada. Comprueba que el juego conserva el mismo comportamiento y que el HUD FPS/TPS continúa activo.
 2. Abre la gráfica. Comprueba que aparecen las métricas de visibilidad, acciones y análisis de lotes; activa/desactiva `renderer-shadow-analysis` para comparar el panel.
-3. Cierra la gráfica. El análisis de `m_batchNodes`, el historial del perfilador y los cronómetros de esas tres rutinas deben detener su recopilación; las rutinas originales del juego siguen ejecutándose.
+3. Cierra la gráfica. El análisis de `m_batchNodes`, el historial del perfilador y los cronómetros de esas tres rutinas deben detener su recopilación; las rutinas originales del juego siguen ejecutándose. Vuelve a abrirla: debe mostrar una ventana de medición nueva, no puntos antiguos.
 4. Comprueba niveles con pocos y muchos objetos. La selección debe conservar los brillos de mayor área, limitarse al presupuesto configurado y mantener el orden de empates.
 5. Compara FPS/frame time con la gráfica cerrada y abierta usando el mismo nivel, dispositivo, frecuencia y ajustes. Registra también la carga del perfilador; no atribuyas diferencias de una sola pasada a Render.
 
