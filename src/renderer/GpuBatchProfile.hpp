@@ -10,6 +10,16 @@ namespace rendercore {
 constexpr std::size_t kGpuBatchProfileCapacity = 112;
 constexpr std::size_t kNoGpuBatchProfileIndex = kGpuBatchProfileCapacity;
 
+// Attempt each timer-query category at most once per eligible frame.
+// A failed begin still counts as an attempt, avoiding repeated polling of a busy pool.
+constexpr bool shouldAttemptGpuRegionProbe(
+    bool captureEnabled,
+    bool sceneWideSample,
+    bool alreadyAttemptedThisFrame
+) noexcept {
+    return captureEnabled && !sceneWideSample && !alreadyAttemptedThisFrame;
+}
+
 constexpr std::size_t gpuBatchProbeIndex(
     std::uint64_t sequence,
     std::size_t availableBatchCount

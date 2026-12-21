@@ -187,6 +187,7 @@ std::chrono::steady_clock::time_point g_nextGlesProbe{};
 rendercore::GpuTimeWindow g_gpuTimeWindow{};
 std::array<rendercore::GpuTimeWindow, rendercore::kGpuBatchProfileCapacity> g_gpuBatchTimeWindows{};
 std::array<CCSpriteBatchNode*, rendercore::kGpuBatchProfileCapacity> g_gpuBatchProfileNodes{};
+CCSpriteBatchNode* g_gpuBatchProbeNode = nullptr;
 std::array<rendercore::GpuBatchMetadata, rendercore::kGpuBatchProfileCapacity> g_gpuBatchMetadata{};
 std::size_t g_gpuBatchProfileNodeCount = 0;
 rendercore::GpuTimeWindow g_gpuParticleTimeWindow{};
@@ -215,9 +216,9 @@ void discardGpuTimingWindows() noexcept {
     g_gpuShaderTimeWindow.discard();
 }
 std::uint32_t g_gpuBatchProbeTarget = 0;
-bool g_gpuBatchSampledThisFrame = false;
-bool g_gpuParticleSampledThisFrame = false;
-bool g_gpuShaderSampledThisFrame = false;
+bool g_gpuBatchProbeAttemptedThisFrame = false;
+bool g_gpuParticleTimerAttemptedThisFrame = false;
+bool g_gpuShaderTimerAttemptedThisFrame = false;
 
 struct PerformanceSample {
     double fps = 0.0;
@@ -2106,6 +2107,7 @@ void resetPerformanceCaptureData() {
     g_batchOrderDiagnostics = {};
     discardGpuTimingWindows();
     g_gpuBatchProfileNodes.fill(nullptr);
+    g_gpuBatchProbeNode = nullptr;
     g_gpuBatchMetadata.fill({});
     g_gpuBatchProfileNodeCount = 0;
     g_gpuCaptureFrameCounter = 0;
@@ -2113,9 +2115,9 @@ void resetPerformanceCaptureData() {
     g_gpuCaptureThisFrame = false;
     g_gpuMeasureWholeSceneThisFrame = false;
     g_gpuBatchProbeTarget = 0;
-    g_gpuBatchSampledThisFrame = false;
-    g_gpuParticleSampledThisFrame = false;
-    g_gpuShaderSampledThisFrame = false;
+    g_gpuBatchProbeAttemptedThisFrame = false;
+    g_gpuParticleTimerAttemptedThisFrame = false;
+    g_gpuShaderTimerAttemptedThisFrame = false;
     g_gpuTimerResetPending = true;
 }
 
@@ -3463,9 +3465,10 @@ class $modify(RenderDirector, CCDirector) {
             if (g_captureTotalGameplayFrames != std::numeric_limits<std::uint32_t>::max()) ++g_captureTotalGameplayFrames;
         }
         g_gpuMeasureWholeSceneThisFrame = false;
-        g_gpuBatchSampledThisFrame = false;
-        g_gpuParticleSampledThisFrame = false;
-        g_gpuShaderSampledThisFrame = false;
+        g_gpuBatchProbeNode = nullptr;
+        g_gpuBatchProbeAttemptedThisFrame = false;
+        g_gpuParticleTimerAttemptedThisFrame = false;
+        g_gpuShaderTimerAttemptedThisFrame = false;
         if (g_gpuCaptureThisFrame) {
             auto const sequence = g_gpuCaptureFrameCounter++;
             g_gpuMeasureWholeSceneThisFrame = (sequence % 8u) == 0u;
@@ -3482,6 +3485,12 @@ class $modify(RenderDirector, CCDirector) {
                         g_gpuBatchProbeSequence++, g_gpuBatchProfileNodeCount
                     )
                 );
+                auto const trackedCount = std::min<std::size_t>(
+                    g_gpuBatchProfileNodeCount, rendercore::kGpuBatchProfileCapacity
+                );
+                if (g_gpuBatchProbeTarget < trackedCount) {
+                    g_gpuBatchProbeNode = g_gpuBatchProfileNodes[g_gpuBatchProbeTarget];
+                }
             }
         }
         prepareGpuTimerForCapture();
@@ -3576,6 +3585,7 @@ class $modify(RenderDirector, CCDirector) {
         CCDirector::drawScene();
         finishGpuFrameTimer(gpuTimerStarted);
         g_drawDivideVisitRoot = nullptr;
+        g_gpuBatchProbeNode = nullptr;
         g_gpuCaptureThisFrame = false;
         g_gpuMeasureWholeSceneThisFrame = false;
 
@@ -3729,22 +3739,17 @@ class $modify(RenderPauseLayer, PauseLayer) {
 class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
     void draw() {
         bool gpuStarted = false;
-        if (g_gpuCaptureThisFrame && !g_gpuMeasureWholeSceneThisFrame
-            && !g_gpuBatchSampledThisFrame) {
-            auto const trackedCount = std::min<std::size_t>(
-                g_gpuBatchProfileNodeCount, rendercore::kGpuBatchProfileCapacity
+        if (this == g_gpuBatchProbeNode
+            && rendercore::shouldAttemptGpuRegionProbe(
+                g_gpuCaptureThisFrame,
+                g_gpuMeasureWholeSceneThisFrame,
+                g_gpuBatchProbeAttemptedThisFrame
+            )) {
+            // Mark the attempt first, even if the query pool refuses to start it.
+            g_gpuBatchProbeAttemptedThisFrame = true;
+            gpuStarted = beginGpuRegionTimer(
+                g_gpuBatchTimeWindows[g_gpuBatchProbeTarget]
             );
-            for (std::size_t i = 0; i < trackedCount; ++i) {
-                if (g_gpuBatchProfileNodes[i] != this
-                    || !rendercore::isGpuBatchProbeIndex(
-                        i, g_gpuBatchProbeTarget, g_gpuBatchProfileNodeCount
-                    )) {
-                    continue;
-                }
-                gpuStarted = beginGpuRegionTimer(g_gpuBatchTimeWindows[i]);
-                if (gpuStarted) g_gpuBatchSampledThisFrame = true;
-                break;
-            }
         }
         CCSpriteBatchNode::draw();
         finishGpuRegionTimer(gpuStarted);
@@ -4019,9 +4024,15 @@ class $modify(RenderShaderLayer, ShaderLayer) {
             }
         }
 
-        bool const gpuTimerStarted = !g_gpuShaderSampledThisFrame
-            ? beginGpuRegionTimer(g_gpuShaderTimeWindow) : false;
-        if (gpuTimerStarted) g_gpuShaderSampledThisFrame = true;
+        bool gpuTimerStarted = false;
+        if (rendercore::shouldAttemptGpuRegionProbe(
+                g_gpuCaptureThisFrame,
+                g_gpuMeasureWholeSceneThisFrame,
+                g_gpuShaderTimerAttemptedThisFrame
+            )) {
+            g_gpuShaderTimerAttemptedThisFrame = true;
+            gpuTimerStarted = beginGpuRegionTimer(g_gpuShaderTimeWindow);
+        }
         ShaderLayer::visit();
         finishGpuRegionTimer(gpuTimerStarted);
     }
@@ -4109,9 +4120,15 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
         }
         if (m_uParticleCount == 0) return;
         ++g_particleDrawCalls;
-        bool const gpuTimerStarted = !g_gpuParticleSampledThisFrame
-            ? beginGpuRegionTimer(g_gpuParticleTimeWindow) : false;
-        if (gpuTimerStarted) g_gpuParticleSampledThisFrame = true;
+        bool gpuTimerStarted = false;
+        if (rendercore::shouldAttemptGpuRegionProbe(
+                g_gpuCaptureThisFrame,
+                g_gpuMeasureWholeSceneThisFrame,
+                g_gpuParticleTimerAttemptedThisFrame
+            )) {
+            g_gpuParticleTimerAttemptedThisFrame = true;
+            gpuTimerStarted = beginGpuRegionTimer(g_gpuParticleTimeWindow);
+        }
         CCParticleSystemQuad::draw();
         finishGpuRegionTimer(gpuTimerStarted);
     }

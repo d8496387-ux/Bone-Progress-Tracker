@@ -1,5 +1,13 @@
 # Render
 
+## v0.10.38-beta.1
+
+- Reduce la sobrecarga de la captura GPU: el lote objetivo se resuelve una vez por fotograma y se selecciona por identidad de puntero, sin recorrer hasta 112 entradas dentro de cada llamada draw.
+- Limita a un intento por fotograma las consultas de lote, partículas y ShaderLayer. Si el pool de queries está ocupado o el driver no inicia la consulta, Render no repite el sondeo en cada objeto.
+- Mantiene el muestreo asíncrono y una única llamada nativa de dibujo. No altera contenido, orden Z, shaders, blending, partículas, colisiones ni físicas.
+- Añade una prueba host para el gate de intento único; suite total: 72 casos.
+- Es una reducción del coste del perfilador durante la captura, no una promesa de más FPS con GRAFICA cerrada. La ganancia de gameplay requiere A/B sin instrumentación.
+
 ## v0.10.37-beta.1
 
 - Optimiza el análisis CPU del culling experimental: mantiene una comprobación inmediata y luego consulta intersección cada cuatro partículas mientras acumula los límites.

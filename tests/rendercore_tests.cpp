@@ -818,6 +818,23 @@ void testCpuPhaseWindowConsumeStartsANewInterval() {
 }
 
 
+void testGpuRegionProbeAttemptGateIsSingleShot() {
+    using rendercore::shouldAttemptGpuRegionProbe;
+    assert(shouldAttemptGpuRegionProbe(true, false, false));
+    assert(!shouldAttemptGpuRegionProbe(false, false, false));
+    assert(!shouldAttemptGpuRegionProbe(true, true, false));
+    assert(!shouldAttemptGpuRegionProbe(true, false, true));
+
+    for (bool capture : {false, true}) {
+        for (bool sceneWide : {false, true}) {
+            for (bool attempted : {false, true}) {
+                auto const expected = capture && !sceneWide && !attempted;
+                assert(shouldAttemptGpuRegionProbe(capture, sceneWide, attempted) == expected);
+            }
+        }
+    }
+}
+
 void testGpuBatchProbeRotatesStableIndices() {
     using rendercore::gpuBatchProbeIndex;
     using rendercore::isGpuBatchProbeIndex;
@@ -1247,6 +1264,7 @@ int main() {
     testCpuPhaseWindowAveragesAndTracksPeak();
     testCpuPhaseWindowRejectsInvalidSamples();
     testCpuPhaseWindowConsumeStartsANewInterval();
+    testGpuRegionProbeAttemptGateIsSingleShot();
     testGpuBatchProbeRotatesStableIndices();
     testGpuBatchProbeCoversOneHundredTwelveStableIndices();
     testGpuBatchProbeSequenceAdvancesOnlyOnEligibleFrames();
@@ -1269,6 +1287,6 @@ int main() {
     testParticleCullBoundsFailsOpenForInvalidDataAndTransforms();
     testParticleCullBoundsCanStopAtFirstViewportIntersection();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (71 cases).\n";
+    std::cout << "Render platform-neutral tests passed (72 cases).\n";
     return 0;
 }

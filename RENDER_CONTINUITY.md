@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-21 (America/Bogota) — v0.10.37-beta.1; conservative particle-culling CPU probes refined; physical A/B and APA trace pending
+Last updated: 2026-12-21 (America/Bogota) — v0.10.38-beta.1; GPU profiler batch lookup and per-frame query attempts bounded
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1718,3 +1718,39 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - El orden opaque/alpha-test/blended y el uso de depth early rejection dependen de garantías de cada pass. Geometry Dash mezcla efectos 2D y transparencia, así que no se toca orden Z ni GL state global.
 - La búsqueda no identifica una segunda optimización genérica, demostrable y de bajo riesgo desde Geode. La nueva optimización implementada en v0.10.37 es la reducción de sondas del culling de partículas, con guard numérico conservador y suite host de 71 casos.
 - Los únicos pasos posteriores de optimización de GPU quedan condicionados a captura APA/Adreno real que pruebe fragment/memory/buffer/attachment cost y a una visual equivalence check por cada cambio.
+
+
+## 50. Coste acotado del perfilador GPU — v0.10.38-beta.1 — 2026-12-21
+
+### Hallazgo concreto
+
+- RenderSpriteBatchNode::draw recorría hasta 112 entradas de g_gpuBatchProfileNodes en cada llamada nativa de lote mientras la captura estaba activa, comparando identidad e índice para localizar el único lote seleccionado ese fotograma.
+- En un frame con B llamadas de batch, esa búsqueda podía repetirse hasta B veces y comparar hasta 112 entradas por draw.
+- Los muestreadores de partículas y ShaderLayer marcaban su tipo como muestreado solo si beginGpuRegionTimer tenía éxito. Cuando el pool no podía iniciar una query, los siguientes sistemas/visitas podían volver a consultar el estado del pool durante el mismo frame.
+
+### Implementación acotada
+
+- g_gpuBatchProbeNode resuelve una vez desde la matriz de metadatos el puntero asociado al índice rotatorio elegido para ese fotograma.
+- El hook de lote compara this con ese puntero y ya no itera la matriz de 112 nodos. Si no es el lote elegido, sigue directamente al draw nativo.
+- Las consultas de lote, partículas y ShaderLayer usan shouldAttemptGpuRegionProbe: solo se intenta una por categoría en frames de captura que no estén midiendo la escena completa.
+- El indicador representa intento, no resultado. Si beginGpuRegionTimer falla por pool ocupado/no disponible, no se vuelve a intentar en cada draw del mismo tipo.
+- El puntero temporal se limpia al terminar CCDirector::drawScene y al reiniciar la captura. La selección del índice y la rotación del perfil permanecen iguales.
+
+### Qué queda intacto
+
+- CCSpriteBatchNode::draw y CCParticleSystemQuad::draw siguen invocando el método base exactamente una vez cuando corresponda.
+- No cambia el orden de m_batchNodes, Z, shaders, blend, texturas, scheduler, simulación de partículas, colisiones ni físicas.
+- El cambio reduce trabajo de instrumentación durante captura. No se afirma un aumento de FPS en gameplay normal con GRAFICA cerrada.
+- El culling de partículas permanece apagado por defecto; la medición del usuario indicó que su coste neto podía ser desfavorable, por lo que no se recomendará activarlo sin A/B que demuestre lo contrario.
+
+### Validación exigida
+
+- Nueva prueba host exhaustiva del gate booleano de captura/escena completa/intento previo; suite esperada: 72 casos.
+- El validador impide que vuelva a entrar un bucle de búsqueda en el hook de lote y exige selección por puntero.
+- Ejecutar ambos workflows y revisar los logs de host tests y validación antes de aceptar el código.
+- A/B físico pendiente: gameplay sin GRAFICA/CAPTURA para rendimiento real; captura separada para verificar que el perfilador sigue rotando por los 112 índices y no pierde muestras de los tipos de query.
+
+### Referencias
+
+- Khronos, EXT_disjoint_timer_query: resultados asíncronos, consulta de disponibilidad antes de consumir el resultado y señal GPU_DISJOINT: https://github.com/KhronosGroup/WebGL/blob/main/extensions/EXT_disjoint_timer_query/extension.xml
+- Android Performance Analyzer: el System Profiler mide CPU, GPU, memoria y energía: https://developer.android.com/android-performance-analyzer

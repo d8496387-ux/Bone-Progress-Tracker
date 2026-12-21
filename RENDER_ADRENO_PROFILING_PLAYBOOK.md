@@ -145,3 +145,15 @@ Para un sistema fuera de pantalla de 112 partículas dentro del presupuesto, son
 La secuencia mantiene una garantía simple: el bounds acumulado nunca se reduce. Una partícula visible que aparezca entre sondas permanece dentro del bounds y será detectada en la siguiente sonda o en la comprobación final. La única diferencia de coste es que puede examinar hasta tres partículas más después de una intersección que antes; no cambia el render.
 
 En el test de dispositivo, comparar culling OFF/ON con el perfilador cerrado. El culling permanece OFF por defecto hasta confirmar que su CPU cuesta menos que el draw GPU evitado.
+
+
+## 10. Reducir sesgo del perfilador interno — v0.10.38-beta.1
+
+La captura interna de Render debe evitar convertirse en otro cuello de botella:
+
+- La lista B0–B111 se inspecciona durante la captura periódica, no desde cada draw para volver a descubrir el lote objetivo.
+- La versión anterior buscaba el nodo objetivo recorriendo hasta 112 punteros por cada CCSpriteBatchNode::draw. La versión actual calcula el puntero objetivo antes de la visita de escena y el hook compara una sola identidad.
+- Cada categoría (batch, partículas, ShaderLayer) intenta iniciar una query como máximo una vez por fotograma elegible. Un begin fallido no activa un nuevo sondeo del pool en cada nodo restante.
+- Se conserva la naturaleza asíncrona: el resultado solo se consume cuando el driver informa que está disponible; no se añade espera activa ni glFinish.
+
+Esta mejora hace que GRAFICA/CAPTURA contamine menos la escena mientras recoge datos. No optimiza el frame de Geometry Dash cuando la captura está cerrada. El benchmark de FPS debe hacerse con GRAFICA y CAPTURA cerradas; la captura interna/APA se usa en sesiones separadas.

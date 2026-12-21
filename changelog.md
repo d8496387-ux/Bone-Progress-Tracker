@@ -1,3 +1,11 @@
+## v0.10.38-beta.1 — sondeo GPU directo y consultas acotadas
+
+- Resuelve por adelantado el puntero del lote GPU seleccionado en cada fotograma elegible. El hook de CCSpriteBatchNode::draw compara la identidad del nodo en O(1), en vez de recorrer la lista completa de hasta 112 lotes en cada draw.
+- Las consultas de lote, partículas y ShaderLayer hacen como máximo un intento por categoría y fotograma. Un fallo al comenzar una query no provoca reintentos que vuelvan a consultar el estado del pool en todos los objetos posteriores.
+- Conserva el muestreo rotatorio, los resultados asíncronos, la comprobación de GPU disjoint y la única llamada de dibujo nativa. No cambia la secuencia de dibujo de Geometry Dash.
+- Añade una prueba del gate de intento único; 72 pruebas host esperadas.
+- Optimiza la sobrecarga de diagnóstico cuando GRAFICA/CAPTURA está activa; no garantiza FPS adicionales en gameplay sin perfilador.
+
 ## v0.10.37-beta.1 — culling de partículas con menos comprobaciones repetidas
 
 - Mantiene la primera prueba de viewport inmediata y después comprueba la intersección del AABB cada cuatro partículas escaneadas.

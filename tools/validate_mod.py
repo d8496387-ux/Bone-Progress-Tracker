@@ -206,11 +206,11 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (71 cases)." not in tests_source:
+if "Render platform-neutral tests passed (72 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (71 cases)." not in tests_source:
+if "Render platform-neutral tests passed (72 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
@@ -461,3 +461,32 @@ if main_source.count("bool const gpuTimerStarted = beginGpuFrameTimer();") != 1:
 
 print(f"{version}")
 print(f"Validated {len(settings)} settings; Android ARM64 + Windows x64 metadata and platform guards are consistent.", file=sys.stderr)
+
+
+required_gpu_region_probe_tests = (
+    "testGpuRegionProbeAttemptGateIsSingleShot",
+)
+for test_name in required_gpu_region_probe_tests:
+    if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
+        raise SystemExit(f"GPU region probe regression test is missing or unregistered: {test_name}")
+
+batch_probe_start = main_source.find("class $modify(RenderSpriteBatchNode, CCSpriteBatchNode)")
+batch_probe_end = main_source.find("// ShaderLayer compatibility path:", batch_probe_start)
+if batch_probe_start < 0 or batch_probe_end < 0:
+    raise SystemExit("GPU batch probe hook is missing")
+batch_probe_hook = main_source[batch_probe_start:batch_probe_end]
+if "this == g_gpuBatchProbeNode" not in batch_probe_hook:
+    raise SystemExit("GPU batch profiling must select its batch by cached pointer identity")
+if "for (" in batch_probe_hook or "while (" in batch_probe_hook:
+    raise SystemExit("GPU batch draw hook must not scan the 112-entry batch list")
+if batch_probe_hook.count("CCSpriteBatchNode::draw();") != 1:
+    raise SystemExit("GPU profiling must preserve exactly one native batch draw call")
+if "g_gpuBatchProbeNode = g_gpuBatchProfileNodes[g_gpuBatchProbeTarget];" not in main_source:
+    raise SystemExit("GPU batch probe pointer must be resolved once before scene traversal")
+for marker in (
+    "rendercore::shouldAttemptGpuRegionProbe(",
+    "g_gpuParticleTimerAttemptedThisFrame = true;",
+    "g_gpuShaderTimerAttemptedThisFrame = true;",
+):
+    if marker not in main_source:
+        raise SystemExit(f"GPU region capture attempt gate is missing: {marker}")

@@ -324,3 +324,31 @@ No aparece otro cambio genérico de GPU, aplicable solo con un hook Geode y demo
 - Android Developers — Textures: https://developer.android.com/games/optimize/textures
 - Cocos2d-x 2.2 — CCSpriteBatchNode: https://docs.cocos2d-x.org/api-ref/cplusplus/V2.2/dd/d95/classcocos2d_1_1_c_c_sprite_batch_node.html
 - Qualcomm Adreno profiling and low-power gaming (Aug 5, 2025): https://www.qualcomm.com/developer/blog/2025/08/optimize-performance-and-graphics-for-adreno-gpu-low-power-gaming
+
+
+## Coste de instrumentación GPU: lookup y reintentos — 2026-12-21
+
+Una segunda auditoría encontró una sobrecarga del propio perfilador, distinta del trabajo gráfico de Geometry Dash:
+
+- En el hook de CCSpriteBatchNode::draw, buscar el objetivo por índice original recorría la lista de hasta 112 nodos en cada draw. El target cambia por fotograma, pero la lista de punteros capturados no; por tanto, esa búsqueda se resuelve una vez antes del recorrido de escena.
+- El hook de partículas y el de ShaderLayer trataban el éxito de beginGpuRegionTimer como indicador de que ya se había intentado. Si el pool de queries estaba lleno o temporalmente ocupado, podían volver a consultar el pool en otros objetos del mismo fotograma.
+- La especificación EXT_disjoint_timer_query describe resultados asíncronos y la consulta QUERY_RESULT_AVAILABLE para evitar bloquear esperando el resultado. La instrumentación no debe convertir la indisponibilidad transitoria en nuevos intentos desde cada sistema durante el mismo frame.
+
+### Cambio de implementación v0.10.38-beta.1
+
+- La selección de lote mantiene el índice rotatorio y resuelve g_gpuBatchProbeNode una vez por fotograma.
+- CCSpriteBatchNode::draw se limita a una comparación de puntero antes de llamar al método nativo; no recorre la matriz de 112 nodos.
+- Se limita a un intento de consulta GPU por categoría y fotograma (batch, partículas y ShaderLayer). El intento se marca antes de llamar a beginGpuRegionTimer, incluso si el pool no acepta la consulta.
+- Se conserva el temporizador asíncrono, el control disjoint y el draw nativo. Esta optimización afecta a la sobrecarga de CAPTURA; no se presenta como FPS extra al jugar con la gráfica cerrada.
+
+### Otras hipótesis examinadas
+
+- CCParticleBatchNode puede combinar varios sistemas compatibles en una llamada OpenGL, pero solo cuando comparten textura, blend y parámetros. No se deben forzar los sistemas del juego a un batch nuevo sin confirmar esos requisitos y la semántica de orden.
+- Cocos documenta que CCParticleSystemQuad soporta batched rendering, pero eso no significa que cada sistema ya esté batched ni que el mod pueda reestructurar el árbol de nodos de forma segura.
+- El coste por partícula y por draw debe medirse por separado; que un sistema fuera de pantalla evite un draw no demuestra que inspeccionarlo resulte más barato que dejar que Cocos lo dibuje.
+
+Fuentes:
+- Cocos2d-x 2.2.3 CCParticleSystemQuad (soporta batched rendering): https://docs.cocos2d-x.org/api-ref/cplusplus/V2.2.3/d9/df5/classcocos2d_1_1_c_c_particle_system_quad.html
+- Cocos2d-x 2.2.3 CCParticleBatchNode (una llamada para sistemas compatibles con textura/estado compartidos): https://docs.cocos2d-x.org/api-ref/cplusplus/V2.2.3/d0/d0a/classcocos2d_1_1_c_c_particle_batch_node.html
+- Khronos EXT_disjoint_timer_query: https://github.com/KhronosGroup/WebGL/blob/main/extensions/EXT_disjoint_timer_query/extension.xml
+- Android Performance Analyzer: https://developer.android.com/android-performance-analyzer
