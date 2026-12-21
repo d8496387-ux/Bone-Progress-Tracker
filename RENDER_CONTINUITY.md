@@ -772,6 +772,7 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 
 
 ## 43. Medición GPU independiente por lote — v0.10.31-beta.1 (2026-12-20)
+- Commit final con guías sincronizadas; las compilaciones y auditoría de artefactos para esta revisión quedan pendientes.
 
 - La captura ya no mezcla todos los CCSpriteBatchNode::draw en una única ventana. Se mantienen ocho GpuTimeWindow independientes (B0–B7), cada una asociada al índice original de PlayLayer::m_batchNodes.
 - captureGpuBatchNodes refresca una tabla fija de punteros una vez por intervalo de captura. Mantiene los huecos de índice para que el significado de B0/B1/... no cambie si un batch está vacío o no disponible.
