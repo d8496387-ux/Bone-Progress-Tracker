@@ -60,6 +60,7 @@
 #include "renderer/RenderCapabilities.hpp"
 #include "renderer/GpuTimeWindow.hpp"
 #include "renderer/GpuBatchProfile.hpp"
+#include "renderer/GpuBatchMetadata.hpp"
 #include "renderer/CpuPhaseWindow.hpp"
 #include "renderer/VisibilityBreakdown.hpp"
 #include "renderer/ParticleCull.hpp"
