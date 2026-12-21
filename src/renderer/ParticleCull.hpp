@@ -1,7 +1,25 @@
 #pragma once
+
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <cstdint>
+
 namespace rendercore {
+
+inline constexpr std::uint32_t kParticleCullViewportProbeStride = 4;
+
+// Check the first particle immediately, then every fourth particle.
+// The accumulated bounds are monotonic: once they touch the viewport,
+// including more particles cannot make them stop intersecting.
+constexpr bool shouldProbeParticleCullViewport(
+    std::uint32_t particlesScanned
+) noexcept {
+    return particlesScanned == 1
+        || (particlesScanned > 1
+            && particlesScanned % kParticleCullViewportProbeStride == 0);
+}
+
 enum class ParticleCullPositionMode { Free, Relative, Grouped };
 struct ParticleCullViewport { double left=0,bottom=0,right=0,top=0; bool valid=false; };
 struct ParticleCullBasis { double originX=0,originY=0,xAxisX=1,xAxisY=0,yAxisX=0,yAxisY=1; };
@@ -32,12 +50,47 @@ private:
    ||!std::isfinite(v.left)||!std::isfinite(v.right)||!std::isfinite(v.bottom)||!std::isfinite(v.top)
    ||v.left>v.right||v.bottom>v.top||!std::isfinite(a.originX)||!std::isfinite(a.originY)
    ||!std::isfinite(a.xAxisX)||!std::isfinite(a.xAxisY)||!std::isfinite(a.yAxisX)||!std::isfinite(a.yAxisY))return false;
-  auto tx=[&](double x,double y){return a.originX+x*a.xAxisX+y*a.yAxisX;};
-  auto ty=[&](double x,double y){return a.originY+x*a.xAxisY+y*a.yAxisY;};
-  double const xs[4]={tx(m_left,m_bottom),tx(m_right,m_bottom),tx(m_left,m_top),tx(m_right,m_top)};
-  double const ys[4]={ty(m_left,m_bottom),ty(m_right,m_bottom),ty(m_left,m_top),ty(m_right,m_top)};
-  l=xs[0];r=xs[0];b=ys[0];t=ys[0];
-  for(int i=0;i<4;++i){if(!std::isfinite(xs[i])||!std::isfinite(ys[i]))return false;l=std::min(l,xs[i]);r=std::max(r,xs[i]);b=std::min(b,ys[i]);t=std::max(t,ys[i]);}
+  // Transform the local AABB using its center and half-extents. This is
+  // algebraically equivalent to transforming all four corners, but avoids
+  // four separate point transforms and the temporary corner arrays.
+  double const centerX = m_left * 0.5 + m_right * 0.5;
+  double const centerY = m_bottom * 0.5 + m_top * 0.5;
+  double const halfWidth = m_right * 0.5 - m_left * 0.5;
+  double const halfHeight = m_top * 0.5 - m_bottom * 0.5;
+
+  double const worldCenterX =
+      a.originX + centerX * a.xAxisX + centerY * a.yAxisX;
+  double const worldCenterY =
+      a.originY + centerX * a.xAxisY + centerY * a.yAxisY;
+  double const worldHalfWidth =
+      halfWidth * std::fabs(a.xAxisX) + halfHeight * std::fabs(a.yAxisX);
+  double const worldHalfHeight =
+      halfWidth * std::fabs(a.xAxisY) + halfHeight * std::fabs(a.yAxisY);
+
+  double const rawLeft = worldCenterX - worldHalfWidth;
+  double const rawRight = worldCenterX + worldHalfWidth;
+  double const rawBottom = worldCenterY - worldHalfHeight;
+  double const rawTop = worldCenterY + worldHalfHeight;
+  if (!std::isfinite(centerX) || !std::isfinite(centerY)
+      || !std::isfinite(halfWidth) || !std::isfinite(halfHeight)
+      || !std::isfinite(worldCenterX) || !std::isfinite(worldCenterY)
+      || !std::isfinite(worldHalfWidth) || !std::isfinite(worldHalfHeight)
+      || !std::isfinite(rawLeft) || !std::isfinite(rawRight)
+      || !std::isfinite(rawBottom) || !std::isfinite(rawTop)) {
+      return false;
+  }
+
+  // Round outward by one representable value. If this reaches infinity,
+  // fail open instead of making an unsafe offscreen decision.
+  double const infinity = std::numeric_limits<double>::infinity();
+  l = std::nextafter(rawLeft, -infinity);
+  r = std::nextafter(rawRight, infinity);
+  b = std::nextafter(rawBottom, -infinity);
+  t = std::nextafter(rawTop, infinity);
+  if (!std::isfinite(l) || !std::isfinite(r)
+      || !std::isfinite(b) || !std::isfinite(t)) {
+      return false;
+  }
   return true;
  }
  double m_left=0,m_bottom=0,m_right=0,m_top=0;
