@@ -271,8 +271,8 @@ for metadata_api in (
 ):
     if metadata_api not in batch_capture_source:
         raise SystemExit(f"GPU batch metadata capture is missing {metadata_api}")
-batch_capture_code = re.sub(r"//[^\\n]*", "", batch_capture_source)
-if "std::vector" in batch_capture_code or re.search(r"\\bnew\\s+[A-Za-z_:]", batch_capture_code):
+batch_capture_code = re.sub(r"//[^\n]*", "", batch_capture_source)
+if "std::vector" in batch_capture_code or re.search(r"\bnew\s+[A-Za-z_:]", batch_capture_code):
     raise SystemExit("GPU batch metadata capture must use fixed storage and no dynamic allocation")
 if ("m_discardPending" not in main_source or "discardWindow(" not in main_source
     or "discardGpuRegionTimingWindow(" not in main_source):
