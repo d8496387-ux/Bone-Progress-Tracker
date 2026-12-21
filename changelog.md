@@ -4,6 +4,7 @@
 
 - Solo se mide visibilidad, acciones de movimiento/rotación y lotes nativos mientras la gráfica de rendimiento está abierta.
 - Al cerrar la gráfica no se recorren los lotes nativos ni se guardan muestras históricas; se conservan el HUD, FPS/TPS, gobernador, watchdog y llamadas nativas.
+- Cada apertura empieza una ventana de medición limpia y borra los puntos antiguos del perfilador.
 - `TopScoreSelector` usa un min-heap de capacidad fija y un orden estable para empates; la salida se ordena una sola vez al acabar la selección.
 - Se añade una prueba determinista de 5.000 candidatos y el total de pruebas host pasa a 43.
 - No se cambia la ruta de dibujo ni se prometen FPS adicionales; falta medir el impacto en dispositivo.
