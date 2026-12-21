@@ -1,5 +1,12 @@
 # Render
 
+## v0.10.30-beta.1
+
+- Añade captura independiente de la visibilidad del panel, con historial persistente al pausar/reanudar.
+- Separa muestras GPU de escena completa, lotes de sprites, partículas y ShaderLayer, con consultas asíncronas no anidadas.
+- La medición de updateVisibility muestra promedio, pico y número de llamadas.
+- Tres nuevas pruebas host validan el acumulador de fase CPU; suite total: 49 casos.
+
 ## v0.10.29-beta.1
 
 - Añade medición GPU opcional con GL_EXT_disjoint_timer_query en Android, bajo demanda y solo cuando las funciones del controlador están disponibles.
