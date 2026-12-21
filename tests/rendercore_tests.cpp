@@ -1075,6 +1075,55 @@ void testParticleCullAffineBoundsMatchFourCornerOracle() {
     }
 }
 
+void testParticleCullStrideNeverMissesIntersectingParticles() {
+    using rendercore::ParticleCullBasis;
+    using rendercore::ParticleCullBounds;
+    using rendercore::ParticleCullPositionMode;
+    using rendercore::ParticleCullViewport;
+    using rendercore::shouldProbeParticleCullViewport;
+
+    ParticleCullBasis const basis{};
+    ParticleCullViewport const viewport{0.0, 0.0, 100.0, 100.0, true};
+
+    // Put one visible particle at every possible position in a 32-particle
+    // sequence. The stride must never let the final culling decision skip it.
+    for (std::uint32_t visibleIndex = 0; visibleIndex < 32; ++visibleIndex) {
+        ParticleCullBounds bounds;
+        bool earlyVisible = false;
+        for (std::uint32_t i = 0; i < 32; ++i) {
+            double const x = i == visibleIndex ? 50.0 : -500.0;
+            assert(bounds.include(
+                x, 50.0, 0.0, 0.0, 4.0,
+                ParticleCullPositionMode::Grouped, 0.0, 0.0
+            ));
+            auto const scanned = i + 1;
+            if (shouldProbeParticleCullViewport(scanned)
+                && bounds.intersectsViewport(basis, viewport, 0.0)) {
+                earlyVisible = true;
+                break;
+            }
+        }
+        assert(earlyVisible || !bounds.completelyOutside(basis, viewport, 0.0));
+    }
+
+    // A fully offscreen system is still rejected; only its expensive viewport
+    // transform checks are sampled less frequently.
+    ParticleCullBounds offscreen;
+    std::uint32_t probes = 0;
+    for (std::uint32_t i = 1; i <= 32; ++i) {
+        assert(offscreen.include(
+            -500.0, 50.0, 0.0, 0.0, 4.0,
+            ParticleCullPositionMode::Grouped, 0.0, 0.0
+        ));
+        if (shouldProbeParticleCullViewport(i)) {
+            ++probes;
+            assert(!offscreen.intersectsViewport(basis, viewport, 0.0));
+        }
+    }
+    assert(probes == 9);
+    assert(offscreen.completelyOutside(basis, viewport, 0.0));
+}
+
 void testParticleCullBoundsGroupedParticlesFullyOffscreen(){
  rendercore::ParticleCullBounds b;assert(b.include(-400,50,0,0,12,rendercore::ParticleCullPositionMode::Grouped,0,0));
  rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(b.completelyOutside(a,v,0));
@@ -1190,6 +1239,7 @@ int main() {
     testVisibilityRemainderIgnoresInvalidPhaseTimes();
     testVisibilityRemainderNeverReturnsNegativeOrNonFinite();
     testParticleCullViewportProbeSchedule();
+    testParticleCullStrideNeverMissesIntersectingParticles();
     testParticleCullAffineBoundsMatchFourCornerOracle();
     testParticleCullBoundsGroupedParticlesFullyOffscreen();
     testParticleCullBoundsKeepsIntersectingParticles();
@@ -1199,6 +1249,6 @@ int main() {
     testParticleCullBoundsFailsOpenForInvalidDataAndTransforms();
     testParticleCullBoundsCanStopAtFirstViewportIntersection();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (69 cases).\n";
+    std::cout << "Render platform-neutral tests passed (70 cases).\n";
     return 0;
 }
