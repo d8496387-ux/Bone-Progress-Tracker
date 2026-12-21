@@ -1,7 +1,7 @@
 # Plan de perfilado externo de Render — Adreno 642L
 
-**Estado:** investigación documental completada; captura física externa pendiente.  
-**Versión de Render de referencia:** v0.10.35-beta.1.  
+**Estado:** instrumentación de metadatos B0–B111 implementada; captura física externa pendiente.  
+**Versión de Render de referencia:** v0.10.36-beta.1.  
 **Objetivo:** identificar si el coste dominante de Geometry Dash está en fragmentos/overdraw, texturas/memoria, vértices, CPU/envío de comandos o limitación térmica, sin cambiar el orden Z ni alterar el render nativo.
 
 ## 1. Hardware y API
