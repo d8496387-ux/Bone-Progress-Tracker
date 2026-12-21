@@ -1,5 +1,12 @@
 # Render
 
+## v0.10.28-beta.1
+
+- El perfilador ahora es bajo demanda: al cerrar la gráfica se omite el recorrido de `m_batchNodes`, el almacenamiento de muestras históricas y los cronómetros detallados por frame.
+- La selección de brillos usa un min-heap fijo O(N log K), conservando empates estables y un máximo de 64 candidatos sin asignaciones por entrada.
+- Se añaden 43 pruebas host, incluida una comparación de 5.000 candidatos contra una referencia estable.
+- No se modifica el Director, scheduler, orden de dibujo, física, controles ni colisiones.
+
 ## v0.10.27-beta.1
 
 - Refuerza la optimización de decoración: duplica el presupuesto de brillos desde 50.000 objetos y lo limita a 64.
