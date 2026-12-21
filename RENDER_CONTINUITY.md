@@ -1678,7 +1678,7 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
   - centro de mundo = origen + centroX·ejeX + centroY·ejeY;
   - semiextensión X = halfX·abs(ejeX.x) + halfY·abs(ejeY.x);
   - semiextensión Y = halfX·abs(ejeX.y) + halfY·abs(ejeY.y).
-- La fórmula es equivalente a transformar las cuatro esquinas del AABB. Se expande un ULP hacia afuera con `std::nextafter`; cualquier overflow, valor no finito o entrada inválida falla abierto.
+- La fórmula es equivalente a transformar las cuatro esquinas del AABB. Se añade un margen proporcional a la magnitud de los términos (32·epsilon), luego se expande un ULP hacia afuera con `std::nextafter`; cualquier overflow, valor no finito o entrada inválida falla abierto.
 
 ### Implementación
 
@@ -1687,7 +1687,7 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - En una pasada completamente fuera de pantalla con 112 partículas dentro del presupuesto, las sondas intermedias son 29 (1 y múltiplos de 4 hasta 112), más una comprobación final. La versión anterior hacía 112 comprobaciones de intersección más la comprobación final. Esto es una reducción estructural de las transformaciones del AABB, no una medida de tiempo ni una garantía de FPS.
 - Si aparece una partícula visible entre sondas, el culling puede escanear hasta tres partículas adicionales antes de detectar la intersección. No se descarta el sistema: el AABB acumulado la conserva y la siguiente sonda/final detecta el solapamiento.
 - Sistemas cortos y valores no válidos mantienen el comportamiento fail-open; el draw nativo sigue siendo la única ruta de render.
-- Tres pruebas host nuevas: cadencia de sonda, equivalencia con oráculo de cuatro esquinas para varias transformaciones afines y ausencia de falsos descartes con una partícula visible en cada índice. Suite esperada: 70 casos.
+- Cuatro pruebas host nuevas: cadencia de sonda, equivalencia con oráculo de cuatro esquinas para varias transformaciones afines, ausencia de falsos descartes con una partícula visible en cada índice y gran cancelación numérica. Suite esperada: 71 casos.
 - Ajuste `cull-offscreen-particles` se mantiene opt-in y OFF por defecto. No se modifica `update(dt)`, `CCParticleSystemQuad::draw()`, orden Z, shaders, blending, scheduler, físicas ni colisiones.
 
 ### Investigación adicional y candidatos descartados
