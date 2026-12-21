@@ -1,7 +1,7 @@
 # Plan de perfilado externo de Render — Adreno 642L
 
 **Estado:** instrumentación de metadatos B0–B111 implementada; captura física externa pendiente.  
-**Versión de Render de referencia:** v0.10.36-beta.1.  
+**Versión de Render de referencia:** v0.10.37-beta.1.  
 **Objetivo:** identificar si el coste dominante de Geometry Dash está en fragmentos/overdraw, texturas/memoria, vértices, CPU/envío de comandos o limitación térmica, sin cambiar el orden Z ni alterar el render nativo.
 
 ## 1. Hardware y API
@@ -129,3 +129,19 @@ Después:
 4. Verificar orden Z, shaders, transparencia, colisiones/física y transiciones.
 5. Comparar con perfilador externo apagado para medir el beneficio final sin instrumentación.
 
+
+
+## 9. Refinamiento seguro del análisis de culling — v0.10.37-beta.1
+
+El culling opcional ahora reduce las comprobaciones repetidas del bounds sin cambiar la decisión conservadora:
+
+- Primera partícula: comprobar intersección inmediatamente.
+- Siguientes partículas: comprobar en múltiplos de cuatro.
+- Al terminar el scan, comprobar el bounds completo para decidir si está totalmente fuera.
+- Para cada prueba se transforma el AABB con centro/semiextensiones afines en lugar de transformar cuatro esquinas. Se amplía el límite un ULP hacia afuera y se falla abierto en cualquier valor inválido.
+
+Para un sistema fuera de pantalla de 112 partículas dentro del presupuesto, son 29 sondas durante el scan y una final, frente a 112 + 1 antes. Esto reduce el número de transformaciones de bounds repetidas; no predice el porcentaje de CPU ganado ni el FPS.
+
+La secuencia mantiene una garantía simple: el bounds acumulado nunca se reduce. Una partícula visible que aparezca entre sondas permanece dentro del bounds y será detectada en la siguiente sonda o en la comprobación final. La única diferencia de coste es que puede examinar hasta tres partículas más después de una intersección que antes; no cambia el render.
+
+En el test de dispositivo, comparar culling OFF/ON con el perfilador cerrado. El culling permanece OFF por defecto hasta confirmar que su CPU cuesta menos que el draw GPU evitado.
