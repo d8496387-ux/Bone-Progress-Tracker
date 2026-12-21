@@ -1,5 +1,14 @@
 # Render
 
+## v0.10.36-beta.1
+
+- Amplía el diagnóstico de B0–B111 con metadatos de lectura: quads/capacidad del atlas, hijos/descendientes, dimensiones de textura y visibilidad.
+- Muestra los metadatos de los dos lotes con mayor tiempo GPU observado para ayudar a identificar qué recursos contienen.
+- Usa almacenamiento fijo y conserva el índice original de `PlayLayer::m_batchNodes`; no recorre sprites individuales ni modifica la ruta nativa de dibujo.
+- Invalida promedios y consultas asíncronas pendientes cuando cambia la identidad o la carga observada de un lote, evitando mezclar cohortes distintas.
+- Añade tres pruebas host; suite total: 67 casos.
+- Es instrumentación diagnóstica, no una optimización gráfica ni una promesa de FPS. La correlación con APA/Adreno y el beneficio de cualquier cambio posterior siguen pendientes de captura física.
+
 ## v0.10.35-beta.1
 
 - Añade salida temprana conservadora al culling: deja de recorrer partículas cuando el límite acumulado ya toca el viewport, sin suprimir el dibujo nativo.
