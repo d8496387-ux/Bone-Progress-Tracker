@@ -1,3 +1,22 @@
+## Herramientas de perfilado específicas para el Adreno 642L — 2026-12-21
+
+La documentación de Android confirma que Android GPU Inspector (AGI) puede muestrear contadores de GPU en Qualcomm Adreno, Mali e Imagination. Su perfilador de sistema es el primer candidato para observar contadores reales de carga/actividad de GPU en el teléfono. La captura de frame de AGI para OpenGL ES usa una compilación de ANGLE que traduce las llamadas GLES a Vulkan; sirve para inspeccionar recursos, draws y pipeline, pero esa ruta traducida no debe tomarse automáticamente como un benchmark idéntico al render nativo de Geometry Dash.
+
+Para la ruta Adreno nativa, Qualcomm Snapdragon Profiler es un complemento especialmente pertinente: Qualcomm documenta métricas de CPU/GPU/DSP/memoria y más de 150 contadores, capturas Snapshot para análisis gráfico y soporte explícito para OpenGL ES. La disponibilidad exacta de contadores y captura depende del chipset, el firmware y los permisos del dispositivo; debe confirmarse con el Xiaomi conectado antes de elegir un contador.
+
+Fuentes:
+- AGI — soporte de System Profile y Frame Profile: https://developer.android.com/agi
+- AGI — contadores GPU Adreno: https://developer.android.com/agi/sys-trace/counters
+- AGI — Frame Profiler y la ruta OpenGL-on-ANGLE: https://developer.android.com/agi/frame-trace/frame-profiler
+- Qualcomm Snapdragon Profiler — contadores, Snapshot, OpenGL ES: https://www.qualcomm.com/developer/software/snapdragon-profiler
+- Android — el perfilador de GPU UI no funciona con aplicaciones que usan NDK; no confundirlo con un profiler nativo de juegos: https://developer.android.com/topic/performance/rendering/inspect-gpu-rendering
+
+Plan para la siguiente investigación en el Xiaomi:
+1. Capturar un tramo activo y representativo, no la pausa, con Render midiendo GPU S/B/P/SH.
+2. Obtener en paralelo una traza del perfilador Adreno para distinguir fragment/overdraw, geometría/vertex, ancho de banda, stalls, cambios de render target y presión térmica.
+3. Correlacionar la misma ventana de tiempo antes de implementar otro cambio. Si el límite es CPU, instrumentar la fase CPU caliente; si es GPU fragment-bound, cuantificar overdraw/shader cost; si es bandwidth-bound, inspeccionar cargas/almacenamientos de attachments y uploads.
+4. No activar invalidación depth/stencil, cambios de shader, buffer streaming ni batching hasta demostrar la dependencia exacta del pase y su coste.
+
 ## Salida temprana conservadora en culling — v0.10.35-beta.1
 
 Cada sistema individual se analiza para determinar si todo su conjunto activo de partículas queda fuera del viewport ampliado. Antes se inspeccionaban todas las partículas incluso cuando el sistema no podía descartarse. Ahora, después de incorporar cada partícula a un AABB conservador, Render comprueba si el límite parcial ya toca el viewport. Si lo toca, detiene el escaneo y dibuja el sistema por la ruta nativa. Esto reduce trabajo CPU en sistemas visibles o parcialmente visibles. La condición solo puede producir un falso negativo de culling (dibujar algo que quizá podría descartarse); nunca habilita el descarte de un sistema cuyo límite intersecta el área visible.

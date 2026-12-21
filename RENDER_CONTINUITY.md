@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-21 (America/Bogota) — source candidate v0.10.35-beta.1; particle cull early-out + reason debugger; CI pending
+Last updated: 2026-12-21 (America/Bogota) — v0.10.35-beta.1 built, audited and packaged; device A/B pending
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1608,3 +1608,30 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - Se preservan CCParticleSystemQuad::update(dt), orden Z, shaders, estado global GL, scheduler, input, colisiones y físicas. No se toca CCSpriteBatchNode::draw ni se habilitan fusión de lotes, depth/stencil discard o uploads parciales.
 - Culling sigue desactivado por defecto. El ahorro CPU por early-out no está cuantificado; el ahorro GPU neto e integridad visual necesitan A/B físico.
 - Código, tests, validador, manifiesto, CMake y documentos incluidos en dos commits del mismo cambio. CI final pendiente.
+
+
+## 45. Build, auditoría y entrega — v0.10.35-beta.1 (2026-12-21)
+
+### Fuente y CI
+
+- Final source/doc commit used for the binaries: 97df2e7165328be63bef74d6a8f1f7fb776a2c12.
+- Final official Geode 6 / GD 2.2091 workflow: run 50885074001, conclusion success. Jobs validate, Android ARM64, Windows x64, iOS ARM64 and combine all success.
+- Official CI artifact ID: 17474317297, name Render-v0.10.35-beta.1-Android64-Win64-iOS. Its outer wrapper was downloaded; the exact inner damian.render.geode was extracted without recompressing.
+- Geode 5/6 universal matrix: run 50885073990; validation and the available platform builds succeeded (Geode5 Android/Windows/iOS; Geode6 Android/Windows). Geode6 iOS was still queued at universal matrix packaging time; the final universal archive therefore uses the already successful official Geode6 three-platform combined package from run 50885074001.
+
+### Final artifacts built from verified CI outputs
+
+- Universal ZIP: /mnt/data/Render-Universal-v0.10.35-beta.1.zip; 1,049,842 bytes; SHA-256 9ce7529afcca5eddf41a0563d1d1bb6a78de493c1c67f2ece9d162221440ec7b.
+- Official Geode6 / GD 2.2091 multiplatform package: /mnt/data/Render-v0.10.35-beta.1-Geode6-2.2091-MultiPlatform.geode; 361,284 bytes; SHA-256 bafa2132b85cfb277cda7ed5249a47cc9ea37c003cd42c998e71ae2a1cae67f0.
+- The universal ZIP contains three Geode5 / GD 2.2081 platform packages, a Geode6 / GD 2.2091 Android64 package, and the Geode6 official Android+Windows+iOS package. ZIP outer integrity and byte-for-byte embedded package checks passed.
+- Internal Geode6 package audit: mod ID damian.render, version v0.10.35-beta.1, Geode 6.1.0, GD 2.2091 on Android/Windows/iOS; ELF64 AArch64 Android library, x86-64 Windows PE, ARM64 iOS Mach-O; logo PNG 128x128 with valid CRC and decompressible IDAT.
+- Geode5 target packages were checked for v0.10.35-beta.1, Geode 5.11.2, GD 2.2081 on all three platforms and correct Android/Windows/iOS binary types.
+- Host CI suite: 64 platform-neutral tests passed; manifest/settings and logo validation passed.
+
+### Runtime status and next steps
+
+- This is a successful compile/package audit, not physical device proof. No FPS increase is claimed.
+- Culling remains opt-in and default OFF. The new early-out only stops CPU bounds scanning once a conservative accumulated bound touches the expanded viewport; it preserves the native draw and original particle update(dt).
+- New in-game DEBUG row reports the dominant culling reason and count, total attempts, captured gameplay frames, and GPU query status. Stopping capture flushes the final partial sample.
+- Next: install v0.10.35-beta.1, verify the HUD and GRAFICA row, then run identical active-gameplay A/B captures with culling OFF and ON. Compare GPU S, frame time and culling CPU cost; visually inspect particles during camera/zoom/portal/gravity changes. Keep culling OFF if a visible particle disappears or if CPU cost exceeds GPU savings.
+- Next research path: use AGI system GPU counters or Qualcomm Snapdragon Profiler for Adreno/OpenGL ES evidence before choosing buffer, attachment, shader, or batch changes.
