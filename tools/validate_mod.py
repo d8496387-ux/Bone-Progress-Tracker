@@ -88,10 +88,20 @@ main_source = (ROOT / "src/main.cpp").read_text(encoding="utf-8")
 mobile_optimizations_source = (ROOT / "src/renderer/MobileRenderOptimizations.hpp").read_text(encoding="utf-8")
 if "kHeavyLevelObjectThreshold = 50000" not in mobile_optimizations_source:
     raise SystemExit("Adaptive glow reduction must scale on dense levels from 50,000 objects")
+if "void sortDescending()" not in mobile_optimizations_source or "siftDown(std::size_t index)" not in mobile_optimizations_source:
+    raise SystemExit("Glow selection must use the bounded heap and sort once after scanning")
 if ("g_governorGlowRelief" not in main_source
     or "updateEmergencyDecorationRelief" not in main_source
     or "rendercore::kMaxGlowOptimizationCount" not in main_source):
     raise SystemExit("Emergency decoration relief must temporarily scale only the largest glow sprites")
+if ("if (g_performanceGraphVisible)" not in main_source
+    or "recordPerformanceSample();" not in main_source):
+    raise SystemExit("Performance history must be collected only while the graph is visible")
+if ("if (!g_performanceGraphVisible)" not in main_source
+    or "g_visibilityMs = 0.0;" not in main_source
+    or "g_moveActionsMs = 0.0;" not in main_source
+    or "g_rotationActionsMs = 0.0;" not in main_source):
+    raise SystemExit("Per-frame phase timers must avoid clock reads while the performance graph is closed")
 if not re.search(
     r"#if defined\(__ANDROID__\)\s+if \(!g_glesCapabilities\.ready && now >= g_nextGlesProbe\)",
     main_source,
@@ -189,8 +199,10 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (42 cases)." not in tests_source:
-    raise SystemExit("Host test count has not been updated for Draw Divide snapshot geometry validation")
+if "Render platform-neutral tests passed (43 cases)." not in tests_source:
+    raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
+if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
+    raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
 
 interaction_start = main_source.find("void noteDrawDivideInteraction(")
 interaction_end = main_source.find("#if defined(__ANDROID__)", interaction_start)
