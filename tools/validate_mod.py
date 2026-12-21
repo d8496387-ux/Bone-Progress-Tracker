@@ -206,11 +206,11 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (52 cases)." not in tests_source:
+if "Render platform-neutral tests passed (55 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (52 cases)." not in tests_source:
+if "Render platform-neutral tests passed (55 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
@@ -253,6 +253,28 @@ if ("CCSpriteBatchNode::draw();" not in main_source
     raise SystemExit("GPU subregion sampling must cover batches, particles and ShaderLayer")
 if "g_visibilityTimeWindow.addMilliseconds(elapsedMs)" not in main_source:
     raise SystemExit("Visibility CPU phase must accumulate average and peak measurements")
+if '#include "VisibilityBreakdown.hpp"' not in tests_source or '#include "renderer/VisibilityBreakdown.hpp"' not in main_source:
+    raise SystemExit("Visibility breakdown helper include/test wiring is incomplete")
+for visibility_test in (
+    "testVisibilityRemainderSubtractsMeasuredPhases",
+    "testVisibilityRemainderIgnoresInvalidPhaseTimes",
+    "testVisibilityRemainderNeverReturnsNegativeOrNonFinite",
+):
+    if f"{visibility_test}();" not in tests_source or f"void {visibility_test}(" not in tests_source:
+        raise SystemExit(f"Visibility breakdown regression test missing: {visibility_test}")
+for visibility_hook in (
+    "void preUpdateVisibility(float dt)",
+    "void updateEnterEffects(float dt)",
+    "void processAreaEffects(",
+    "void updateParticles(float dt)",
+    "g_visibilityBreakdownDepth",
+    "g_visibilityAreaWindow.addMilliseconds",
+    "g_visibilityOtherWindow.addMilliseconds",
+):
+    if visibility_hook not in main_source:
+        raise SystemExit(f"Visibility phase profiling hook missing: {visibility_hook}")
+if '#if GEODE_COMP_GD_VERSION >= 22090' not in main_source or 'gd::vector<EnterEffectInstance>* effects' not in main_source:
+    raise SystemExit("Area-effect profiling must preserve the 2.2081/2.2091 vector ABI")
 if ("GL_QUERY_RESULT_AVAILABLE_EXT" not in main_source
     or "GL_QUERY_RESULT_EXT" not in main_source
     or "PFNGLGETQUERYOBJECTUI64VEXTPROC" not in main_source
