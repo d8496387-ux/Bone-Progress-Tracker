@@ -1,6 +1,6 @@
 # Render — Geometry Dash (Android + Windows + iOS)
 
-**Versión candidata: `v0.10.27-beta.1`**
+**Versión candidata: `v0.10.28-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash 2.2091 · Android ARM64 (`arm64-v8a`), Windows x64 (`Win64`) e iOS ARM64.
 
@@ -11,7 +11,7 @@ El flujo de GitHub Actions compila Android ARM64, Windows x64 e iOS ARM64 en run
 ## Actualización
 
 - Mantén el ID `damian.render`; cambiarlo crearía otra instalación y otra configuración.
-- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.27-beta.1`.
+- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.28-beta.1`.
 - Si Geode conserva una copia antigua, reinstala el paquete combinado del mismo ID. No instales paquetes separados por plataforma con el mismo ID uno encima del otro.
 - Los ajustes ya guardados pueden conservar valores anteriores: revisa Draw Divide y el perfil seleccionado después de actualizar. Si Draw Divide estaba activado en una versión anterior, se restablece y requiere confirmación para esta versión.
 
@@ -34,6 +34,13 @@ La captura se renueva tras cada visita completa del nodo raíz y se presenta com
 - La optimización de brillos oculta únicamente sprites de resplandor grandes. En niveles de 50.000 objetos o más, el presupuesto adaptativo se duplica hasta 64.
 - Si el gobernador detecta lag crítico y el alivio automático está activo, Render puede ampliar temporalmente la reducción hasta 64 brillos; después de 4 segundos de FPS estables restaura el presupuesto normal.
 - Render no elimina GameObjects, cubos, obstáculos, triggers ni colisiones. No se promete una subida fija de FPS; el resultado depende del nivel y del dispositivo.
+
+## Investigación y cambios de rendimiento — v0.10.28
+
+- Cuando la gráfica está cerrada, Render ya no recorre `m_batchNodes`, no recopila muestras históricas del perfilador y evita lecturas del reloj en los medidores de visibilidad y acciones.
+- Al abrir la gráfica, esas métricas se reactivan; el juego continúa llamando a las rutinas originales de Geometry Dash.
+- La selección de brillos cambia a un min-heap de capacidad fija: O(N log K) para conservar los K brillos principales, en lugar de inserciones ordenadas O(N·K).
+- Se añade una prueba determinista de 5.000 candidatos que compara la selección con una referencia estable.
 
 RenderCore sigue siendo un analizador en sombra: sus candidatos y ahorros teóricos no se presentan como fusiones reales de draw calls.
 
