@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-20 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.25-beta.2
+Last updated: 2026-12-20 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.28-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -735,3 +735,13 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - El LDM sigue usando el camino nativo de Geometry Dash para filtrar únicamente objetos marcados High Detail; los niveles Platformer siguen excluidos del ULDM automático.
 - Se actualizan textos de ajustes, README, About y pruebas de instalación. Las pruebas host conservan 42 casos y CI valida el umbral y la ruta del gobernador.
 - CI y pruebas físicas Android/Windows/iOS pendientes para esta versión; la compilación no equivale a validar el rendimiento real.
+
+
+## 40. Investigación de optimización y perfilador bajo demanda — v0.10.28-beta.1 (2026-12-20)
+
+- Investigación documentada en `RENDER_OPTIMIZATION_RESEARCH.md`: diagnóstico CPU/GPU, lotes/atlas/estado, overdraw, texturas, LOD/culling, partículas, shaders, resolución, threading y límites reales de los hooks Geode.
+- `TopScoreSelector` pasa de inserción ordenada O(N·K) a min-heap fijo O(N log K); mantiene el top-K, empates en orden de entrada y sin asignaciones dinámicas por candidato. `applyObjectGlowReduction` ordena una vez los candidatos al finalizar la exploración.
+- El análisis `m_batchNodes`, las muestras históricas y los cronómetros de `updateVisibility`, `processMoveActions` y `processRotationActions` solo se ejecutan con la gráfica abierta. Al cerrarla no se hacen las lecturas de reloj ni el recorrido de lotes; las rutinas originales de Geometry Dash y los contadores FPS/TPS/watchdog siguen activos.
+- Se añadió una prueba determinista de 5.000 candidatos contra `stable_sort` como referencia. Suite host: 43 casos; `validate_mod.py` comprueba el heap y la compuerta de diagnóstico.
+- No se modifica el Director, scheduler, `CCSpriteBatchNode::draw`, jerarquía de escenas, orden Z, input, colisiones ni físicas. RenderCore sigue siendo solo diagnóstico sombra.
+- Estado al crear esta revisión: CI, artefacto y pruebas A/B físicas pendientes. No declarar mejora de FPS hasta medir la misma escena con perfilador cerrado/abierto y confirmar en equipos reales.
