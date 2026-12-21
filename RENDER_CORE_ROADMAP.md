@@ -227,3 +227,16 @@ Orden acordado:
 6. **Memoria de texturas.** Bloqueada hasta demostrar crecimiento de memoria por texturas no referenciadas; nunca purgar dentro de PlayLayer::onExit sin controlar el fin de la transición y las referencias.
 
 Invariantes: no estrechar m_cameraWidth; no ocultar todos los GameObjectType::Decoration; no retornar desde addGlow/customSetup en general; no cambiar dt, scheduler, orden Z, shaders, blending, simulación, físicas, colisiones ni input. Toda hipótesis de rendimiento necesita medición en el Xiaomi 11 Lite 5G NE / Adreno 642L y prueba A/B; el ranking "impacto alto" de una propuesta no sustituye un perfil.
+
+
+## Referentes externos de renderizado — 2026-12-21
+
+Consultar `RENDER_REFERENCE_MODS_RESEARCH.md` antes de diseñar nuevas rutas gráficas.
+
+Prioridad:
+1. Medir dimensiones reales del ShaderLayer render target original y del viewport, luego A/B del `shader-rt-cap` existente. Level Shaders Fix documenta targets de 2608² / 1304² / 652² y el uso de resolución nativa; Render ya tiene una reducción de render target de ShaderLayer, pero debe validar content scale, pixelate, rotación y efectos.
+2. Usar APA/Adreno para distinguir limitación fragment/memory de CPU/transform/submit. Si no hay límite GPU, no diseñar el escalador global.
+3. Si hay límite GPU fill/bandwidth, estudiar un render scale global de GJBaseGameLayer con una sola FBO/texture, bilinear upscale y estado GL preservado. Nunca combinar dos capturadores FBO al benchmarkear.
+4. Bismuth es una referencia arquitectónica de investigación, no un port: su renderer requiere GL 4.3/WGL y multi-draw indirect, aunque Adreno anuncie GLES 3.2; la ruta Android necesitaría backend separado. Respetar estrictamente la cláusula de licencia anti-binario IA-modificado y no reutilizar código fuente.
+
+No modificar runtime hasta obtener las dimensiones del target/viewport y una traza de hardware. La escala de resolución no reduce trabajo de CPU del gameplay.

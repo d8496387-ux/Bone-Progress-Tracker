@@ -1799,3 +1799,15 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - Orden aprobado: (1) medir subcostes de visibilidad existentes; (2) A/B de glow 0/20/64; (3) A/B de cap/intervalo partículas por separado; (4) instrumentar efectos si el perfil los identifica como coste; (5) estudiar static-update y texturas únicamente con prueba específica.
 - No se afirma aumento de FPS sin A/B en el Xiaomi. Preservar Z, shaders, blending, input, dt, scheduler, física y colisiones.
 
+
+
+## 53. Referentes de renderizado Geode — 2026-12-21
+
+- Se investigaron Bismuth (IliasHDZ), Level Shaders Fix (ConfiG/cgytrus) y Better Visuals and FPS (imes), incluyendo TechnicalExplanation, manifests, README, código de hooks, shader y pipeline FBO.
+- La investigación detallada se conserva en `RENDER_REFERENCE_MODS_RESEARCH.md`; no se copió código de terceros ni se cambió runtime.
+- Bismuth es un renderer alternativo de objetos que hace preprocesado/buffers, group-combination transforms, variantes de blending, compute culling/color/transform y draw-indirect. La release inspeccionada es Windows/GD 2.2091, Geode 6.0.0 y OpenGL 4.3/WGL. Su licencia impide distribuir binarios de su programa modificados mediante IA. No portarlo ni redistribuirlo; solo estudiar arquitectura conceptual.
+- Adreno 642L anuncia GLES 3.2; GLES 3.1 soporta compute shaders y draw-indirect simple, pero la multi-draw indirect de escritorio que usa Bismuth no forma parte del core GLES. Hace falta otro backend y verificar extensiones/entry points del driver real.
+- Level Shaders Fix README atribuye carga excesiva a targets de 2608² / 1304² / 652² y los ajusta a resolución nativa. Su código maneja ShaderLayer RT, contentScaleFactor, pixelate y rotación; su manifest se mantiene en GD 2.206 / Geode 3.3.0.
+- Render ya tiene `shader-rt-cap`, que sustituye solo el render target de ShaderLayer a 0.25–0.75 del tamaño original; no escala todo el gameplay. Siguiente paso: medir target original vs viewport y validar efectos antes de cambiarlo.
+- Better Visuals usa FBO para capturar `GJBaseGameLayer::visit` y escalar el gameplay entero. 0.5× representa 25% del área de píxeles y 0.7× 49%; no implica el mismo factor de FPS. Solo beneficia el límite GPU de fill/fragment/bandwidth y añade FBO/upscale/GL-state work. Su manifest inspeccionado: v2.3.3, Geode 6.0.0-beta.3, GD 2.2091 multiplataforma; no hay LICENSE en el árbol revisado, así que no copiar su implementación sin comprobar derechos.
+- Orden: (1) medir ShaderLayer RT/viewport y probar cap existente; (2) traza APA/Adreno para clasificar GPU vs CPU; (3) solo si GPU fill/memory domina, diseñar escalador global mínimo. No superponer FBO owners ni afirmar mejora sin A/B en el Xiaomi.

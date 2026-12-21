@@ -423,3 +423,13 @@ Solo investigar este frente si una traza de memoria entre niveles prueba acumula
 5. Investigar memoria/cache únicamente con medidas de memoria por transición.
 
 Criterio de aceptación: una sola variable por prueba, mismo nivel/zona/cámara y condiciones térmicas comparables; registrar median/p95/p99 de frame time y FPS sostenido, no solo un pico. Cualquier cambio visual requiere comparación de imagen y verificación de orden Z, shaders, blending, input, física y colisiones. Sin A/B del dispositivo no se afirma ganancia de FPS.
+
+
+## Referentes de renderer Geode — auditoría 2026-12-21
+
+Se añadió el análisis completo a `RENDER_REFERENCE_MODS_RESEARCH.md`. Conclusiones resumidas:
+- Bismuth sí usa compute shaders, pero es un renderer alternativo de objetos con buffers, mallas, group-combination states, generación de lotes por blending y draw-indirect; no es un culling aislado. El código actual declara Windows/GD2.2091, Geode 6.0.0 y exige GL 4.3/WGL. La cláusula de licencia impide distribuir un binario modificado mediante IA. No copiar/modificar/distribuirlo.
+- El hardware Adreno 642L declara GLES 3.2 y GLES 3.1 incluye compute + indirect draw simple, pero no proporciona por core `glMultiDrawArraysIndirect` de escritorio GL 4.3; una ruta móvil requeriría un backend diferente y una comprobación de extensiones/funciones.
+- Level Shaders Fix README identifica targets de 2608² / 1304² / 652² a High/Medium/Low y afirma que los ajusta a resolución de pantalla nativa. Es el referente más próximo a Render `shader-rt-cap`; el código también corrige content scale, pixelate y camera rotation. Su manifest sigue en Geode 3.3.0 / GD 2.206, por lo que no es directamente instalable en nuestro target.
+- Better Visuals captura `GJBaseGameLayer::visit` a menor resolución con FBO ping-pong y upscale. 0.5× conserva 25% del área de píxeles; 0.7× conserva 49%, pero solo puede mejorar FPS si la GPU está limitada por fragmentos/bandwidth. Render `shader-rt-cap` solo reduce ShaderLayer, no el gameplay completo.
+- Próximo paso: medir original ShaderLayer RT vs viewport y validar el cap existente; obtener traza APA/Adreno; solo si hay límite de fill/bandwidth plantear un render-scale global mínimo. Evitar solapar hooks/FBO de mods de postproceso. Sin cambio runtime ni promesa de FPS.
