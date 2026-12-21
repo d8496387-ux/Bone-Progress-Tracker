@@ -1,6 +1,12 @@
 # Render
 
-## v0.10.28-beta.1
+## v0.10.29-beta.1
+
+- Añade medición GPU opcional con GL_EXT_disjoint_timer_query en Android, bajo demanda y solo cuando las funciones del controlador están disponibles.
+- Comprueba disponibilidad antes de leer cada resultado; no usa glFinish ni espera a la GPU.
+- Descarta resultados durante GL_GPU_DISJOINT_EXT y cuando cambia o se pierde el contexto EGL. Windows/iOS muestran N/D.
+- El temporizador solo envuelve la llamada nativa CCDirector::drawScene; no modifica estado GL, orden Z, shaders, simulación, física ni colisiones.
+- Añade tres pruebas host del acumulador GPU; la suite pasa a 46 casos.
 
 - El perfilador ahora es bajo demanda: al cerrar la gráfica se omite el recorrido de `m_batchNodes`, el almacenamiento de muestras históricas y los cronómetros detallados por frame; al abrirla se reinicia el historial.
 - La selección de brillos usa un min-heap fijo O(N log K), conservando empates estables y un máximo de 64 candidatos sin asignaciones por entrada.

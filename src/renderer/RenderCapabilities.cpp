@@ -49,6 +49,8 @@ GlesCapabilities queryCurrentGlesCapabilities() {
         hasExtensionToken(extensions, "GL_OES_vertex_array_object");
     result.hasStandardDerivatives =
         hasExtensionToken(extensions, "GL_OES_standard_derivatives");
+    result.hasDisjointTimerQuery =
+        hasExtensionToken(extensions, "GL_EXT_disjoint_timer_query");
 
     result.ready = !result.version.empty()
         && !result.renderer.empty()

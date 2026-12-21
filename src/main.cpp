@@ -24,6 +24,7 @@
 #include <Geode/cocos/misc_nodes/CCRenderTexture.h>
 #if defined(__ANDROID__)
 #include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
 #include <EGL/egl.h>
 #include <Geode/cocos/platform/android/jni/JniHelper.h>
 #include <jni.h>
@@ -54,6 +55,7 @@
 #include "renderer/DrawDivideFrameGate.hpp"
 #include "renderer/DrawDivideSnapshotGeometry.hpp"
 #include "renderer/RenderCapabilities.hpp"
+#include "renderer/GpuTimeWindow.hpp"
 #include <vector>
 
 using namespace geode::prelude;
@@ -159,6 +161,8 @@ std::array<std::uint32_t, rendercore::kMergeBlockerCount> g_renderCoreBlockers{}
 rendercore::BatchOrderDiagnostics g_batchOrderDiagnostics{};
 rendercore::GlesCapabilities g_glesCapabilities{};
 std::chrono::steady_clock::time_point g_nextGlesProbe{};
+rendercore::GpuTimeWindow g_gpuTimeWindow{};
+bool g_gpuTimerResetPending = true;
 
 struct PerformanceSample {
     double fps = 0.0;
@@ -178,6 +182,8 @@ struct PerformanceSample {
     std::uint32_t renderCoreMergeSavings = 0;
     std::array<std::uint32_t, rendercore::kMergeBlockerCount> renderCoreBlockers{};
     rendercore::BatchOrderDiagnostics batchOrder{};
+    double gpuFrameMs = 0.0;
+    std::uint32_t gpuSampleCount = 0;
     bool paused = false;
 };
 
@@ -219,6 +225,213 @@ std::uintptr_t currentDrawDivideContextIdentity() noexcept {
     return 0;
 #endif
 }
+
+
+#if defined(__ANDROID__)
+class AndroidGpuTimerQueries {
+public:
+    bool beginFrame(bool enabled, bool capabilitiesReady, bool extensionAdvertised,
+                    rendercore::GpuTimeWindow& window) noexcept {
+        auto const context = reinterpret_cast<std::uintptr_t>(eglGetCurrentContext());
+        if (!enabled) {
+            releaseForCurrentContext(context);
+            window.discard();
+            return false;
+        }
+        if (context == 0) {
+            abandon();
+            window.discard();
+            return false;
+        }
+        if (context != m_context) {
+            // Query names belong to their context; never delete through a different one.
+            abandon();
+            m_context = context;
+        }
+        if (!capabilitiesReady) return false;
+        if (!m_attempted) initialize(extensionAdvertised);
+        if (!m_ready) return false;
+        pollCompletedQueries(window);
+        GLint activeQuery = 0;
+        m_getQueryiv(GL_TIME_ELAPSED_EXT, GL_CURRENT_QUERY_EXT, &activeQuery);
+        if (activeQuery != 0) return false;
+        for (std::size_t offset = 0; offset < kQueryCount; ++offset) {
+            auto const index = (m_nextSlot + offset) % kQueryCount;
+            if (m_pending[index]) continue;
+            m_beginQuery(GL_TIME_ELAPSED_EXT, m_queryIds[index]);
+            m_activeSlot = static_cast<int>(index);
+            m_nextSlot = (index + 1) % kQueryCount;
+            return true;
+        }
+        return false;
+    }
+
+    void endFrame(bool started) noexcept {
+        if (!started || m_activeSlot < 0) return;
+        auto const context = reinterpret_cast<std::uintptr_t>(eglGetCurrentContext());
+        if (context == 0 || context != m_context) {
+            abandon();
+            return;
+        }
+        m_endQuery(GL_TIME_ELAPSED_EXT);
+        m_pending[static_cast<std::size_t>(m_activeSlot)] = true;
+        m_activeSlot = -1;
+    }
+
+    void reset() noexcept {
+        releaseForCurrentContext(
+            reinterpret_cast<std::uintptr_t>(eglGetCurrentContext()));
+    }
+
+    char const* statusText() const noexcept {
+        if (!m_attempted) return "WAIT";
+        if (!m_extensionAvailable) return "NO EXT";
+        if (!m_functionsAvailable) return "API NO";
+        if (!m_counterSupported) return "BITS 0";
+        return m_ready ? "ON" : "N/D";
+    }
+
+private:
+    static constexpr std::size_t kQueryCount = 4;
+
+    void initialize(bool extensionAdvertised) noexcept {
+        m_attempted = true;
+        m_extensionAvailable = extensionAdvertised;
+        if (!extensionAdvertised) return;
+        m_generateQueries = reinterpret_cast<PFNGLGENQUERIESEXTPROC>(
+            eglGetProcAddress("glGenQueriesEXT"));
+        m_deleteQueries = reinterpret_cast<PFNGLDELETEQUERIESEXTPROC>(
+            eglGetProcAddress("glDeleteQueriesEXT"));
+        m_beginQuery = reinterpret_cast<PFNGLBEGINQUERYEXTPROC>(
+            eglGetProcAddress("glBeginQueryEXT"));
+        m_endQuery = reinterpret_cast<PFNGLENDQUERYEXTPROC>(
+            eglGetProcAddress("glEndQueryEXT"));
+        m_getQueryiv = reinterpret_cast<PFNGLGETQUERYIVEXTPROC>(
+            eglGetProcAddress("glGetQueryivEXT"));
+        m_getQueryObjectuiv = reinterpret_cast<PFNGLGETQUERYOBJECTUIVEXTPROC>(
+            eglGetProcAddress("glGetQueryObjectuivEXT"));
+        m_getQueryObjectui64v = reinterpret_cast<PFNGLGETQUERYOBJECTUI64VEXTPROC>(
+            eglGetProcAddress("glGetQueryObjectui64vEXT"));
+        m_functionsAvailable = m_generateQueries && m_deleteQueries
+            && m_beginQuery && m_endQuery && m_getQueryiv
+            && m_getQueryObjectuiv && m_getQueryObjectui64v;
+        if (!m_functionsAvailable) return;
+        GLint counterBits = 0;
+        m_getQueryiv(GL_TIME_ELAPSED_EXT, GL_QUERY_COUNTER_BITS_EXT, &counterBits);
+        m_counterSupported = counterBits > 0;
+        if (!m_counterSupported) return;
+        m_generateQueries(static_cast<GLsizei>(kQueryCount), m_queryIds.data());
+        bool allCreated = true;
+        for (auto const id : m_queryIds) if (id == 0) allCreated = false;
+        if (!allCreated) {
+            m_deleteQueries(static_cast<GLsizei>(kQueryCount), m_queryIds.data());
+            m_queryIds.fill(0);
+            return;
+        }
+        m_pending.fill(false);
+        m_activeSlot = -1;
+        m_nextSlot = 0;
+        m_ready = true;
+    }
+
+    void pollCompletedQueries(rendercore::GpuTimeWindow& window) noexcept {
+        GLint disjoint = GL_FALSE;
+        glGetIntegerv(GL_GPU_DISJOINT_EXT, &disjoint);
+        if (disjoint == GL_TRUE) {
+            m_pending.fill(false);
+            window.discard();
+            return;
+        }
+        for (std::size_t i = 0; i < kQueryCount; ++i) {
+            if (!m_pending[i]) continue;
+            GLuint available = GL_FALSE;
+            m_getQueryObjectuiv(
+                m_queryIds[i], GL_QUERY_RESULT_AVAILABLE_EXT, &available);
+            if (available != GL_TRUE) continue;
+            GLuint64 elapsedNanoseconds = 0;
+            m_getQueryObjectui64v(
+                m_queryIds[i], GL_QUERY_RESULT_EXT, &elapsedNanoseconds);
+            window.addNanoseconds(static_cast<std::uint64_t>(elapsedNanoseconds));
+            m_pending[i] = false;
+        }
+    }
+
+    void releaseForCurrentContext(std::uintptr_t currentContext) noexcept {
+        if (m_context != 0 && currentContext == m_context) {
+            if (m_activeSlot >= 0 && m_endQuery) {
+                m_endQuery(GL_TIME_ELAPSED_EXT);
+                m_activeSlot = -1;
+            }
+            if (m_ready && m_deleteQueries)
+                m_deleteQueries(static_cast<GLsizei>(kQueryCount), m_queryIds.data());
+        }
+        abandon();
+    }
+
+    void abandon() noexcept {
+        m_queryIds.fill(0);
+        m_pending.fill(false);
+        m_context = 0;
+        m_attempted = false;
+        m_extensionAvailable = false;
+        m_functionsAvailable = false;
+        m_counterSupported = false;
+        m_ready = false;
+        m_activeSlot = -1;
+        m_nextSlot = 0;
+        m_generateQueries = nullptr;
+        m_deleteQueries = nullptr;
+        m_beginQuery = nullptr;
+        m_endQuery = nullptr;
+        m_getQueryiv = nullptr;
+        m_getQueryObjectuiv = nullptr;
+        m_getQueryObjectui64v = nullptr;
+    }
+
+    std::uintptr_t m_context = 0;
+    bool m_attempted = false;
+    bool m_extensionAvailable = false;
+    bool m_functionsAvailable = false;
+    bool m_counterSupported = false;
+    bool m_ready = false;
+    int m_activeSlot = -1;
+    std::size_t m_nextSlot = 0;
+    std::array<GLuint, kQueryCount> m_queryIds{};
+    std::array<bool, kQueryCount> m_pending{};
+    PFNGLGENQUERIESEXTPROC m_generateQueries = nullptr;
+    PFNGLDELETEQUERIESEXTPROC m_deleteQueries = nullptr;
+    PFNGLBEGINQUERYEXTPROC m_beginQuery = nullptr;
+    PFNGLENDQUERYEXTPROC m_endQuery = nullptr;
+    PFNGLGETQUERYIVEXTPROC m_getQueryiv = nullptr;
+    PFNGLGETQUERYOBJECTUIVEXTPROC m_getQueryObjectuiv = nullptr;
+    PFNGLGETQUERYOBJECTUI64VEXTPROC m_getQueryObjectui64v = nullptr;
+};
+AndroidGpuTimerQueries g_gpuTimerQueries{};
+bool beginGpuFrameTimer() noexcept {
+    if (g_gpuTimerResetPending) {
+        g_gpuTimerQueries.reset();
+        g_gpuTimeWindow.discard();
+        g_gpuTimerResetPending = false;
+    }
+    return g_gpuTimerQueries.beginFrame(
+        g_performanceGraphVisible, g_glesCapabilities.ready,
+        g_glesCapabilities.hasDisjointTimerQuery, g_gpuTimeWindow);
+}
+void finishGpuFrameTimer(bool started) noexcept {
+    g_gpuTimerQueries.endFrame(started);
+}
+char const* gpuTimerStatusText() noexcept { return g_gpuTimerQueries.statusText(); }
+#else
+bool beginGpuFrameTimer() noexcept {
+    if (g_gpuTimerResetPending) {
+        g_gpuTimeWindow.discard();
+        g_gpuTimerResetPending = false;
+    }
+    return false;
+}
+void finishGpuFrameTimer(bool) noexcept {}
+char const* gpuTimerStatusText() noexcept { return "N/A"; }
+#endif
 
 void releaseDrawDivideSnapshot(bool contextLost = false) {
     if (g_drawDivideSnapshotSprite) {
@@ -1266,6 +1479,7 @@ void captureNativeRenderStats(PlayLayer* layer) {
 }
 
 void recordPerformanceSample() {
+    auto const gpuSample = g_gpuTimeWindow.consume();
     auto* layer = PlayLayer::get();
     std::uint32_t objectCount = 0;
     double levelPercent = -1.0;
@@ -1298,7 +1512,9 @@ void recordPerformanceSample() {
         g_renderCoreCandidateDraws,
         g_renderCoreMergeSavings,
         g_renderCoreBlockers,
-        g_batchOrderDiagnostics
+        g_batchOrderDiagnostics,
+        gpuSample.averageMilliseconds,
+        gpuSample.sampleCount
     };
     g_performanceSamples[g_performanceSampleWrite].paused = g_gameplayPaused;
     g_performanceSampleWrite =
@@ -1526,6 +1742,8 @@ void closePerformanceGraph() {
     g_performanceGraphGles = nullptr;
     g_performanceGraphVisible = false;
     g_performanceGraphOwner = nullptr;
+    g_gpuTimerResetPending = true;
+    g_gpuTimeWindow.discard();
 }
 
 void setPerformanceGraphLabel(
@@ -1572,7 +1790,7 @@ void updatePerformanceGraph() {
 
     char primary[192] = {};
     char secondary[128] = {};
-    char metrics[128] = {};
+    char metrics[192] = {};
     PerformanceSample latest{};
     if (count > 0) {
         latest = g_performanceSamples[
@@ -1594,12 +1812,23 @@ void updatePerformanceGraph() {
         latest.renderCoreMergeSavings, latest.nativeQuadCount,
         latest.nativeTextureCount, latest.objectGlowsHidden
     );
-    std::snprintf(
-        metrics, sizeof(metrics),
-        "COST V:%.2f M:%.2f R:%.2f ms | P:%u/%u",
-        latest.visibilityMs, latest.moveActionsMs, latest.rotationActionsMs,
-        latest.particleUpdates, latest.particleDraws
-    );
+    if (latest.gpuSampleCount > 0) {
+        std::snprintf(
+            metrics, sizeof(metrics),
+            "GPU %.2fms/%u | CPU V:%.2f M:%.2f R:%.2f | P:%u/%u",
+            latest.gpuFrameMs, latest.gpuSampleCount,
+            latest.visibilityMs, latest.moveActionsMs, latest.rotationActionsMs,
+            latest.particleUpdates, latest.particleDraws
+        );
+    }
+    else {
+        std::snprintf(
+            metrics, sizeof(metrics),
+            "GPU N/D | CPU V:%.2f M:%.2f R:%.2f | P:%u/%u",
+            latest.visibilityMs, latest.moveActionsMs, latest.rotationActionsMs,
+            latest.particleUpdates, latest.particleDraws
+        );
+    }
 
     if (g_performanceGraphPrimary) {
         setPerformanceGraphLabel(g_performanceGraphPrimary, primary, 0.54f);
@@ -1698,7 +1927,7 @@ void updatePerformanceGraph() {
         if (g_glesCapabilities.ready) {
             std::snprintf(
                 gles, sizeof(gles),
-                "GL %.18s | GPU %.28s | F %d/%d | TEX %d | ATTR %d | FP %d | U32 %s | VAO %s",
+                "GL %.18s | GPU %.28s | F %d/%d | TEX %d | ATTR %d | FP %d | U32 %s | VAO %s | TQ %s",
                 g_glesCapabilities.version.c_str(),
                 g_glesCapabilities.renderer.c_str(),
                 g_glesCapabilities.maxFragmentTextureUnits,
@@ -1707,7 +1936,8 @@ void updatePerformanceGraph() {
                 g_glesCapabilities.maxVertexAttributes,
                 g_glesCapabilities.fragmentHighFloatPrecision,
                 g_glesCapabilities.hasUintElementIndices ? "YES" : "NO",
-                g_glesCapabilities.hasVertexArrayObject ? "YES" : "NO"
+                g_glesCapabilities.hasVertexArrayObject ? "YES" : "NO",
+                gpuTimerStatusText()
             );
         }
         else {
@@ -2350,6 +2580,8 @@ void openPerformanceGraph(
     g_renderCoreMergeSavings = 0;
     g_renderCoreBlockers = {};
     g_batchOrderDiagnostics = {};
+    g_gpuTimeWindow.discard();
+    g_gpuTimerResetPending = true;
     g_performanceGraphVisible = true;
 
     auto addText = [&](char const* value, CCPoint position, float scale, bool large) {
@@ -2399,7 +2631,7 @@ void openPerformanceGraph(
         "B/CORE/SAVE -- | Q -- | TEX --", {14.f, 102.f}, 0.52f, false
     );
     g_performanceGraphMetrics = addText(
-        "COST V -- M -- R -- ms | P --/--", {14.f, 86.f}, 0.50f, false
+        "GPU N/D | CPU V -- M -- R -- | P --/--", {14.f, 86.f}, 0.50f, false
     );
     g_performanceGraphBlockers = addText(
         "BLK U/P/SH/CA/G 0/0/0/0/0 | T/VZ/Z/BL/X6 0/0/0/0/0",
@@ -2713,8 +2945,10 @@ class $modify(RenderDirector, CCDirector) {
         // It calculates delta time, updates the native scheduler once, handles
         // scene transitions, clears/presents the framebuffer and increments frames.
         // Render only replaces the root scene's visit with a cached full-frame sprite.
+        bool const gpuTimerStarted = beginGpuFrameTimer();
         g_drawDivideVisitRoot = runningScene;
         CCDirector::drawScene();
+        finishGpuFrameTimer(gpuTimerStarted);
         g_drawDivideVisitRoot = nullptr;
 
         g_replayDrawDivideSnapshot = false;

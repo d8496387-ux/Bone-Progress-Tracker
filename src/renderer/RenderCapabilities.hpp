@@ -33,6 +33,7 @@ struct GlesCapabilities {
     bool hasUintElementIndices = false;
     bool hasVertexArrayObject = false;
     bool hasStandardDerivatives = false;
+    bool hasDisjointTimerQuery = false;
 };
 
 // Exact space-delimited extension matching; substrings are not valid matches.

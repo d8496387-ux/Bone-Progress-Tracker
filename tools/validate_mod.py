@@ -84,6 +84,9 @@ if "GlesCapabilities queryCurrentGlesCapabilities() {\n    return {};\n}" not in
     raise SystemExit("Desktop builds must provide a GLES capability stub")
 if "kGlesCapabilityProbeSupported" not in source or "kGlesCapabilityStatusText" not in source:
     raise SystemExit("Platform-specific GLES capability status is missing")
+if ("hasDisjointTimerQuery" not in capabilities_source
+    or 'hasExtensionToken(extensions, "GL_EXT_disjoint_timer_query")' not in capabilities_source):
+    raise SystemExit("GPU timer queries must require the exact extension token")
 main_source = (ROOT / "src/main.cpp").read_text(encoding="utf-8")
 mobile_optimizations_source = (ROOT / "src/renderer/MobileRenderOptimizations.hpp").read_text(encoding="utf-8")
 if "kHeavyLevelObjectThreshold = 50000" not in mobile_optimizations_source:
@@ -206,6 +209,29 @@ if "Render platform-neutral tests passed (43 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
+if "Render platform-neutral tests passed (46 cases)." not in tests_source:
+    raise SystemExit("Host test count must include GPU time-window tests")
+if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
+    raise SystemExit("GPU time accumulator include/test wiring is incomplete")
+for gpu_test in (
+    "testGpuTimeWindowAveragesCompletedSamples",
+    "testGpuTimeWindowRejectsInvalidSamples",
+    "testGpuTimeWindowConsumeStartsANewInterval",
+):
+    if f"{gpu_test}();" not in tests_source or f"void {gpu_test}(" not in tests_source:
+        raise SystemExit(f"GPU time accumulator regression test missing: {gpu_test}")
+if ("GL_QUERY_RESULT_AVAILABLE_EXT" not in main_source
+    or "GL_QUERY_RESULT_EXT" not in main_source
+    or "PFNGLGETQUERYOBJECTUI64VEXTPROC" not in main_source
+    or "eglGetProcAddress" not in main_source):
+    raise SystemExit("GPU timer must use dynamically resolved asynchronous query functions")
+if "glFinish(" in main_source:
+    raise SystemExit("GPU diagnostics must not force a synchronous glFinish")
+timer_begin = director_source.find("bool const gpuTimerStarted = beginGpuFrameTimer();")
+native_draw = director_source.find("CCDirector::drawScene();")
+timer_end = director_source.find("finishGpuFrameTimer(gpuTimerStarted);")
+if not (0 <= timer_begin < native_draw < timer_end):
+    raise SystemExit("GPU timer must bracket, not replace, native Director rendering")
 
 interaction_start = main_source.find("void noteDrawDivideInteraction(")
 interaction_end = main_source.find("#if defined(__ANDROID__)", interaction_start)

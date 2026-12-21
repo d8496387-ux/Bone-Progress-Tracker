@@ -59,6 +59,17 @@ Render es un mod que se integra en un motor cerrado. No controla la creación or
 - Draw Divide sigue apagado por defecto y no está disponible en iOS.
 - No se declara un aumento de FPS sin una prueba A/B del mismo nivel y dispositivo.
 
+## Fase 0 implementada en v0.10.29-beta.1 — medición GPU opcional
+
+- Android anuncia la posibilidad mediante el token exacto GL_EXT_disjoint_timer_query; la extensión declarada no basta por sí sola.
+- Render resuelve dinámicamente las funciones EXT con eglGetProcAddress, comprueba GL_QUERY_COUNTER_BITS_EXT y crea cuatro query objects fijos.
+- La consulta envuelve la llamada nativa CCDirector::drawScene. El resultado se recupera en ciclos posteriores: primero se exige GL_QUERY_RESULT_AVAILABLE_EXT y después se lee el contador de 64 bits.
+- Antes de recopilar resultados se comprueba GL_GPU_DISJOINT_EXT; ante discontinuidad se descartan las muestras pendientes. Si faltan funciones, el contador no tiene bits o cambia el contexto EGL, la medición queda desactivada y el panel muestra N/D/estado no disponible.
+- Las consultas solo se usan con la gráfica abierta y se crean/leen/liberan en el hilo EGL de dibujo. No se modifican estados gráficos ni se llama a glFinish.
+- El acumulador de plataforma neutral promedia únicamente resultados completados y descarta valores cero o mayores a 60 segundos. Tres pruebas host cubren promedio, valores inválidos y reinicio.
+- Windows/iOS permanecen sin medición en esta fase; N/D no significa GPU ociosa. La disponibilidad real en Android exige una prueba del dispositivo.
+- La métrica incluye el trabajo enviado dentro de CCDirector::drawScene, incluido el perfilador cuando está abierto; es una herramienta de diagnóstico, no un benchmark de FPS.
+
 ## Protocolo de experimentación y verificación
 
 ### Pruebas automatizadas

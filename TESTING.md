@@ -1,16 +1,28 @@
-# Render v0.10.28-beta.1 — instalación y pruebas
+# Render v0.10.29-beta.1 — instalación y pruebas
 
-> **Antes de instalar:** usa únicamente el archivo `.geode` de la última ejecución Actions completa y exitosa. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.28-beta.1`, Geode `6.1.0` sin prefijo `v` y Geometry Dash Android `2.2091`.
+> **Antes de instalar:** usa únicamente el archivo `.geode` de la última ejecución Actions completa y exitosa. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.29-beta.1`, Geode `6.1.0` sin prefijo `v` y Geometry Dash Android `2.2091`.
 
 1. Mantén una sola copia del mod ID `damian.render`.
 2. Instala el `.geode` de la última ejecución Actions y reinicia Geometry Dash si Geode lo solicita.
-3. Confirma `v0.10.28-beta.1` en la fila **Version** y en el HUD.
+3. Confirma `v0.10.29-beta.1` en la fila **Version** y en el HUD.
 4. Abre el perfilador en el mismo nivel de prueba.
 5. Comprueba que las métricas estén separadas y abre el botón EXTREMOS. Verifica que MINIMO y MAXIMO muestren FPS, objetos, porcentaje y frame time del mismo punto histórico, y que el encabezado indique SOLO JUEGO.
 6. Las filas usan cadenas más breves y escalas preferidas mayores; el autoajuste sigue impidiendo que una etiqueta larga salga del panel.
 7. Comprueba que el nivel se ve igual que antes. RenderCore sigue en modo sombra y no emite draws alternativos.
 8. Prueba un nivel normal, uno con muchos efectos y uno Platformer; comprueba pausa, checkpoints, completar, salir y volver a entrar.
 9. Envía una captura de la gráfica y cualquier mensaje de error de Geode.
+
+## Diagnóstico de tiempo GPU — v0.10.29-beta.1
+
+1. En Android, abre un nivel y la gráfica Render.
+2. Comprueba la fila GLES: TQ ON indica que el contexto anuncia la extensión y el controlador expone las funciones necesarias. NO EXT, API NO o BITS 0 indican falta de soporte.
+3. Deja la gráfica abierta unos segundos. La fila GPU debe mostrar el promedio y número de consultas completadas; mientras no haya datos válidos debe indicar GPU N/D.
+4. Cierra la gráfica y vuelve a abrirla. Las consultas se liberan/reinician en el siguiente ciclo de dibujo y el promedio empieza desde una ventana nueva.
+5. Repite tras salir y volver a entrar al nivel. Comprueba que no aparecen errores de GL ni cambios visuales.
+6. El tiempo GPU mide los comandos enviados durante la llamada nativa CCDirector::drawScene; no es tiempo CPU ni FPS.
+7. En Windows e iOS se espera GPU N/D en esta primera fase. La compilación no sustituye pruebas físicas.
+
+**Límites:** no todos los controladores Android exponen GL_EXT_disjoint_timer_query. Una compilación correcta no confirma que el Xiaomi 11 Lite 5G NE tenga soporte. La consulta recupera resultados sin esperarlos y no llama a glFinish.
 
 ## Reducción adaptativa de decoración
 
@@ -55,7 +67,7 @@
 3. Cambia el origen X/Y del viewport manteniendo ancho y alto; la captura anterior no debe continuar reproduciéndose.
 4. Cambia el tamaño lógico de la ventana sin cambiar las dimensiones físicas y comprueba que también invalide la caché.
 5. Repite pausa, entrada táctil, reanudar y transición. No marques la prueba como aprobada sin comprobación visual en Android y Windows.
-## Rendimiento del perfilador y selector de brillos — v0.10.28-beta.1
+## Rendimiento del perfilador y selector de brillos — v0.10.29-beta.1
 
 1. Abre un nivel con la gráfica Render cerrada. Comprueba que el juego conserva el mismo comportamiento y que el HUD FPS/TPS continúa activo.
 2. Abre la gráfica. Comprueba que aparecen las métricas de visibilidad, acciones y análisis de lotes; activa/desactiva `renderer-shadow-analysis` para comparar el panel.

@@ -1,6 +1,15 @@
 # Changelog
 
-## v0.10.28-beta.1 — perfilador bajo demanda y selección de brillos O(N log K)
+## v0.10.29-beta.1 — diagnóstico GPU asíncrono
+
+- Añade medición opcional mediante GL_EXT_disjoint_timer_query en Android cuando la extensión, el contador y todas las funciones del controlador están disponibles.
+- La gráfica muestra el promedio GPU y la cantidad de muestras completadas; N/D significa que no hay datos válidos o que el dispositivo no ofrece soporte.
+- Usa cuatro consultas en rotación, comprueba disponibilidad antes de leer el resultado de 64 bits y descarta muestras si GL_GPU_DISJOINT_EXT informa una discontinuidad.
+- Las consultas se gestionan en el hilo/contexto EGL de dibujo; no se usa glFinish ni lectura síncrona.
+- Windows/iOS quedan como N/D en esta fase; no se aproxima el tiempo GPU a partir del tiempo CPU.
+- El medidor envuelve la llamada nativa del Director sin reemplazarla ni cambiar estados gráficos, orden Z, shaders, simulación o lógica del juego.
+- Tres pruebas nuevas validan promedio, muestras inválidas y reinicio del intervalo. Suite host: 46 casos.
+
 
 - Solo se mide visibilidad, acciones de movimiento/rotación y lotes nativos mientras la gráfica de rendimiento está abierta.
 - Al cerrar la gráfica no se recorren los lotes nativos ni se guardan muestras históricas; se conservan el HUD, FPS/TPS, gobernador, watchdog y llamadas nativas.

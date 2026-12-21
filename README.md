@@ -1,6 +1,6 @@
 # Render — Geometry Dash (Android + Windows + iOS)
 
-**Versión candidata: `v0.10.28-beta.1`**
+**Versión candidata: `v0.10.29-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash 2.2091 · Android ARM64 (`arm64-v8a`), Windows x64 (`Win64`) e iOS ARM64.
 
@@ -11,7 +11,7 @@ El flujo de GitHub Actions compila Android ARM64, Windows x64 e iOS ARM64 en run
 ## Actualización
 
 - Mantén el ID `damian.render`; cambiarlo crearía otra instalación y otra configuración.
-- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.28-beta.1`.
+- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.29-beta.1`.
 - Si Geode conserva una copia antigua, reinstala el paquete combinado del mismo ID. No instales paquetes separados por plataforma con el mismo ID uno encima del otro.
 - Los ajustes ya guardados pueden conservar valores anteriores: revisa Draw Divide y el perfil seleccionado después de actualizar. Si Draw Divide estaba activado en una versión anterior, se restablece y requiere confirmación para esta versión.
 
@@ -41,6 +41,14 @@ La captura se renueva tras cada visita completa del nodo raíz y se presenta com
 - Al abrir la gráfica, esas métricas se reactivan; el juego continúa llamando a las rutinas originales de Geometry Dash.
 - La selección de brillos cambia a un min-heap de capacidad fija: O(N log K) para conservar los K brillos principales, en lugar de inserciones ordenadas O(N·K).
 - Se añade una prueba determinista de 5.000 candidatos que compara la selección con una referencia estable.
+
+## Diagnóstico de tiempo GPU — v0.10.29
+
+- El perfilador mide el tiempo GPU de la llamada nativa de dibujo mediante GL_EXT_disjoint_timer_query cuando Android anuncia la extensión y proporciona todas las funciones necesarias.
+- Cuatro consultas fijas se reutilizan en rotación; Render lee los resultados de forma asíncrona después de comprobar su disponibilidad.
+- Si el reloj GPU declara una discontinuidad, cambia el contexto EGL o no existe soporte, las muestras afectadas se descartan y la gráfica muestra N/D.
+- Windows e iOS quedan como N/D en esta primera fase; Render no deduce tiempo GPU a partir del tiempo CPU.
+- No sustituye llamadas de dibujo, no cambia estados GL y no llama a glFinish.
 
 ## Perfilador optimizado
 

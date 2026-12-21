@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-20 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.28-beta.1
+Last updated: 2026-12-20 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.29-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -746,3 +746,15 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - Se añadió una prueba determinista de 5.000 candidatos contra `stable_sort` como referencia. Suite host: 43 casos; `validate_mod.py` comprueba el heap y la compuerta de diagnóstico.
 - No se modifica el Director, scheduler, `CCSpriteBatchNode::draw`, jerarquía de escenas, orden Z, input, colisiones ni físicas. RenderCore sigue siendo solo diagnóstico sombra.
 - Estado al crear esta revisión: CI, artefacto y pruebas A/B físicas pendientes. No declarar mejora de FPS hasta medir la misma escena con perfilador cerrado/abierto y confirmar en equipos reales.
+
+
+## 41. Diagnóstico GPU asíncrono — v0.10.29-beta.1 (2026-12-20)
+
+- Primera fase de la hoja de ruta: medición GPU opcional, sin alterar la ruta de dibujo nativa.
+- RenderCapabilities detecta el token exacto GL_EXT_disjoint_timer_query. Android resuelve dinámicamente las funciones EXT con eglGetProcAddress; se exige la totalidad de funciones requeridas y GL_QUERY_COUNTER_BITS_EXT > 0.
+- El medidor usa cuatro query objects fijos en rotación, solo con la gráfica abierta. Evita iniciar una consulta si otra de tiempo ya está activa. Consulta primero disponibilidad y lee después el resultado; descarta muestras ante GL_GPU_DISJOINT_EXT.
+- Las consultas se crean, consultan y liberan desde CCDirector::drawScene, en el hilo/contexto EGL. Al cerrar/reiniciar la gráfica, la liberación queda pendiente para el siguiente ciclo; ante cambio de contexto no se borran nombres GL desde un contexto ajeno.
+- La medición envuelve la llamada nativa CCDirector::drawScene; esa llamada sigue ejecutándose una vez. No se reemplaza el renderer, no se llama a glFinish, no se cambia estado GL, orden Z, shaders, scheduler, simulación, colisiones o físicas.
+- La fila GPU muestra promedio y cantidad de consultas completadas; N/D significa que no hay muestras válidas o que la extensión/funciones no están disponibles. Esta primera implementación es Android-only; Windows/iOS muestran N/D.
+- Se añade src/renderer/GpuTimeWindow.hpp y tres pruebas host; la suite pasa de 43 a 46 casos. CI valida los guards de extensión, lectura asíncrona y ausencia de glFinish.
+- La compilación universal y la prueba física quedan pendientes. No declarar que el Xiaomi 11 Lite 5G NE admite la extensión hasta comprobar TQ ON en ese dispositivo.

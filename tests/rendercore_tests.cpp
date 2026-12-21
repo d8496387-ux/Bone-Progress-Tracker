@@ -5,6 +5,7 @@
 #include "DrawDivideFrameGate.hpp"
 #include "DrawDivideSnapshotGeometry.hpp"
 #include "DisplaySyncPlanner.hpp"
+#include "GpuTimeWindow.hpp"
 
 #include <algorithm>
 #include <array>
@@ -205,12 +206,15 @@ void testGlesCapabilityProbeIsAndroidOnly() {
 
 void testExtensionParsingUsesWholeTokens() {
     std::string_view extensions =
-        "GL_OES_element_index_uint GL_OES_vertex_array_object GL_EXT_other";
+        "GL_OES_element_index_uint GL_OES_vertex_array_object GL_EXT_disjoint_timer_query GL_EXT_other";
     assert(rendercore::hasExtensionToken(
         extensions, "GL_OES_element_index_uint"
     ));
     assert(rendercore::hasExtensionToken(
         extensions, "GL_OES_vertex_array_object"
+    ));
+    assert(rendercore::hasExtensionToken(
+        extensions, "GL_EXT_disjoint_timer_query"
     ));
     assert(!rendercore::hasExtensionToken(
         extensions, "GL_OES_element_index"
@@ -425,6 +429,39 @@ void testTopScoreSelectorMatchesStableReferenceForLargeInput() {
         assert(selector.at(i).value == reference[i].first);
         assert(selector.at(i).score == reference[i].second);
     }
+}
+
+
+void testGpuTimeWindowAveragesCompletedSamples() {
+    rendercore::GpuTimeWindow window;
+    assert(window.addNanoseconds(4'000'000));
+    assert(window.addNanoseconds(6'000'000));
+    auto const result = window.consume();
+    assert(result.sampleCount == 2);
+    assert(std::abs(result.averageMilliseconds - 5.0) < 1.0e-9);
+}
+void testGpuTimeWindowRejectsInvalidSamples() {
+    rendercore::GpuTimeWindow window;
+    assert(!window.addNanoseconds(0));
+    assert(!window.addNanoseconds(
+        rendercore::GpuTimeWindow::kMaximumFrameNanoseconds + 1));
+    auto const result = window.consume();
+    assert(result.sampleCount == 0);
+    assert(result.averageMilliseconds == 0.0);
+}
+void testGpuTimeWindowConsumeStartsANewInterval() {
+    rendercore::GpuTimeWindow window;
+    assert(window.addNanoseconds(7'500'000));
+    auto const first = window.consume();
+    auto const second = window.consume();
+    assert(first.sampleCount == 1);
+    assert(std::abs(first.averageMilliseconds - 7.5) < 1.0e-9);
+    assert(second.sampleCount == 0);
+    assert(second.averageMilliseconds == 0.0);
+    assert(window.addNanoseconds(2'000'000));
+    auto const third = window.consume();
+    assert(third.sampleCount == 1);
+    assert(std::abs(third.averageMilliseconds - 2.0) < 1.0e-9);
 }
 
 void testDrawDividePacerTargetsNinetyHzFromTwoHundredFortyHz() {
@@ -759,6 +796,9 @@ int main() {
     testTopScoreSelectorKeepsTwentyLargestAndStableTies();
     testTopScoreSelectorRejectsInvalidScoresAndOrdersLargestFirst();
     testTopScoreSelectorMatchesStableReferenceForLargeInput();
+    testGpuTimeWindowAveragesCompletedSamples();
+    testGpuTimeWindowRejectsInvalidSamples();
+    testGpuTimeWindowConsumeStartsANewInterval();
     testDrawDividePacerTargetsNinetyHzFromTwoHundredFortyHz();
     testDrawDividePacerUsesPerLoopElapsedTimeWithJitter();
     testDrawDividePacerFailsOpenAndResetsAfterHitch();
@@ -780,6 +820,6 @@ int main() {
     testDrawDivideSnapshotGeometryTracksViewportAndLogicalWindow();
     testDrawDivideSnapshotGeometryRejectsInvalidValuesAndAllowsFloatNoise();
     testDrawDividePacerAcceptsOneThousandFpsCustomTarget();
-    std::cout << "Render platform-neutral tests passed (43 cases).\n";
+    std::cout << "Render platform-neutral tests passed (46 cases).\n";
     return 0;
 }
