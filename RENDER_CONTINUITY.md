@@ -779,5 +779,6 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - El perfil por lote se recopila independientemente del ajuste renderer-shadow-analysis. El resumen muestra hasta ocho índices; no afirma cubrir lotes más allá del índice 7.
 - Tres pruebas host nuevas validan rotación, límite de ocho e índices inválidos; suite total 52 casos.
 - No se modifica orden Z, shaders, blend, jerarquía, colisiones, simulación ni llamadas nativas; esta fase es medición solamente.
+- README, TESTING y la guía de investigación quedaron sincronizados con el perfil por lote en esta misma revisión.
 - Pendiente: compilar todas las matrices, auditar los artefactos descargados y obtener una captura de dispositivo con B0–B2 u otros índices ya separados.
 
