@@ -8,6 +8,7 @@
 #include "GpuTimeWindow.hpp"
 #include "CpuPhaseWindow.hpp"
 #include "GpuBatchProfile.hpp"
+#include "VisibilityBreakdown.hpp"
 
 #include <algorithm>
 #include <array>
@@ -843,6 +844,40 @@ void testGpuBatchProbeRejectsEmptyAndOutOfRangeTargets() {
     assert(!isGpuBatchProbeIndex(0, 3, 3));
 }
 
+
+void testVisibilityRemainderSubtractsMeasuredPhases() {
+    auto const other = rendercore::visibilityRemainderMilliseconds(
+        9.0, 3.0, 1.0, 2.0, 1.0
+    );
+    assert(std::abs(other - 2.0) < 0.0001);
+}
+
+void testVisibilityRemainderIgnoresInvalidPhaseTimes() {
+    auto const other = rendercore::visibilityRemainderMilliseconds(
+        10.0, 2.0, -1.0,
+        std::numeric_limits<double>::quiet_NaN(),
+        3.0
+    );
+    assert(std::abs(other - 5.0) < 0.0001);
+}
+
+void testVisibilityRemainderNeverReturnsNegativeOrNonFinite() {
+    using limits = std::numeric_limits<double>;
+    assert(rendercore::visibilityRemainderMilliseconds(
+        4.0, 3.0, 2.0, 1.0, 1.0
+    ) == 0.0);
+    assert(rendercore::visibilityRemainderMilliseconds(
+        0.0, 0.0, 0.0, 0.0, 0.0
+    ) == 0.0);
+    assert(rendercore::visibilityRemainderMilliseconds(
+        limits::quiet_NaN(), 0.0, 0.0, 0.0, 0.0
+    ) == 0.0);
+    assert(rendercore::visibilityRemainderMilliseconds(
+        limits::infinity(), 0.0, 0.0, 0.0, 0.0
+    ) == 0.0);
+}
+
+
 } // namespace
 
 int main() {
@@ -898,6 +933,9 @@ int main() {
     testGpuBatchProbeRotatesStableIndices();
     testGpuBatchProbeCapsTrackedIndicesAtEight();
     testGpuBatchProbeRejectsEmptyAndOutOfRangeTargets();
-    std::cout << "Render platform-neutral tests passed (52 cases).\n";
+    testVisibilityRemainderSubtractsMeasuredPhases();
+    testVisibilityRemainderIgnoresInvalidPhaseTimes();
+    testVisibilityRemainderNeverReturnsNegativeOrNonFinite();
+    std::cout << "Render platform-neutral tests passed (55 cases).\n";
     return 0;
 }
