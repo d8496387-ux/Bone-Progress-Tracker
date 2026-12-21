@@ -1,5 +1,14 @@
 # Render
 
+## v0.10.33-beta.1
+
+- Amplía el perfil GPU a 112 índices originales de m_batchNodes y corrige la rotación para que B0 también reciba muestras.
+- Muestra los cuatro lotes con mayor promedio ponderado en el historial capturado.
+- Conserva consultas asíncronas y dibujo nativo; no fusiona ni reordena lotes.
+- Añade dos pruebas host; suite total: 56 casos.
+- Culling de partículas, buffers parciales y cambios depth/stencil/batching siguen siendo candidatos condicionados, no optimizaciones activadas.
+
+
 ## v0.10.32-beta.1
 
 - Desglosa el coste CPU de updateVisibility en PRE, AREA, ENTER, PART y REST, con promedios y cantidades de muestras.

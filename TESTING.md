@@ -1,3 +1,14 @@
+## Perfil GPU de los 112 lotes — v0.10.33-beta.1
+
+1. Inicia una captura oculta y juega al menos 30 segundos en el mismo nivel exigente.
+2. Pausa y abre GRAFICA. La línea GPU muestra HOT y hasta cuatro índices con mayor promedio ponderado en el historial conservado.
+3. Cada B# corresponde al índice original de PlayLayer::m_batchNodes, no al orden garantizado de draw calls.
+4. El contador /N es el número de consultas válidas acumuladas para ese lote en las muestras retenidas; compara promedios solo cuando tengan suficientes muestras.
+5. Se inspeccionan hasta 112 entradas. Si el nivel tiene más, el sufijo +N indica cuántas quedan fuera del límite.
+6. No sumes tiempos B ni los compares con GPU S como si pertenecieran al mismo fotograma: se miden en llamadas/fotogramas distintos.
+
+La rotación usa un contador separado de las muestras de escena completa; B0 ya no queda excluido por coincidir con los fotogramas 0, 8, 16, etc. El informe agrega hasta 48 ventanas para evitar que un lote desaparezca por no haber sido consultado en el último intervalo corto.
+
 ## Desglose CPU de visibilidad — v0.10.32-beta.1
 
 1. Instala la versión nueva y entra en el mismo nivel exigente que usaste para la captura anterior.

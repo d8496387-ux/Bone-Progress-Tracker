@@ -206,11 +206,11 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (55 cases)." not in tests_source:
+if "Render platform-neutral tests passed (56 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (55 cases)." not in tests_source:
+if "Render platform-neutral tests passed (56 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
@@ -234,11 +234,18 @@ if '#include "GpuBatchProfile.hpp"' not in tests_source or '#include "renderer/G
     raise SystemExit("GPU batch profile helper include/test wiring is incomplete")
 for batch_test in (
     "testGpuBatchProbeRotatesStableIndices",
-    "testGpuBatchProbeCapsTrackedIndicesAtEight",
+    "testGpuBatchProbeCoversOneHundredTwelveStableIndices",
+    "testGpuBatchProbeSequenceAdvancesOnlyOnEligibleFrames",
     "testGpuBatchProbeRejectsEmptyAndOutOfRangeTargets",
 ):
     if f"{batch_test}();" not in tests_source or f"void {batch_test}(" not in tests_source:
         raise SystemExit(f"GPU batch profile regression test missing: {batch_test}")
+if "kGpuBatchProfileCapacity = 112;" not in (ROOT / "src/renderer/GpuBatchProfile.hpp").read_text(encoding="utf-8"):
+    raise SystemExit("GPU batch profiler must cover 112 original m_batchNodes indices")
+if "gpuBatchProbeIndex(\n                        g_gpuBatchProbeSequence++" not in main_source:
+    raise SystemExit("Batch probe rotation must advance independently of whole-scene samples")
+if "TopScoreSelector<std::size_t, 4>" not in main_source or "batchWeightedMs" not in main_source:
+    raise SystemExit("GPU batch report must rank weighted history rather than only the latest interval")
 if ("g_gpuBatchProfileNodes[i] != this" not in main_source
     or "beginGpuRegionTimer(g_gpuBatchTimeWindows[i])" not in main_source
     or "B%u:%.2f/%u" not in main_source):

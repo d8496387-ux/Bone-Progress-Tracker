@@ -1,3 +1,16 @@
+## Candidatos gráficos añadidos tras la captura de 112 lotes — 2026-12-21
+
+Estas propuestas son hipótesis de optimización posteriores al perfilado. No se activan en esta revisión.
+
+| Candidato | Condición para investigarlo | Riesgo / criterio de aceptación |
+|---|---|---|
+| Culling de partículas fuera de pantalla | Medir el coste CPU de calcular límites por sistema y compararlo con el coste GPU de dibujar sistemas completamente fuera del viewport. | La simulación `update(dt)` debe ejecutarse con el delta original; solo podría omitirse el draw de sistemas demostrablemente invisibles. No cambiar jerarquía, orden de visita ni estado de los sistemas. Aceptar solo si el ahorro GPU repetido supera el coste CPU del análisis y no aparecen partículas tardías al cambiar cámara, zoom, portal o gravedad. |
+| Actualización parcial de buffers | Primero demostrar con una captura externa del driver que `glBufferData`, `glBufferSubData`, mapeos o esperas/sincronizaciones de buffers son parte relevante del tiempo. | No interceptar ni cambiar uploads de Cocos por intuición. Exigir ownership del buffer, rango modificado y política de sincronización conocidos; comparar visualmente y medir stutter antes/después. |
+| Descartar profundidad/stencil | Verificar por framebuffer y fase qué attachments existen, si los tests están habilitados y si algún shader/efecto depende de ellos. | No deshabilitar estado GL global. Solo sería candidato en un contexto aislado con estado restaurado exactamente y comparación visual idéntica; el beneficio podría ser nulo en hardware donde esas pruebas ya sean baratas. |
+| Fusionar lotes compatibles | Confirmar compatibilidad de lotes adyacentes y medir que el ahorro de llamadas/estado supera el coste de preparar geometría y texturas. | Preservar índice/orden, parent, shader, cámara, transform, vertex Z, Z-order, blend y límite de texturas. El planner actual es sombra; no autoriza sustituir draws nativos. |
+
+**Orden recomendado:** terminar la cobertura de los 112 índices; inspeccionar los lotes que acumulan tiempo; usar Android GPU Inspector o una herramienta equivalente para comprobar overdraw, uploads y estado del pipeline; solo entonces prototipar un candidato aislado con rollback. Ninguna de estas técnicas debe activarse globalmente por una única captura.
+
 ## Fase 3 — desglose CPU de PlayLayer::updateVisibility (v0.10.32-beta.1)
 
 - Se cronometra la llamada superior PlayLayer::updateVisibility y, dentro de ella, cuatro subrutinas: GJBaseGameLayer::preUpdateVisibility (PRE), processAreaEffects (AREA), updateEnterEffects (ENTER) y updateParticles (PART).

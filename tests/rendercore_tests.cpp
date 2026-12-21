@@ -824,14 +824,36 @@ void testGpuBatchProbeRotatesStableIndices() {
     assert(!isGpuBatchProbeIndex(0, 1, 3));
 }
 
-void testGpuBatchProbeCapsTrackedIndicesAtEight() {
+void testGpuBatchProbeCoversOneHundredTwelveStableIndices() {
     using rendercore::gpuBatchProbeIndex;
+    using rendercore::isGpuBatchProbeIndex;
     using rendercore::kGpuBatchProfileCapacity;
-    assert(kGpuBatchProfileCapacity == 8);
-    assert(gpuBatchProbeIndex(8, 12) == 0);
-    assert(gpuBatchProbeIndex(9, 12) == 1);
-    assert(gpuBatchProbeIndex(7, 12) == 7);
-    assert(!rendercore::isGpuBatchProbeIndex(8, 0, 12));
+    assert(kGpuBatchProfileCapacity == 112);
+    assert(gpuBatchProbeIndex(0, 112) == 0);
+    assert(gpuBatchProbeIndex(7, 112) == 7);
+    assert(gpuBatchProbeIndex(8, 112) == 8);
+    assert(gpuBatchProbeIndex(111, 112) == 111);
+    assert(gpuBatchProbeIndex(112, 112) == 0);
+    assert(gpuBatchProbeIndex(113, 112) == 1);
+    assert(isGpuBatchProbeIndex(111, 111, 112));
+    assert(!isGpuBatchProbeIndex(112, 0, 112));
+}
+
+void testGpuBatchProbeSequenceAdvancesOnlyOnEligibleFrames() {
+    using rendercore::gpuBatchProbeIndex;
+    std::uint64_t batchSequence = 0;
+    std::array<std::size_t, 7> selected{};
+    std::size_t selectedCount = 0;
+    // Scene-wide sample frame zero is excluded; the first eligible frame
+    // still selects B0 because it owns an independent sequence.
+    for (std::uint64_t frame = 0; frame < 8; ++frame) {
+        if ((frame % 8u) == 0u) continue;
+        selected[selectedCount++] = gpuBatchProbeIndex(batchSequence++, 112);
+    }
+    assert(selectedCount == selected.size());
+    for (std::size_t i = 0; i < selected.size(); ++i) {
+        assert(selected[i] == i);
+    }
 }
 
 void testGpuBatchProbeRejectsEmptyAndOutOfRangeTargets() {
@@ -931,11 +953,12 @@ int main() {
     testCpuPhaseWindowRejectsInvalidSamples();
     testCpuPhaseWindowConsumeStartsANewInterval();
     testGpuBatchProbeRotatesStableIndices();
-    testGpuBatchProbeCapsTrackedIndicesAtEight();
+    testGpuBatchProbeCoversOneHundredTwelveStableIndices();
+    testGpuBatchProbeSequenceAdvancesOnlyOnEligibleFrames();
     testGpuBatchProbeRejectsEmptyAndOutOfRangeTargets();
     testVisibilityRemainderSubtractsMeasuredPhases();
     testVisibilityRemainderIgnoresInvalidPhaseTimes();
     testVisibilityRemainderNeverReturnsNegativeOrNonFinite();
-    std::cout << "Render platform-neutral tests passed (55 cases).\n";
+    std::cout << "Render platform-neutral tests passed (56 cases).\n";
     return 0;
 }

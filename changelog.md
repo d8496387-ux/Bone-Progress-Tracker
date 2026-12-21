@@ -1,3 +1,13 @@
+## v0.10.33-beta.1 — cobertura GPU de los 112 lotes
+
+- Amplía el sondeo GPU por índice original de `m_batchNodes` de 8 a 112 entradas.
+- Separa la rotación de lotes del contador de fotogramas de escena completa; B0 y los índices múltiplos de ocho ya no quedan privados de muestras.
+- Muestra los cuatro lotes con mayor promedio ponderado de tiempo GPU en el historial retenido, en vez de depender solo del último intervalo.
+- Mantiene consultas asíncronas y dibujo nativo; los tiempos B son por llamada, no son aditivos.
+- Añade pruebas host para cobertura de 112 índices y rotación independiente. Suite: 56 casos.
+- Incorpora culling de partículas invisibles, buffers parciales, descarte depth/stencil y fusión de lotes como hipótesis condicionadas; ninguna se activa.
+- No cambia simulación, actualización de partículas, orden Z, shaders, colisiones ni físicas.
+
 ## v0.10.32-beta.1 — desglose CPU de updateVisibility
 
 - Añade medición independiente de preUpdateVisibility, processAreaEffects, updateEnterEffects y updateParticles dentro de PlayLayer::updateVisibility.

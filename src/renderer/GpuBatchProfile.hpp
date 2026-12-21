@@ -5,7 +5,9 @@
 
 namespace rendercore {
 
-constexpr std::size_t kGpuBatchProfileCapacity = 8;
+// The observed stress level exposes 112 entries in PlayLayer::m_batchNodes.
+// Track the full list without changing the native draw path.
+constexpr std::size_t kGpuBatchProfileCapacity = 112;
 constexpr std::size_t kNoGpuBatchProfileIndex = kGpuBatchProfileCapacity;
 
 constexpr std::size_t gpuBatchProbeIndex(

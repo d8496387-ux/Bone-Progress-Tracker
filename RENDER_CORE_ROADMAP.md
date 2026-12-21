@@ -43,6 +43,16 @@ La ruta de dibujo nativa de Geometry Dash continúa siendo la única que dibuja 
 - Consultas de solo lectura: no modifica bindings, shaders, buffers, blend state, viewport ni consume `glGetError`.
 - Pruebas host cubren el parseo de tokens de extensión y los motivos de bloqueo del planner.
 
+## Candidatos de reducción de trabajo — sujetos a evidencia
+
+Antes del backend propio se investigarán, solo si las mediciones lo justifican:
+- Culling del draw de partículas completamente fuera de pantalla, sin saltar su update ni cambiar orden; comparar ahorro GPU frente al coste CPU de calcular límites.
+- Actualizaciones parciales de buffers únicamente si una captura del driver identifica uploads o sincronizaciones costosas.
+- Descartar profundidad/stencil solo en una fase/framebuffer donde se demuestre que esos tests no intervienen y el estado pueda restaurarse exactamente.
+- Fusión de lotes solo para entradas adyacentes con equivalencia completa de estado; el orden Z y de visita siguen siendo barreras inviolables.
+
+Ninguna propuesta cambia el renderer nativo en esta etapa. Exige medición A/B, validación visual y rollback.
+
 ## Próximas fases — todavía no implementadas
 
 3. **Captura de geometría:** estudiar el layout real de vértices/índices y estados de atlas de GD 2.2.1. No suponer el layout de otra versión de Cocos.

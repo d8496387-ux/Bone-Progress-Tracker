@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-21 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.32-beta.1
+Last updated: 2026-12-21 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.33-beta.1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -116,6 +116,9 @@ After a verified delivery, ask the user to confirm the installed mod version in 
 Do not ask the user to repeat environment details already recorded here. Keep explanations in Spanish unless the user changes language. Be direct, distinguish compile success from device testing, and never claim unconfirmed results.
 
 ## 9. Change log
+
+- 2026-12-21: v0.10.33-beta.1 expands GPU batch timing from 8 to 112 original m_batchNodes indices, decouples batch rotation from the every-eighth whole-scene sample so B0 can receive samples, and ranks the four highest weighted per-call batch averages over the retained 48-sample history. Adds host tests for 112-index coverage and eligible-frame rotation (56 total). Records particle draw culling, partial buffer updates, depth/stencil discard and compatible-batch merging as evidence-gated research only; none is enabled. Preserves native draw, updates, Z-order, shaders, physics and collisions. CI/build result pending at commit creation.
+
 
 - 2026-12-17: Added this continuity file. Corrected `mod.json` and both workflow Geode-version assertions from `v6.1.0` to `6.1.0`, based on the failure in run `50210263945` and the Geode v6.1.0 CMake check. The resulting `v0.10.1-test.2` Android64 package passed run `50212493568` and was verified.
 - 2026-12-17: Prepared `v0.10.1-test.3`: bumped `mod.json`; changed the HUD to read Geode's loaded version through `Mod::get()->getVersion().toVString()`; synchronized README, about, changelog, testing, and build instructions; restricted the Render build workflow to branch `render`; and added a check that the numeric CMake base version matches the manifest version. Actions run `50214310440` completed successfully for this source commit. The inner package hash and size are recorded in the version history above; device testing remains pending.

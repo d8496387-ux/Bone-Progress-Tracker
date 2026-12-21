@@ -188,6 +188,7 @@ bool g_performanceCaptureEnabled = false;
 bool g_gpuCaptureThisFrame = false;
 bool g_gpuMeasureWholeSceneThisFrame = false;
 std::uint32_t g_gpuCaptureFrameCounter = 0;
+std::uint64_t g_gpuBatchProbeSequence = 0;
 void discardGpuTimingWindows() noexcept {
     g_gpuTimeWindow.discard();
     for (auto& window : g_gpuBatchTimeWindows) window.discard();
@@ -1908,6 +1909,7 @@ void resetPerformanceCaptureData() {
     g_gpuBatchProfileNodes.fill(nullptr);
     g_gpuBatchProfileNodeCount = 0;
     g_gpuCaptureFrameCounter = 0;
+    g_gpuBatchProbeSequence = 0;
     g_gpuCaptureThisFrame = false;
     g_gpuMeasureWholeSceneThisFrame = false;
     g_gpuBatchProbeTarget = 0;
@@ -2028,33 +2030,57 @@ void updatePerformanceGraph() {
     auto const trackedBatchCount = std::min<std::size_t>(
         latest.gpuBatchProfileNodeCount, rendercore::kGpuBatchProfileCapacity
     );
-    std::size_t batchGpuOffset = 0;
+    std::array<double, rendercore::kGpuBatchProfileCapacity> batchWeightedMs{};
+    std::array<std::uint64_t, rendercore::kGpuBatchProfileCapacity> batchSamples{};
+    // Aggregate retained gameplay history; a 0.5 s interval is too short
+    // to produce a sample for every batch when the list contains 112 entries.
+    for (std::size_t sampleOffset = 0; sampleOffset < count; ++sampleOffset) {
+        auto const sampleIndex = (first + sampleOffset) % kPerformanceSampleCapacity;
+        auto const& historical = g_performanceSamples[sampleIndex];
+        auto const historicalBatchCount = std::min<std::size_t>(
+            historical.gpuBatchProfileNodeCount,
+            rendercore::kGpuBatchProfileCapacity
+        );
+        for (std::size_t i = 0; i < historicalBatchCount; ++i) {
+            auto const samples = historical.gpuBatchSampleCounts[i];
+            auto const milliseconds = historical.gpuBatchMs[i];
+            if (samples == 0 || !std::isfinite(milliseconds) || milliseconds <= 0.0)
+                continue;
+            batchWeightedMs[i] += milliseconds * static_cast<double>(samples);
+            batchSamples[i] += samples;
+        }
+    }
+
+    rendercore::TopScoreSelector<std::size_t, 4> hottestBatches;
     for (std::size_t i = 0; i < trackedBatchCount; ++i) {
-        if (batchGpuOffset >= sizeof(batchGpu)) break;
-        int written = 0;
-        if (latest.gpuBatchSampleCounts[i] > 0) {
-            written = std::snprintf(
-                batchGpu + batchGpuOffset, sizeof(batchGpu) - batchGpuOffset,
-                "B%u:%.2f/%u%s",
-                static_cast<unsigned int>(i), latest.gpuBatchMs[i],
-                latest.gpuBatchSampleCounts[i],
-                i + 1 < trackedBatchCount ? " " : ""
-            );
-        }
-        else {
-            written = std::snprintf(
-                batchGpu + batchGpuOffset, sizeof(batchGpu) - batchGpuOffset,
-                "B%u:--%s", static_cast<unsigned int>(i),
-                i + 1 < trackedBatchCount ? " " : ""
-            );
-        }
+        if (batchSamples[i] == 0) continue;
+        hottestBatches.insert(
+            i, batchWeightedMs[i] / static_cast<double>(batchSamples[i])
+        );
+    }
+    hottestBatches.sortDescending();
+
+    std::size_t batchGpuOffset = 0;
+    for (std::size_t rank = 0; rank < hottestBatches.size(); ++rank) {
+        if (batchGpuOffset >= sizeof(batchGpu) - 1) break;
+        auto const& entry = hottestBatches.at(rank);
+        auto const index = entry.value;
+        auto const averageMs = batchWeightedMs[index]
+            / static_cast<double>(batchSamples[index]);
+        int written = std::snprintf(
+            batchGpu + batchGpuOffset, sizeof(batchGpu) - batchGpuOffset,
+            "%sB%zu:%.2f/%llu",
+            rank == 0 ? "HOT " : " ",
+            index, averageMs,
+            static_cast<unsigned long long>(batchSamples[index])
+        );
         if (written <= 0) break;
         batchGpuOffset = std::min(
             sizeof(batchGpu) - 1,
             batchGpuOffset + static_cast<std::size_t>(written)
         );
     }
-    if (trackedBatchCount == 0) {
+    if (hottestBatches.size() == 0) {
         std::snprintf(batchGpu, sizeof(batchGpu), "BATCH N/D");
     }
     else if (latest.gpuBatchProfileNodeCount > trackedBatchCount
@@ -3176,9 +3202,20 @@ class $modify(RenderDirector, CCDirector) {
         if (g_gpuCaptureThisFrame) {
             auto const sequence = g_gpuCaptureFrameCounter++;
             g_gpuMeasureWholeSceneThisFrame = (sequence % 8u) == 0u;
-            g_gpuBatchProbeTarget = static_cast<std::uint32_t>(
-                rendercore::gpuBatchProbeIndex(sequence, g_gpuBatchProfileNodeCount)
-            );
+            if (g_gpuMeasureWholeSceneThisFrame) {
+                g_gpuBatchProbeTarget = static_cast<std::uint32_t>(
+                    rendercore::kNoGpuBatchProfileIndex
+                );
+            }
+            else {
+                // Advance only on frames eligible for a batch probe. This keeps
+                // B0 and every eighth index from colliding with scene samples.
+                g_gpuBatchProbeTarget = static_cast<std::uint32_t>(
+                    rendercore::gpuBatchProbeIndex(
+                        g_gpuBatchProbeSequence++, g_gpuBatchProfileNodeCount
+                    )
+                );
+            }
         }
         prepareGpuTimerForCapture();
 
