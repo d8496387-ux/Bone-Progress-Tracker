@@ -116,6 +116,8 @@ After a verified delivery, ask the user to confirm the installed mod version in 
 Do not ask the user to repeat environment details already recorded here. Keep explanations in Spanish unless the user changes language. Be direct, distinguish compile success from device testing, and never claim unconfirmed results.
 
 ## 9. Change log
+- 2026-12-21: Follow-up documentation formatting fix for v0.10.34-beta.1: separate the new particle-culling headings from the preceding README, TESTING and research headings with proper line breaks. No runtime code changed.
+
 - 2026-12-21: v0.10.33-beta.1 universal and combined-package workflows did not complete: Android/Windows and host validation passed, but both iOS runners were cancelled and merge/package steps were skipped. No complete universal ZIP or three-platform package was produced.
 - 2026-12-21: v0.10.34-beta.1 adds opt-in, default-off particle draw culling for individual non-batched systems only. It computes bounds from live particle positions/sizes and emitter world basis; fails open for custom cameras, grids, non-2D rotations, nonzero vertex depth, disconnected scenes, invalid data and uninitialized Free-position origins. Native particle update and dt remain untouched. Work is capped at 8,192 particles and 256 systems per Director frame. Adds six host tests and profiler counters for checks/skips/scanned particles/CPU cost. Device A/B and visual validation remain pending at commit creation.
 

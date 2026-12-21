@@ -1,4 +1,6 @@
-## Candidatos gráficos añadidos tras la captura de 112 lotes — 2026-12-21## Prototipo v0.10.34-beta.1 — culling de partículas fuera de pantalla
+## Candidatos gráficos añadidos tras la captura de 112 lotes — 2026-12-21
+
+## Prototipo v0.10.34-beta.1 — culling de partículas fuera de pantalla
 
 - Añade un prototipo opt-in y desactivado por defecto en el draw de CCParticleSystemQuad.
 - Solo omite sistemas individuales no agrupados en CCParticleBatchNode cuando el AABB de todas sus partículas activas queda fuera del viewport más un margen de 160 puntos.

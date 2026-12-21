@@ -1,4 +1,6 @@
-## Desglose CPU de visibilidad — v0.10.32-beta.1## Culling experimental de partículas — v0.10.34-beta.1
+## Desglose CPU de visibilidad — v0.10.32-beta.1
+
+## Culling experimental de partículas — v0.10.34-beta.1
 
 El ajuste opt-in, desactivado por defecto, omite únicamente el draw de sistemas individuales que estén completamente fuera del viewport ampliado. La actualización nativa y el dt original se mantienen. Los sistemas batched, cámaras o grids no estándar, jerarquías fuera de la escena activa y datos no verificables pasan por el dibujo original.
 

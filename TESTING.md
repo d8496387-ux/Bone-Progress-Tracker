@@ -1,4 +1,6 @@
-## Perfil GPU de los 112 lotes — v0.10.33-beta.1## Culling experimental de partículas — v0.10.34-beta.1
+## Perfil GPU de los 112 lotes — v0.10.33-beta.1
+
+## Culling experimental de partículas — v0.10.34-beta.1
 
 1. Deja **Culling de particulas fuera de pantalla** desactivado y captura 30–60 segundos en el mismo tramo de un nivel exigente. Guarda GPU S, FPS, frame time y la fila PARTICLE CULL.
 2. Activa el ajuste en Geode, reinicia la captura y repite exactamente el mismo tramo, con el mismo refresco y perfil.
