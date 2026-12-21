@@ -284,7 +284,7 @@ El análisis del culling experimental hacía una transformación de cuatro esqui
 
 ### Validación de seguridad
 
-- Tres tests host nuevos validan el schedule 1,4,8,...; la equivalencia con una referencia independiente de cuatro esquinas para matrices identity/rotación/reflexión/escala/shear; y que colocar una partícula visible en cualquier índice dentro de 32 no permite descartar el sistema.
+- Cuatro tests host nuevos validan el schedule 1,4,8,...; la equivalencia con una referencia independiente de cuatro esquinas para matrices identity/rotación/reflexión/escala/shear; que colocar una partícula visible en cualquier índice dentro de 32 no permite descartar el sistema; y grandes coordenadas con cancelación.
 - El culling continúa opt-in/OFF por defecto. No se afirma mejora de FPS hasta A/B en el dispositivo.
 - Si el perfil muestra que el coste CPU del culling aún supera el tiempo GPU ahorrado, debe permanecer desactivado.
 
