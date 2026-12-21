@@ -1994,7 +1994,7 @@ void resetPerformanceCaptureData() {
     g_visibilityAreaCallMs = 0.0;
     g_visibilityParticleCallMs = 0.0;
     g_visibilityMs = 0.0;
-    g_moveActionsMs = 0.0;    g_visibilityMs = 0.0;
+    g_moveActionsMs = 0.0;
     g_particleCullCpuWindow.discard();
     g_particleCullChecks = 0;
     g_particleCullSkipped = 0;
@@ -2247,8 +2247,19 @@ void updatePerformanceGraph() {
     if (g_performanceGraphMetrics) {
         setPerformanceGraphLabel(g_performanceGraphMetrics, metrics, 0.50f);
     }
+    if (g_performanceGraphParticleCull) {
+        char cullText[192] = {};
+        std::snprintf(cullText,sizeof(cullText),
+            "PARTICLE CULL %s | TEST %u SKIP %u SCAN %u CPU %.3f/%.3f ms x%u | BUDGET %u",
+            g_cachedCullOffscreenParticles?"ON":"OFF",
+            latest.particleCullChecks,latest.particleCullSkipped,
+            latest.particleCullScannedParticles,latest.particleCullCpuMs,
+            latest.particleCullCpuPeakMs,latest.particleCullCpuCalls,
+            latest.particleCullBudgetExhausted);
+        setPerformanceGraphLabel(g_performanceGraphParticleCull,cullText,0.42f);
+    }
     if (g_performanceGraphVisibility) {
-        char visibility[256] = {};    if (g_performanceGraphParticleCull) {
+        char visibility[256] = {};
         char cullText[192] = {};
         std::snprintf(cullText,sizeof(cullText),
             "PARTICLE CULL %s | TEST %u SKIP %u SCAN %u CPU %.3f/%.3f ms x%u | BUDGET %u",
@@ -3426,7 +3437,7 @@ class $modify(RenderDirector, CCDirector) {
         // It calculates delta time, updates the native scheduler once, handles
         // scene transitions, clears/presents the framebuffer and increments frames.
         // Render only replaces the root scene's visit with a cached full-frame sprite.
-        bool const gpuTimerStarted = beginGpuFrameTimer();        g_particleCullScanBudgetRemaining = kParticleCullScanBudgetPerFrame;
+        g_particleCullScanBudgetRemaining = kParticleCullScanBudgetPerFrame;
         g_particleCullSystemBudgetRemaining = kParticleCullSystemBudgetPerFrame;
         bool const gpuTimerStarted = beginGpuFrameTimer();
         g_drawDivideVisitRoot = runningScene;

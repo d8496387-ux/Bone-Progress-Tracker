@@ -379,5 +379,14 @@ for particle_cull_test in (
     if tests_source.find(f"void {particle_cull_test}(") > test_main_position:
         raise SystemExit(f"Particle culling test must be defined before main(): {particle_cull_test}")
 
+
+main_graph_position = main_source.find("void updatePerformanceGraph()")
+cull_graph_position = main_source.find("if (g_performanceGraphParticleCull)", main_graph_position)
+visibility_graph_position = main_source.find("if (g_performanceGraphVisibility)", main_graph_position)
+if not (main_graph_position >= 0 and 0 <= cull_graph_position < visibility_graph_position):
+    raise SystemExit("Particle cull graph label must be a separate block before the visibility row")
+if main_source.count("bool const gpuTimerStarted = beginGpuFrameTimer();") != 1:
+    raise SystemExit("The Director must declare exactly one whole-scene GPU timer per frame")
+
 print(f"{version}")
 print(f"Validated {len(settings)} settings; Android ARM64 + Windows x64 metadata and platform guards are consistent.", file=sys.stderr)

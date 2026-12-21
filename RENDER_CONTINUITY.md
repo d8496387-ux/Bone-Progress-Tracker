@@ -116,6 +116,8 @@ After a verified delivery, ask the user to confirm the installed mod version in 
 Do not ask the user to repeat environment details already recorded here. Keep explanations in Spanish unless the user changes language. Be direct, distinguish compile success from device testing, and never claim unconfirmed results.
 
 ## 9. Change log
+- 2026-12-21: v0.10.34-beta.1 second CI attempt: host validation and tests passed, but Android/iOS compilation found malformed main.cpp integration: particle-cull graph nested in visibility block, duplicate whole-scene GPU timer declaration, and duplicated visibility reset. Fix sibling graph block and timer placement; validator now checks graph block order and exactly one whole-scene timer.
+
 - 2026-12-21: v0.10.34-beta.1 host test scope fix: the six new ParticleCull regression test definitions had been inserted inside main() and are moved into the anonymous namespace before main(). The validator now guards this placement so future tests cannot regress. Runtime code unchanged.
 
 - 2026-12-21: Follow-up documentation formatting fix for v0.10.34-beta.1: separate the new particle-culling headings from the preceding README, TESTING and research headings with proper line breaks. No runtime code changed.
