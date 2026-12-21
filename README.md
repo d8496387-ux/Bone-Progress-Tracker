@@ -42,6 +42,10 @@ La captura se renueva tras cada visita completa del nodo raíz y se presenta com
 - La selección de brillos cambia a un min-heap de capacidad fija: O(N log K) para conservar los K brillos principales, en lugar de inserciones ordenadas O(N·K).
 - Se añade una prueba determinista de 5.000 candidatos que compara la selección con una referencia estable.
 
+## Perfilador optimizado
+
+El análisis de lotes y los cronómetros detallados se activan solo al abrir la gráfica. Al cerrarla, Render no recorre `m_batchNodes`, no guarda muestras históricas ni consulta el reloj para esos cronómetros; las rutinas originales, FPS/TPS y el gobernador siguen activos. Al reabrirla, empieza un historial limpio. La selección de brillos usa un min-heap fijo O(N log K) y conserva los mismos candidatos top-K con empates estables.
+
 RenderCore sigue siendo un analizador en sombra: sus candidatos y ahorros teóricos no se presentan como fusiones reales de draw calls.
 
 ## Compatibilidad de plataforma
