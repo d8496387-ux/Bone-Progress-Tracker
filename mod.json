@@ -7,7 +7,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.29-beta.1",
+  "version": "v0.10.30-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
   "links": {
@@ -177,7 +177,7 @@
     },
     "renderer-shadow-analysis": {
       "name": "RenderCore: análisis de lotes GLES 2.0",
-      "description": "Solo inspecciona m_batchNodes cuando la gráfica de rendimiento está abierta. Muestra bloqueos, resumen Z y secuencia como diagnóstico sombra; al cerrar la gráfica se detienen el recorrido de lotes y los cronómetros detallados. No afirma el orden real de visita ni sustituye el renderizado nativo.",
+      "description": "Durante una captura iniciada desde GRAFICA, inspecciona m_batchNodes una vez por segundo y recoge tiempos GPU con el panel oculto. Al pausar puedes abrir el informe sin perder las muestras. El análisis de lotes sigue siendo diagnóstico sombra; no afirma el orden real de visita ni sustituye el renderizado nativo.",
       "type": "bool",
       "default": true
     },
