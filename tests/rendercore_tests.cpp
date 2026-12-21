@@ -6,6 +6,7 @@
 #include "DrawDivideSnapshotGeometry.hpp"
 #include "DisplaySyncPlanner.hpp"
 #include "GpuTimeWindow.hpp"
+#include "CpuPhaseWindow.hpp"
 
 #include <algorithm>
 #include <array>
@@ -771,6 +772,43 @@ void testDrawDividePacerFailsOpenAndResetsAfterHitch() {
     assert(pacer.shouldRender(1.0 / 60.0, 0.0));
 }
 
+void testCpuPhaseWindowAveragesAndTracksPeak() {
+    rendercore::CpuPhaseWindow window;
+    assert(window.addMilliseconds(1.0));
+    assert(window.addMilliseconds(3.0));
+    auto const result = window.consume();
+    assert(result.sampleCount == 2);
+    assert(std::abs(result.averageMilliseconds - 2.0) < 0.0001);
+    assert(std::abs(result.peakMilliseconds - 3.0) < 0.0001);
+}
+
+void testCpuPhaseWindowRejectsInvalidSamples() {
+    rendercore::CpuPhaseWindow window;
+    assert(!window.addMilliseconds(0.0));
+    assert(!window.addMilliseconds(-1.0));
+    assert(!window.addMilliseconds(std::numeric_limits<double>::quiet_NaN()));
+    assert(!window.addMilliseconds(std::numeric_limits<double>::infinity()));
+    assert(window.addMilliseconds(2.0));
+    auto const result = window.consume();
+    assert(result.sampleCount == 1);
+    assert(std::abs(result.averageMilliseconds - 2.0) < 0.0001);
+}
+
+void testCpuPhaseWindowConsumeStartsANewInterval() {
+    rendercore::CpuPhaseWindow window;
+    assert(window.addMilliseconds(4.0));
+    auto const first = window.consume();
+    assert(first.sampleCount == 1);
+    auto const empty = window.consume();
+    assert(empty.sampleCount == 0);
+    assert(empty.averageMilliseconds == 0.0);
+    assert(empty.peakMilliseconds == 0.0);
+    assert(window.addMilliseconds(6.0));
+    auto const second = window.consume();
+    assert(second.sampleCount == 1);
+    assert(std::abs(second.averageMilliseconds - 6.0) < 0.0001);
+}
+
 } // namespace
 
 int main() {
@@ -820,6 +858,9 @@ int main() {
     testDrawDivideSnapshotGeometryTracksViewportAndLogicalWindow();
     testDrawDivideSnapshotGeometryRejectsInvalidValuesAndAllowsFloatNoise();
     testDrawDividePacerAcceptsOneThousandFpsCustomTarget();
-    std::cout << "Render platform-neutral tests passed (46 cases).\n";
+    testCpuPhaseWindowAveragesAndTracksPeak();
+    testCpuPhaseWindowRejectsInvalidSamples();
+    testCpuPhaseWindowConsumeStartsANewInterval();
+    std::cout << "Render platform-neutral tests passed (49 cases).\\n";
     return 0;
 }
