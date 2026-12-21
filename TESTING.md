@@ -1,3 +1,14 @@
+## Desglose CPU de visibilidad — v0.10.32-beta.1
+
+1. Instala la versión nueva y entra en el mismo nivel exigente que usaste para la captura anterior.
+2. Abre pausa → GRAFICA → INICIAR CAPTURA.
+3. Cierra GRAFICA, reanuda y juega entre 20 y 30 segundos.
+4. Vuelve a pausar y abre GRAFICA. Lee el renglón VIS: PRE, AREA, ENTER, PART y REST.
+5. Cada campo muestra promedio en ms por actualización y cantidad de muestras. Un `--` o `0` indica que no hubo muestras válidas de esa fase en el intervalo.
+6. REST representa el tiempo que quedó fuera de las cuatro rutinas medidas. No es una función única y no debe interpretarse como un componente independiente del motor.
+
+PRE = preUpdateVisibility; AREA = processAreaEffects; ENTER = updateEnterEffects; PART = updateParticles. Estos cuatro bloques son llamadas internas observadas dentro de PlayLayer::updateVisibility. Se miden sin omitir ni duplicar ninguna llamada original.
+
 ## Perfil GPU por lote — v0.10.31-beta.1
 
 1. Inicia una captura oculta y juega al menos 20–30 segundos.

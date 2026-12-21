@@ -1,5 +1,11 @@
 # Render
 
+## v0.10.32-beta.1
+
+- Desglosa el coste CPU de updateVisibility en PRE, AREA, ENTER, PART y REST, con promedios y cantidades de muestras.
+- Solo cronometra durante captura activa; no altera culling, objetos, cámara, orden Z, shaders ni simulación.
+- Añade tres pruebas host; suite total: 55 casos.
+
 ## v0.10.31-beta.1
 
 - Muestra el coste GPU de cada uno de los primeros ocho índices de m_batchNodes (B0–B7) por separado, con muestras rotatorias y estables.

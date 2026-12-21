@@ -1,3 +1,13 @@
+## v0.10.32-beta.1 — desglose CPU de updateVisibility
+
+- Añade medición independiente de preUpdateVisibility, processAreaEffects, updateEnterEffects y updateParticles dentro de PlayLayer::updateVisibility.
+- Muestra PRE, AREA, ENTER, PART y REST en una nueva fila VIS del perfilador; cada dato es promedio por actualización / cantidad de muestras.
+- REST se calcula como el tiempo total de updateVisibility menos las fases medidas, con límite inferior cero y validación de valores no finitos.
+- Las consultas de reloj se ejecutan únicamente durante una captura activa; la actualización original y sus subrutinas se llaman sin cambios.
+- La firma processAreaEffects distingue gd::vector (GD 2.2081) de std::vector (GD 2.2091) según GEODE_COMP_GD_VERSION.
+- Se añaden tres pruebas host del residual de visibilidad. Suite host: 55 casos.
+- No se modifica el culling, el orden de objetos, orden Z, shaders, físicas, colisiones ni la ruta de dibujo.
+
 ## v0.10.31-beta.1 — GPU por lote individual
 
 - Sustituye el promedio agregado de lotes por ventanas independientes B0–B7, asociadas a los índices originales de PlayLayer::m_batchNodes.

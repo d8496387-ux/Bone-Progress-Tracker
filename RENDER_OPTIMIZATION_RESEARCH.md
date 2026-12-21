@@ -1,3 +1,19 @@
+## Fase 3 — desglose CPU de PlayLayer::updateVisibility (v0.10.32-beta.1)
+
+- Se cronometra la llamada superior PlayLayer::updateVisibility y, dentro de ella, cuatro subrutinas: GJBaseGameLayer::preUpdateVisibility (PRE), processAreaEffects (AREA), updateEnterEffects (ENTER) y updateParticles (PART).
+- En Geometry Dash 2.2091, la documentación de descompilación muestra que preUpdateVisibility calcula el rectángulo/OBB de cámara, actualiza sombras de terreno y gestiona secciones, listas de objetos visibles y objetos que se desactivan. updateVisibility llama además a las rutinas de efectos y partículas.
+- processAreaEffects conserva su ABI por versión: gd::vector<EnterEffectInstance>* en los bindings 2.2081 y std::vector<EnterEffectInstance>* en 2.2091.
+- La captura se habilita solo durante PlayLayer::updateVisibility cuando el usuario inició el perfilado y el panel está oculto. Los hooks de subfase pasan directamente a la función original sin cronómetro cuando la captura no está activa.
+- Se conserva por llamada un total y acumuladores PRE/AREA/ENTER/PART. REST se calcula como max(0, total − fases medidas); cubre la parte restante de updateVisibility, como trabajo de objetos, color, opacidad, fade y otras rutinas no instrumentadas.
+- Los renglones VIS muestran promedios y números de muestras por ventana. Las cantidades pueden diferir si una subrutina no se ejecutó o no produjo una muestra válida.
+- Tres pruebas host validan la resta exacta, el descarte de fases inválidas y el límite para evitar residuales negativos/no finitos. Suite: 55 casos.
+- No se modifica la lógica de culling/visibilidad, listas de objetos, activación, orden, cámara, draw calls, shaders, partículas, física ni colisiones. Es una fase diagnóstica; no afirma una mejora de FPS.
+
+Referencias revisadas:
+- GD 2.2091 PlayLayer::updateVisibility: https://gd.tcbot.pro/2.2091/win/GeometryDash.exe/broma/fn/PlayLayer::updateVisibility
+- GD 2.2091 GJBaseGameLayer::preUpdateVisibility: https://gd.tcbot.pro/2.2091/win/GeometryDash.exe/broma/fn/GJBaseGameLayer::preUpdateVisibility
+- Geode 2.2081/2.2091 signatures: https://github.com/geode-sdk/bindings/blob/main/bindings/2.2091/GeometryDash.bro
+
 ## Fase 2 — atribución GPU por índice de lote (v0.10.31-beta.1)
 
 - Se conserva la medición de una sola llamada de CCSpriteBatchNode::draw por fotograma de sondeo, pero ahora la ventana de query se selecciona por identidad del objeto y su índice original en PlayLayer::m_batchNodes.

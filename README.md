@@ -1,3 +1,9 @@
+## Desglose CPU de visibilidad — v0.10.32-beta.1
+
+El renglón `VIS` separa el tiempo de `PlayLayer::updateVisibility` en `PRE` (preUpdateVisibility/cálculo de cámara y objetos visibles), `AREA` (processAreaEffects), `ENTER` (updateEnterEffects), `PART` (updateParticles) y `REST` (tiempo restante de la actualización). Cada valor se muestra como promedio en ms por actualización y número de muestras. `REST` es el residual después de restar las fases instrumentadas; no identifica por sí solo una función concreta.
+
+El desglose solo se mide durante una captura activa y mientras GRAFICA está oculta. No cambia la lista de objetos visibles, su activación, cámara, orden Z, shaders, partículas, colisiones ni la simulación.
+
 ## GPU por lote individual — v0.10.31-beta.1
 
 El campo GPU ahora muestra B0, B1, etc., cada uno asociado al índice original de PlayLayer::m_batchNodes. Así se puede comparar qué lote cuesta más sin mezclar sus tiempos. Render rota una muestra por fotograma entre los primeros ocho índices; los lotes posteriores quedan señalados fuera del alcance del sondeo. Los tiempos siguen siendo consultas asíncronas por llamada, no sumas de un mismo fotograma.
