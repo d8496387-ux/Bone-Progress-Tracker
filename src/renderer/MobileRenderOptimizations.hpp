@@ -37,44 +37,93 @@ inline std::size_t effectiveGlowBudget(
     return std::min(kMaxGlowOptimizationCount, base * 2);
 }
 
-// Keeps the highest-scoring Capacity entries in descending order.
-// Equal scores preserve input order; invalid/non-positive scores are ignored.
+// Keeps the highest-scoring Capacity entries in a fixed min-heap.
+// Selection is O(N log K), bounded by Capacity, with no per-entry allocation.
+// Call sortDescending() once after insertion and before reading entries.
 template <typename Value, std::size_t Capacity>
 class TopScoreSelector {
 public:
     struct Entry {
         Value value{};
         double score = 0.0;
+        std::uint64_t inputOrder = 0;
     };
 
     bool insert(Value value, double score) {
-        if (!std::isfinite(score) || score <= 0.0 || Capacity == 0) {
+        if (!std::isfinite(score) || score <= 0.0) return false;
+        if constexpr (Capacity == 0) {
             return false;
         }
+        else {
+            Entry incoming{std::move(value), score, m_nextInputOrder++};
+            if (m_size < Capacity) {
+                m_entries[m_size] = std::move(incoming);
+                siftUp(m_size);
+                ++m_size;
+                return true;
+            }
 
-        std::size_t position = 0;
-        while (position < m_size && m_entries[position].score >= score) {
-            ++position;
+            // The root is the lowest-priority (worst) retained entry.
+            // Strict comparison preserves earlier input items when scores tie.
+            if (!isBetter(incoming, m_entries[0])) return false;
+            m_entries[0] = std::move(incoming);
+            siftDown(0);
+            return true;
         }
-        if (position >= Capacity) {
-            return false;
-        }
+    }
 
-        auto const nextSize = std::min(Capacity, m_size + 1);
-        for (auto i = nextSize - 1; i > position; --i) {
-            m_entries[i] = std::move(m_entries[i - 1]);
-        }
-        m_entries[position] = Entry{std::move(value), score};
-        m_size = nextSize;
-        return true;
+    void sortDescending() {
+        std::sort(
+            m_entries.begin(),
+            m_entries.begin() + static_cast<std::ptrdiff_t>(m_size),
+            [](Entry const& left, Entry const& right) {
+                return isBetter(left, right);
+            }
+        );
     }
 
     std::size_t size() const { return m_size; }
     Entry const& at(std::size_t index) const { return m_entries[index]; }
 
 private:
+    static bool isBetter(Entry const& left, Entry const& right) {
+        if (left.score != right.score) return left.score > right.score;
+        return left.inputOrder < right.inputOrder;
+    }
+
+    static bool isWorse(Entry const& left, Entry const& right) {
+        return isBetter(right, left);
+    }
+
+    void siftUp(std::size_t index) {
+        while (index > 0) {
+            auto const parent = (index - 1) / 2;
+            if (!isWorse(m_entries[index], m_entries[parent])) break;
+            std::swap(m_entries[index], m_entries[parent]);
+            index = parent;
+        }
+    }
+
+    void siftDown(std::size_t index) {
+        for (;;) {
+            auto worst = index;
+            auto const left = index * 2 + 1;
+            auto const right = left + 1;
+            if (left < m_size && isWorse(m_entries[left], m_entries[worst])) {
+                worst = left;
+            }
+            if (right < m_size && isWorse(m_entries[right], m_entries[worst])) {
+                worst = right;
+            }
+            if (worst == index) break;
+            std::swap(m_entries[index], m_entries[worst]);
+            index = worst;
+        }
+    }
+
     std::array<Entry, Capacity> m_entries{};
     std::size_t m_size = 0;
+    std::uint64_t m_nextInputOrder = 0;
 };
 
 // Frame pacer for Draw Divide's scene replay path. The native Director and scheduler
