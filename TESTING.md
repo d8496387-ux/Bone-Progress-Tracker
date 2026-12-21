@@ -1,10 +1,20 @@
-# Render v0.10.29-beta.1 — instalación y pruebas
+## Captura oculta y desglose — v0.10.30-beta.1
 
-> **Antes de instalar:** usa únicamente el archivo `.geode` de la última ejecución Actions completa y exitosa. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.29-beta.1`, Geode `6.1.0` sin prefijo `v` y Geometry Dash Android `2.2091`.
+1. Abre pausa → GRAFICA → INICIAR CAPTURA.
+2. Cierra el panel, reanuda el nivel y juega durante 20–30 segundos.
+3. Vuelve a pausar → GRAFICA. Deben aparecer las muestras tomadas con el panel oculto.
+4. Comprueba GPU S (escena), B (lote), P (partículas), SH (ShaderLayer) y CPU V (promedio/pico/llamadas).
+5. Detén la captura desde CAPTURA ACTIVA — DETENER. El informe debe permanecer visible hasta salir del nivel.
+
+S es una muestra de la escena completa cada ocho fotogramas; B/P/SH son muestras representativas de otros fotogramas, no una descomposición aditiva del mismo frame. Una región sin muestras puede indicar que no hubo una llamada elegible durante esa ventana. Para medir overdraw por fragmento se necesita una herramienta externa del driver, como Android GPU Inspector o Snapdragon Profiler.
+
+# Render v0.10.30-beta.1 — instalación y pruebas
+
+> **Antes de instalar:** usa únicamente el archivo `.geode` de la última ejecución Actions completa y exitosa. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.30-beta.1`, Geode `6.1.0` sin prefijo `v` y Geometry Dash Android `2.2091`.
 
 1. Mantén una sola copia del mod ID `damian.render`.
 2. Instala el `.geode` de la última ejecución Actions y reinicia Geometry Dash si Geode lo solicita.
-3. Confirma `v0.10.29-beta.1` en la fila **Version** y en el HUD.
+3. Confirma `v0.10.30-beta.1` en la fila **Version** y en el HUD.
 4. Abre el perfilador en el mismo nivel de prueba.
 5. Comprueba que las métricas estén separadas y abre el botón EXTREMOS. Verifica que MINIMO y MAXIMO muestren FPS, objetos, porcentaje y frame time del mismo punto histórico, y que el encabezado indique SOLO JUEGO.
 6. Las filas usan cadenas más breves y escalas preferidas mayores; el autoajuste sigue impidiendo que una etiqueta larga salga del panel.
@@ -12,7 +22,7 @@
 8. Prueba un nivel normal, uno con muchos efectos y uno Platformer; comprueba pausa, checkpoints, completar, salir y volver a entrar.
 9. Envía una captura de la gráfica y cualquier mensaje de error de Geode.
 
-## Diagnóstico de tiempo GPU — v0.10.29-beta.1
+## Diagnóstico de tiempo GPU — v0.10.30-beta.1
 
 1. En Android, abre un nivel y la gráfica Render.
 2. Comprueba la fila GLES: TQ ON indica que el contexto anuncia la extensión y el controlador expone las funciones necesarias. NO EXT, API NO o BITS 0 indican falta de soporte.
@@ -67,7 +77,7 @@
 3. Cambia el origen X/Y del viewport manteniendo ancho y alto; la captura anterior no debe continuar reproduciéndose.
 4. Cambia el tamaño lógico de la ventana sin cambiar las dimensiones físicas y comprueba que también invalide la caché.
 5. Repite pausa, entrada táctil, reanudar y transición. No marques la prueba como aprobada sin comprobación visual en Android y Windows.
-## Rendimiento del perfilador y selector de brillos — v0.10.29-beta.1
+## Rendimiento del perfilador y selector de brillos — v0.10.30-beta.1
 
 1. Abre un nivel con la gráfica Render cerrada. Comprueba que el juego conserva el mismo comportamiento y que el HUD FPS/TPS continúa activo.
 2. Abre la gráfica. Comprueba que aparecen las métricas de visibilidad, acciones y análisis de lotes; activa/desactiva `renderer-shadow-analysis` para comparar el panel.
