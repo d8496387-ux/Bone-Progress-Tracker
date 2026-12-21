@@ -13,6 +13,7 @@
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/cocos/draw_nodes/CCDrawNode.h>
 #include <Geode/cocos/sprite_nodes/CCSprite.h>
+#include <Geode/cocos/sprite_nodes/CCSpriteBatchNode.h>
 #include <Geode/cocos/textures/CCTexture2D.h>
 #include <Geode/cocos/layers_scenes_transitions_nodes/CCTransition.h>
 #include <Geode/cocos/CCCamera.h>
@@ -56,6 +57,7 @@
 #include "renderer/DrawDivideSnapshotGeometry.hpp"
 #include "renderer/RenderCapabilities.hpp"
 #include "renderer/GpuTimeWindow.hpp"
+#include "renderer/CpuPhaseWindow.hpp"
 #include <vector>
 
 using namespace geode::prelude;
@@ -162,7 +164,20 @@ rendercore::BatchOrderDiagnostics g_batchOrderDiagnostics{};
 rendercore::GlesCapabilities g_glesCapabilities{};
 std::chrono::steady_clock::time_point g_nextGlesProbe{};
 rendercore::GpuTimeWindow g_gpuTimeWindow{};
+rendercore::GpuTimeWindow g_gpuBatchTimeWindow{};
+rendercore::GpuTimeWindow g_gpuParticleTimeWindow{};
+rendercore::GpuTimeWindow g_gpuShaderTimeWindow{};
+rendercore::CpuPhaseWindow g_visibilityTimeWindow{};
 bool g_gpuTimerResetPending = true;
+bool g_performanceCaptureEnabled = false;
+bool g_gpuCaptureThisFrame = false;
+bool g_gpuMeasureWholeSceneThisFrame = false;
+std::uint32_t g_gpuCaptureFrameCounter = 0;
+std::uint32_t g_gpuBatchDrawOrdinal = 0;
+std::uint32_t g_gpuBatchProbeTarget = 0;
+bool g_gpuBatchSampledThisFrame = false;
+bool g_gpuParticleSampledThisFrame = false;
+bool g_gpuShaderSampledThisFrame = false;
 
 struct PerformanceSample {
     double fps = 0.0;
@@ -170,6 +185,8 @@ struct PerformanceSample {
     std::uint32_t objectCount = 0;
     double levelPercent = -1.0;
     double visibilityMs = 0.0;
+    double visibilityPeakMs = 0.0;
+    std::uint32_t visibilityCalls = 0;
     double moveActionsMs = 0.0;
     double rotationActionsMs = 0.0;
     std::uint32_t particleUpdates = 0;
@@ -184,6 +201,12 @@ struct PerformanceSample {
     rendercore::BatchOrderDiagnostics batchOrder{};
     double gpuFrameMs = 0.0;
     std::uint32_t gpuSampleCount = 0;
+    double gpuBatchMs = 0.0;
+    std::uint32_t gpuBatchSampleCount = 0;
+    double gpuParticleMs = 0.0;
+    std::uint32_t gpuParticleSampleCount = 0;
+    double gpuShaderMs = 0.0;
+    std::uint32_t gpuShaderSampleCount = 0;
     bool paused = false;
 };
 
@@ -209,6 +232,7 @@ CCLabelBMFont* g_performanceGraphOrderSummary = nullptr;
 CCLabelBMFont* g_performanceGraphOrderFirst = nullptr;
 CCLabelBMFont* g_performanceGraphOrderSecond = nullptr;
 CCLabelBMFont* g_performanceGraphGles = nullptr;
+CCLabelBMFont* g_performanceGraphCaptureLabel = nullptr;
 CCNode* g_performanceGraphOwner = nullptr;
 std::vector<std::pair<GameObject*, bool>> g_originalObjectGlowVisibility;
 std::uint32_t g_optimizedObjectGlowCount = 0;
@@ -232,38 +256,12 @@ class AndroidGpuTimerQueries {
 public:
     bool beginFrame(bool enabled, bool capabilitiesReady, bool extensionAdvertised,
                     rendercore::GpuTimeWindow& window) noexcept {
-        auto const context = reinterpret_cast<std::uintptr_t>(eglGetCurrentContext());
-        if (!enabled) {
-            releaseForCurrentContext(context);
-            window.discard();
-            return false;
-        }
-        if (context == 0) {
-            abandon();
-            window.discard();
-            return false;
-        }
-        if (context != m_context) {
-            // Query names belong to their context; never delete through a different one.
-            abandon();
-            m_context = context;
-        }
-        if (!capabilitiesReady) return false;
-        if (!m_attempted) initialize(extensionAdvertised);
-        if (!m_ready) return false;
-        pollCompletedQueries(window);
-        GLint activeQuery = 0;
-        m_getQueryiv(GL_TIME_ELAPSED_EXT, GL_CURRENT_QUERY_EXT, &activeQuery);
-        if (activeQuery != 0) return false;
-        for (std::size_t offset = 0; offset < kQueryCount; ++offset) {
-            auto const index = (m_nextSlot + offset) % kQueryCount;
-            if (m_pending[index]) continue;
-            m_beginQuery(GL_TIME_ELAPSED_EXT, m_queryIds[index]);
-            m_activeSlot = static_cast<int>(index);
-            m_nextSlot = (index + 1) % kQueryCount;
-            return true;
-        }
-        return false;
+        return beginQuery(enabled, capabilitiesReady, extensionAdvertised, window);
+    }
+
+    bool beginRegion(bool enabled, bool capabilitiesReady, bool extensionAdvertised,
+                     rendercore::GpuTimeWindow& window) noexcept {
+        return beginQuery(enabled, capabilitiesReady, extensionAdvertised, window);
     }
 
     void endFrame(bool started) noexcept {
@@ -274,7 +272,6 @@ public:
             return;
         }
         m_endQuery(GL_TIME_ELAPSED_EXT);
-        m_pending[static_cast<std::size_t>(m_activeSlot)] = true;
         m_activeSlot = -1;
     }
 
@@ -292,7 +289,39 @@ public:
     }
 
 private:
-    static constexpr std::size_t kQueryCount = 4;
+    static constexpr std::size_t kQueryCount = 16;
+
+    bool beginQuery(bool enabled, bool capabilitiesReady, bool extensionAdvertised,
+                    rendercore::GpuTimeWindow& window) noexcept {
+        if (!enabled || m_activeSlot >= 0) return false;
+        auto const context = reinterpret_cast<std::uintptr_t>(eglGetCurrentContext());
+        if (context == 0) {
+            abandon();
+            return false;
+        }
+        if (context != m_context) {
+            // Query names belong to their context; never delete through a different one.
+            abandon();
+            m_context = context;
+        }
+        if (!capabilitiesReady) return false;
+        if (!m_attempted) initialize(extensionAdvertised);
+        if (!m_ready) return false;
+        pollCompletedQueries();
+        GLint activeQuery = 0;
+        m_getQueryiv(GL_TIME_ELAPSED_EXT, GL_CURRENT_QUERY_EXT, &activeQuery);
+        if (activeQuery != 0) return false;
+        for (std::size_t offset = 0; offset < kQueryCount; ++offset) {
+            auto const index = (m_nextSlot + offset) % kQueryCount;
+            if (m_pendingWindows[index]) continue;
+            m_pendingWindows[index] = &window;
+            m_beginQuery(GL_TIME_ELAPSED_EXT, m_queryIds[index]);
+            m_activeSlot = static_cast<int>(index);
+            m_nextSlot = (index + 1) % kQueryCount;
+            return true;
+        }
+        return false;
+    }
 
     void initialize(bool extensionAdvertised) noexcept {
         m_attempted = true;
@@ -328,22 +357,22 @@ private:
             m_queryIds.fill(0);
             return;
         }
-        m_pending.fill(false);
+        m_pendingWindows.fill(nullptr);
         m_activeSlot = -1;
         m_nextSlot = 0;
         m_ready = true;
     }
 
-    void pollCompletedQueries(rendercore::GpuTimeWindow& window) noexcept {
+    void pollCompletedQueries() noexcept {
         GLint disjoint = GL_FALSE;
         glGetIntegerv(GL_GPU_DISJOINT_EXT, &disjoint);
         if (disjoint == GL_TRUE) {
-            m_pending.fill(false);
-            window.discard();
+            m_pendingWindows.fill(nullptr);
             return;
         }
         for (std::size_t i = 0; i < kQueryCount; ++i) {
-            if (!m_pending[i]) continue;
+            auto* window = m_pendingWindows[i];
+            if (!window) continue;
             GLuint available = GL_FALSE;
             m_getQueryObjectuiv(
                 m_queryIds[i], GL_QUERY_RESULT_AVAILABLE_EXT, &available);
@@ -351,8 +380,8 @@ private:
             GLuint64 elapsedNanoseconds = 0;
             m_getQueryObjectui64v(
                 m_queryIds[i], GL_QUERY_RESULT_EXT, &elapsedNanoseconds);
-            window.addNanoseconds(static_cast<std::uint64_t>(elapsedNanoseconds));
-            m_pending[i] = false;
+            window->addNanoseconds(static_cast<std::uint64_t>(elapsedNanoseconds));
+            m_pendingWindows[i] = nullptr;
         }
     }
 
@@ -370,7 +399,7 @@ private:
 
     void abandon() noexcept {
         m_queryIds.fill(0);
-        m_pending.fill(false);
+        m_pendingWindows.fill(nullptr);
         m_context = 0;
         m_attempted = false;
         m_extensionAvailable = false;
@@ -397,7 +426,7 @@ private:
     int m_activeSlot = -1;
     std::size_t m_nextSlot = 0;
     std::array<GLuint, kQueryCount> m_queryIds{};
-    std::array<bool, kQueryCount> m_pending{};
+    std::array<rendercore::GpuTimeWindow*, kQueryCount> m_pendingWindows{};
     PFNGLGENQUERIESEXTPROC m_generateQueries = nullptr;
     PFNGLDELETEQUERIESEXTPROC m_deleteQueries = nullptr;
     PFNGLBEGINQUERYEXTPROC m_beginQuery = nullptr;
@@ -407,29 +436,59 @@ private:
     PFNGLGETQUERYOBJECTUI64VEXTPROC m_getQueryObjectui64v = nullptr;
 };
 AndroidGpuTimerQueries g_gpuTimerQueries{};
-bool beginGpuFrameTimer() noexcept {
-    if (g_gpuTimerResetPending) {
-        g_gpuTimerQueries.reset();
-        g_gpuTimeWindow.discard();
-        g_gpuTimerResetPending = false;
-    }
-    return g_gpuTimerQueries.beginFrame(
-        g_performanceGraphVisible, g_glesCapabilities.ready,
-        g_glesCapabilities.hasDisjointTimerQuery, g_gpuTimeWindow);
+
+void prepareGpuTimerForCapture() noexcept {
+    if (!g_gpuTimerResetPending) return;
+    g_gpuTimerQueries.reset();
+    g_gpuTimeWindow.discard();
+    g_gpuBatchTimeWindow.discard();
+    g_gpuParticleTimeWindow.discard();
+    g_gpuShaderTimeWindow.discard();
+    g_gpuTimerResetPending = false;
 }
+
+bool beginGpuFrameTimer() noexcept {
+    prepareGpuTimerForCapture();
+    return g_gpuCaptureThisFrame && g_gpuMeasureWholeSceneThisFrame
+        && g_gpuTimerQueries.beginFrame(
+            true, g_glesCapabilities.ready,
+            g_glesCapabilities.hasDisjointTimerQuery, g_gpuTimeWindow);
+}
+
+bool beginGpuRegionTimer(rendercore::GpuTimeWindow& window) noexcept {
+    prepareGpuTimerForCapture();
+    return g_gpuCaptureThisFrame && !g_gpuMeasureWholeSceneThisFrame
+        && g_gpuTimerQueries.beginRegion(
+            true, g_glesCapabilities.ready,
+            g_glesCapabilities.hasDisjointTimerQuery, window);
+}
+
 void finishGpuFrameTimer(bool started) noexcept {
+    g_gpuTimerQueries.endFrame(started);
+}
+void finishGpuRegionTimer(bool started) noexcept {
     g_gpuTimerQueries.endFrame(started);
 }
 char const* gpuTimerStatusText() noexcept { return g_gpuTimerQueries.statusText(); }
 #else
+void prepareGpuTimerForCapture() noexcept {
+    if (!g_gpuTimerResetPending) return;
+    g_gpuTimeWindow.discard();
+    g_gpuBatchTimeWindow.discard();
+    g_gpuParticleTimeWindow.discard();
+    g_gpuShaderTimeWindow.discard();
+    g_gpuTimerResetPending = false;
+}
 bool beginGpuFrameTimer() noexcept {
-    if (g_gpuTimerResetPending) {
-        g_gpuTimeWindow.discard();
-        g_gpuTimerResetPending = false;
-    }
+    prepareGpuTimerForCapture();
+    return false;
+}
+bool beginGpuRegionTimer(rendercore::GpuTimeWindow&) noexcept {
+    prepareGpuTimerForCapture();
     return false;
 }
 void finishGpuFrameTimer(bool) noexcept {}
+void finishGpuRegionTimer(bool) noexcept {}
 char const* gpuTimerStatusText() noexcept { return "N/A"; }
 #endif
 
@@ -1479,7 +1538,13 @@ void captureNativeRenderStats(PlayLayer* layer) {
 }
 
 void recordPerformanceSample() {
-    auto const gpuSample = g_gpuTimeWindow.consume();
+    auto const gpuScene = g_gpuTimeWindow.consume();
+    auto const gpuBatch = g_gpuBatchTimeWindow.consume();
+    auto const gpuParticle = g_gpuParticleTimeWindow.consume();
+    auto const gpuShader = g_gpuShaderTimeWindow.consume();
+    auto const visibility = g_visibilityTimeWindow.consume();
+    g_visibilityMs = visibility.averageMilliseconds;
+
     auto* layer = PlayLayer::get();
     std::uint32_t objectCount = 0;
     double levelPercent = -1.0;
@@ -1495,28 +1560,37 @@ void recordPerformanceSample() {
         }
     }
 
-    g_performanceSamples[g_performanceSampleWrite] = PerformanceSample{
-        g_measuredFps,
-        g_lastFrameMs,
-        objectCount,
-        levelPercent,
-        g_visibilityMs,
-        g_moveActionsMs,
-        g_rotationActionsMs,
-        g_particleUpdatesPerSecond,
-        g_particleDrawsPerSecond,
-        g_optimizedObjectGlowCount,
-        g_nativeBatchCount,
-        g_nativeQuadCount,
-        g_nativeTextureCount,
-        g_renderCoreCandidateDraws,
-        g_renderCoreMergeSavings,
-        g_renderCoreBlockers,
-        g_batchOrderDiagnostics,
-        gpuSample.averageMilliseconds,
-        gpuSample.sampleCount
-    };
-    g_performanceSamples[g_performanceSampleWrite].paused = g_gameplayPaused;
+    PerformanceSample sample{};
+    sample.fps = g_measuredFps;
+    sample.frameMs = g_lastFrameMs;
+    sample.objectCount = objectCount;
+    sample.levelPercent = levelPercent;
+    sample.visibilityMs = visibility.averageMilliseconds;
+    sample.visibilityPeakMs = visibility.peakMilliseconds;
+    sample.visibilityCalls = visibility.sampleCount;
+    sample.moveActionsMs = g_moveActionsMs;
+    sample.rotationActionsMs = g_rotationActionsMs;
+    sample.particleUpdates = g_particleUpdatesPerSecond;
+    sample.particleDraws = g_particleDrawsPerSecond;
+    sample.objectGlowsHidden = g_optimizedObjectGlowCount;
+    sample.nativeBatchCount = g_nativeBatchCount;
+    sample.nativeQuadCount = g_nativeQuadCount;
+    sample.nativeTextureCount = g_nativeTextureCount;
+    sample.renderCoreCandidateDraws = g_renderCoreCandidateDraws;
+    sample.renderCoreMergeSavings = g_renderCoreMergeSavings;
+    sample.renderCoreBlockers = g_renderCoreBlockers;
+    sample.batchOrder = g_batchOrderDiagnostics;
+    sample.gpuFrameMs = gpuScene.averageMilliseconds;
+    sample.gpuSampleCount = gpuScene.sampleCount;
+    sample.gpuBatchMs = gpuBatch.averageMilliseconds;
+    sample.gpuBatchSampleCount = gpuBatch.sampleCount;
+    sample.gpuParticleMs = gpuParticle.averageMilliseconds;
+    sample.gpuParticleSampleCount = gpuParticle.sampleCount;
+    sample.gpuShaderMs = gpuShader.averageMilliseconds;
+    sample.gpuShaderSampleCount = gpuShader.sampleCount;
+    sample.paused = g_gameplayPaused;
+
+    g_performanceSamples[g_performanceSampleWrite] = sample;
     g_performanceSampleWrite =
         (g_performanceSampleWrite + 1) % kPerformanceSampleCapacity;
     g_performanceSampleCount = std::min(
@@ -1577,7 +1651,9 @@ void updateFpsCounter(
         updateAdaptiveParticleInterval(static_cast<unsigned int>(
             std::clamp(std::lround(g_measuredFps), 0L, 1000L)
         ));
-        if (g_performanceGraphVisible) {
+        if (g_performanceCaptureEnabled && !g_performanceGraphVisible
+            && PlayLayer::get() && !LevelEditorLayer::get()
+            && !g_gameplayPaused && !g_pauseMenuActive) {
             if (Mod::get()
                 && Mod::get()->getSettingValue<bool>("renderer-shadow-analysis")) {
                 captureNativeRenderStats(PlayLayer::get());
@@ -1724,6 +1800,52 @@ void addPauseDiagnostics(PauseLayer* layer) {
 
 
 
+void resetPerformanceCaptureData() {
+    g_performanceSamples.fill(PerformanceSample{});
+    g_performanceSampleWrite = 0;
+    g_performanceSampleCount = 0;
+    g_visibilityTimeWindow.discard();
+    g_visibilityMs = 0.0;
+    g_moveActionsMs = 0.0;
+    g_rotationActionsMs = 0.0;
+    g_particleUpdateCalls = 0;
+    g_particleDrawCalls = 0;
+    g_particleUpdatesPerSecond = 0;
+    g_particleDrawsPerSecond = 0;
+    g_nativeBatchCount = 0;
+    g_nativeQuadCount = 0;
+    g_nativeTextureCount = 0;
+    g_renderCoreCandidateDraws = 0;
+    g_renderCoreMergeSavings = 0;
+    g_renderCoreBlockers = {};
+    g_batchOrderDiagnostics = {};
+    g_gpuTimeWindow.discard();
+    g_gpuBatchTimeWindow.discard();
+    g_gpuParticleTimeWindow.discard();
+    g_gpuShaderTimeWindow.discard();
+    g_gpuCaptureFrameCounter = 0;
+    g_gpuCaptureThisFrame = false;
+    g_gpuMeasureWholeSceneThisFrame = false;
+    g_gpuBatchDrawOrdinal = 0;
+    g_gpuBatchProbeTarget = 0;
+    g_gpuBatchSampledThisFrame = false;
+    g_gpuParticleSampledThisFrame = false;
+    g_gpuShaderSampledThisFrame = false;
+    g_gpuTimerResetPending = true;
+}
+
+void togglePerformanceCapture() {
+    if (g_performanceCaptureEnabled) {
+        g_performanceCaptureEnabled = false;
+        g_gpuTimerResetPending = true;
+    }
+    else {
+        resetPerformanceCaptureData();
+        g_performanceCaptureEnabled = true;
+    }
+    updatePerformanceGraph();
+}
+
 void closePerformanceGraph() {
     dismissFpsExtremesOverlay();
     if (g_performanceGraphPanel) {
@@ -1740,10 +1862,9 @@ void closePerformanceGraph() {
     g_performanceGraphOrderFirst = nullptr;
     g_performanceGraphOrderSecond = nullptr;
     g_performanceGraphGles = nullptr;
+    g_performanceGraphCaptureLabel = nullptr;
     g_performanceGraphVisible = false;
     g_performanceGraphOwner = nullptr;
-    g_gpuTimerResetPending = true;
-    g_gpuTimeWindow.discard();
 }
 
 void setPerformanceGraphLabel(
@@ -1790,7 +1911,7 @@ void updatePerformanceGraph() {
 
     char primary[192] = {};
     char secondary[128] = {};
-    char metrics[192] = {};
+    char metrics[320] = {};
     PerformanceSample latest{};
     if (count > 0) {
         latest = g_performanceSamples[
@@ -1812,21 +1933,54 @@ void updatePerformanceGraph() {
         latest.renderCoreMergeSavings, latest.nativeQuadCount,
         latest.nativeTextureCount, latest.objectGlowsHidden
     );
+    char sceneGpu[32] = "--";
+    char batchGpu[32] = "--";
+    char particleGpu[32] = "--";
+    char shaderGpu[32] = "--";
     if (latest.gpuSampleCount > 0) {
+        std::snprintf(sceneGpu, sizeof(sceneGpu), "%.1f/%u",
+            latest.gpuFrameMs, latest.gpuSampleCount);
+    }
+    if (latest.gpuBatchSampleCount > 0) {
+        std::snprintf(batchGpu, sizeof(batchGpu), "%.2f/%u",
+            latest.gpuBatchMs, latest.gpuBatchSampleCount);
+    }
+    if (latest.gpuParticleSampleCount > 0) {
+        std::snprintf(particleGpu, sizeof(particleGpu), "%.2f/%u",
+            latest.gpuParticleMs, latest.gpuParticleSampleCount);
+    }
+    if (latest.gpuShaderSampleCount > 0) {
+        std::snprintf(shaderGpu, sizeof(shaderGpu), "%.2f/%u",
+            latest.gpuShaderMs, latest.gpuShaderSampleCount);
+    }
+    if (latest.gpuSampleCount > 0 || latest.gpuBatchSampleCount > 0
+        || latest.gpuParticleSampleCount > 0 || latest.gpuShaderSampleCount > 0) {
         std::snprintf(
             metrics, sizeof(metrics),
-            "GPU %.2fms/%u | CPU V:%.2f M:%.2f R:%.2f | P:%u/%u",
-            latest.gpuFrameMs, latest.gpuSampleCount,
-            latest.visibilityMs, latest.moveActionsMs, latest.rotationActionsMs,
+            "GPU S:%s B:%s P:%s SH:%s | CPU V:%.2f/%.2f x%u M:%.2f R:%.2f | P:%u/%u",
+            sceneGpu, batchGpu, particleGpu, shaderGpu,
+            latest.visibilityMs, latest.visibilityPeakMs, latest.visibilityCalls,
+            latest.moveActionsMs, latest.rotationActionsMs,
             latest.particleUpdates, latest.particleDraws
         );
     }
     else {
         std::snprintf(
             metrics, sizeof(metrics),
-            "GPU N/D | CPU V:%.2f M:%.2f R:%.2f | P:%u/%u",
-            latest.visibilityMs, latest.moveActionsMs, latest.rotationActionsMs,
+            "GPU N/D | CPU V:%.2f/%.2f x%u M:%.2f R:%.2f | P:%u/%u",
+            latest.visibilityMs, latest.visibilityPeakMs, latest.visibilityCalls,
+            latest.moveActionsMs, latest.rotationActionsMs,
             latest.particleUpdates, latest.particleDraws
+        );
+    }
+    if (g_performanceGraphCaptureLabel) {
+        auto const captureText = g_performanceCaptureEnabled
+            ? "CAPTURA ACTIVA — DETENER" : "INICIAR CAPTURA";
+        setPerformanceGraphLabel(g_performanceGraphCaptureLabel, captureText, 0.44f);
+        g_performanceGraphCaptureLabel->setColor(
+            g_performanceCaptureEnabled
+                ? ccColor3B{135, 245, 170}
+                : ccColor3B{145, 205, 255}
         );
     }
 
@@ -2521,10 +2675,13 @@ void openPerformanceGraph(
     CCNode* owner,
     CCObject* closeTarget,
     SEL_MenuHandler closeHandler,
+    CCObject* captureTarget,
+    SEL_MenuHandler captureHandler,
     CCObject* extremesTarget,
     SEL_MenuHandler extremesHandler
 ) {
     if (!owner || !closeTarget || !closeHandler
+        || !captureTarget || !captureHandler
         || !extremesTarget || !extremesHandler) return;
     if (g_performanceGraphVisible && g_performanceGraphPanel) {
         if (g_performanceGraphOwner == owner) {
@@ -2564,24 +2721,8 @@ void openPerformanceGraph(
     g_performanceGraphPanel = panel;
     g_performanceGraphOwner = owner;
 
-    // Start a fresh measurement window each time the profiler opens. When it
-    // was closed, samples were intentionally not collected, so old points
-    // must not be presented as if they were current.
-    g_performanceSamples.fill(PerformanceSample{});
-    g_performanceSampleWrite = 0;
-    g_performanceSampleCount = 0;
-    g_visibilityMs = 0.0;
-    g_moveActionsMs = 0.0;
-    g_rotationActionsMs = 0.0;
-    g_nativeBatchCount = 0;
-    g_nativeQuadCount = 0;
-    g_nativeTextureCount = 0;
-    g_renderCoreCandidateDraws = 0;
-    g_renderCoreMergeSavings = 0;
-    g_renderCoreBlockers = {};
-    g_batchOrderDiagnostics = {};
-    g_gpuTimeWindow.discard();
-    g_gpuTimerResetPending = true;
+    // Opening the report displays samples from the previous active gameplay capture.
+    // Capture is started/stopped explicitly from the panel and survives pause/resume.
     g_performanceGraphVisible = true;
 
     auto addText = [&](char const* value, CCPoint position, float scale, bool large) {
@@ -2601,6 +2742,26 @@ void openPerformanceGraph(
         "RENDER  |  PERFILADOR EN VIVO",
         {14.f, panelHeight - 20.f}, 0.34f, true
     );
+    auto* captureLabel = CCLabelBMFont::create(
+        g_performanceCaptureEnabled ? "CAPTURA ACTIVA — DETENER" : "INICIAR CAPTURA",
+        "chatFont.fnt"
+    );
+    if (captureLabel) {
+        captureLabel->setScale(0.44f);
+        captureLabel->setColor(g_performanceCaptureEnabled
+            ? ccColor3B{135, 245, 170} : ccColor3B{145, 205, 255});
+        auto* captureItem = createRenderLabelMenuItem(
+            captureLabel, captureTarget, captureHandler
+        );
+        if (captureItem) {
+            auto* captureMenu = CCMenu::create(captureItem, nullptr);
+            if (captureMenu) {
+                captureMenu->setPosition({panelWidth - 150.f, panelHeight - 20.f});
+                panel->addChild(captureMenu, 1001);
+                g_performanceGraphCaptureLabel = captureLabel;
+            }
+        }
+    }
     addText("FPS (24 s)", {14.f, panelHeight - 48.f}, 0.44f, false);
     addText("FRAME TIME (ms)", {14.f, panelHeight - 112.f}, 0.44f, false);
 
@@ -2862,6 +3023,24 @@ class $modify(RenderDirector, CCDirector) {
             ++g_gameplayLoopCalls;
         }
 
+        // One frame in eight samples the whole Director scene. On the other
+        // frames, non-nested GPU queries sample one native batch, particle draw,
+        // and ShaderLayer visit independently.
+        g_gpuCaptureThisFrame =
+            g_performanceCaptureEnabled && inGameplay && !g_performanceGraphVisible;
+        g_gpuMeasureWholeSceneThisFrame = false;
+        g_gpuBatchDrawOrdinal = 0;
+        g_gpuBatchSampledThisFrame = false;
+        g_gpuParticleSampledThisFrame = false;
+        g_gpuShaderSampledThisFrame = false;
+        if (g_gpuCaptureThisFrame) {
+            auto const sequence = g_gpuCaptureFrameCounter++;
+            g_gpuMeasureWholeSceneThisFrame = (sequence % 8u) == 0u;
+            auto const batchCount = std::max<std::uint32_t>(1u, g_nativeBatchCount);
+            g_gpuBatchProbeTarget = sequence % batchCount;
+        }
+        prepareGpuTimerForCapture();
+
         bool const hasPendingScene = this->getNextScene() != nullptr;
         bool const interactionCooldown =
             now < g_drawDivideInteractionCooldownUntil;
@@ -2950,6 +3129,8 @@ class $modify(RenderDirector, CCDirector) {
         CCDirector::drawScene();
         finishGpuFrameTimer(gpuTimerStarted);
         g_drawDivideVisitRoot = nullptr;
+        g_gpuCaptureThisFrame = false;
+        g_gpuMeasureWholeSceneThisFrame = false;
 
         g_replayDrawDivideSnapshot = false;
         g_captureDrawDivideSnapshot = false;
@@ -3035,9 +3216,14 @@ class $modify(RenderPauseLayer, PauseLayer) {
         else {
             openPerformanceGraph(
                 this, this, menu_selector(RenderPauseLayer::togglePerformanceGraph),
+                this, menu_selector(RenderPauseLayer::togglePerformanceCapture),
                 this, menu_selector(RenderPauseLayer::showFpsExtremes)
             );
         }
+    }
+
+    void togglePerformanceCapture(CCObject*) {
+        ::togglePerformanceCapture();
     }
 
     void showFpsExtremes(CCObject*) {
@@ -3088,6 +3274,23 @@ class $modify(RenderPauseLayer, PauseLayer) {
             std::chrono::steady_clock::now() + std::chrono::seconds(5);
         g_autoPauseTriggered = false;
         PauseLayer::onResume(sender);
+    }
+};
+
+// Sample one native sprite batch per capture frame. The target rotates through
+// the observed batch indices so individual batch draws can be compared over time.
+class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
+    void draw() {
+        bool gpuStarted = false;
+        if (g_gpuCaptureThisFrame && !g_gpuMeasureWholeSceneThisFrame) {
+            auto const ordinal = g_gpuBatchDrawOrdinal++;
+            if (!g_gpuBatchSampledThisFrame && ordinal == g_gpuBatchProbeTarget) {
+                gpuStarted = beginGpuRegionTimer(g_gpuBatchTimeWindow);
+                if (gpuStarted) g_gpuBatchSampledThisFrame = true;
+            }
+        }
+        CCSpriteBatchNode::draw();
+        finishGpuRegionTimer(gpuStarted);
     }
 };
 
@@ -3359,7 +3562,11 @@ class $modify(RenderShaderLayer, ShaderLayer) {
             }
         }
 
+        bool const gpuTimerStarted = !g_gpuShaderSampledThisFrame
+            ? beginGpuRegionTimer(g_gpuShaderTimeWindow) : false;
+        if (gpuTimerStarted) g_gpuShaderSampledThisFrame = true;
         ShaderLayer::visit();
+        finishGpuRegionTimer(gpuTimerStarted);
     }
 };
 
@@ -3423,7 +3630,11 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
     void draw() {
         if (particlesDisabled() || m_uParticleCount == 0) return;
         ++g_particleDrawCalls;
+        bool const gpuTimerStarted = !g_gpuParticleSampledThisFrame
+            ? beginGpuRegionTimer(g_gpuParticleTimeWindow) : false;
+        if (gpuTimerStarted) g_gpuParticleSampledThisFrame = true;
         CCParticleSystemQuad::draw();
+        finishGpuRegionTimer(gpuTimerStarted);
     }
 };
 
@@ -3447,16 +3658,17 @@ class $modify(RenderPlayLayer, PlayLayer) {
     }
 
     void updateVisibility(float dt) {
-        if (!g_performanceGraphVisible) {
+        if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
             g_visibilityMs = 0.0;
             PlayLayer::updateVisibility(dt);
             return;
         }
         auto const started = std::chrono::steady_clock::now();
         PlayLayer::updateVisibility(dt);
-        g_visibilityMs = std::chrono::duration<double, std::milli>(
+        auto const elapsedMs = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - started
         ).count();
+        g_visibilityTimeWindow.addMilliseconds(elapsedMs);
     }
 
     void togglePerformanceGraph(CCObject*) {
@@ -3466,9 +3678,14 @@ class $modify(RenderPlayLayer, PlayLayer) {
         else {
             openPerformanceGraph(
                 this, this, menu_selector(RenderPlayLayer::togglePerformanceGraph),
+                this, menu_selector(RenderPlayLayer::togglePerformanceCapture),
                 this, menu_selector(RenderPlayLayer::showFpsExtremes)
             );
         }
+    }
+
+    void togglePerformanceCapture(CCObject*) {
+        ::togglePerformanceCapture();
     }
 
     void showFpsExtremes(CCObject*) {
@@ -3632,9 +3849,8 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_visibilityMs = 0.0;
         g_moveActionsMs = 0.0;
         g_rotationActionsMs = 0.0;
-        g_performanceSamples.fill(PerformanceSample{});
-        g_performanceSampleWrite = 0;
-        g_performanceSampleCount = 0;
+        g_performanceCaptureEnabled = false;
+        resetPerformanceCaptureData();
         g_nativeBatchCount = 0;
         g_nativeQuadCount = 0;
         g_nativeTextureCount = 0;
@@ -3719,6 +3935,11 @@ class $modify(RenderPlayLayer, PlayLayer) {
     }
 
     void onExit() {
+        g_performanceCaptureEnabled = false;
+        g_gpuTimerResetPending = true;
+        g_gpuCaptureThisFrame = false;
+        g_gpuMeasureWholeSceneThisFrame = false;
+        prepareGpuTimerForCapture();
         closePerformanceGraph();
         restoreObjectGlowReduction();
         if (m_fields->fpsLabel && g_fpsLabel == m_fields->fpsLabel) {
@@ -3774,7 +3995,7 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processMoveActions() {
-        if (!g_performanceGraphVisible) {
+        if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
             g_moveActionsMs = 0.0;
             GJBaseGameLayer::processMoveActions();
             return;
@@ -3787,7 +4008,7 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processRotationActions() {
-        if (!g_performanceGraphVisible) {
+        if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
             g_rotationActionsMs = 0.0;
             GJBaseGameLayer::processRotationActions();
             return;
