@@ -24,9 +24,9 @@
 #include <Geode/cocos/misc_nodes/CCRenderTexture.h>
 #if defined(__ANDROID__)
 #include <GLES2/gl2.h>
-#include <GLES2/gl2ext.h>
 #include <EGL/egl.h>
 #include <Geode/cocos/platform/android/jni/JniHelper.h>
+#include <GLES2/gl2ext.h>
 #include <jni.h>
 #include <unistd.h>
 #elif defined(_WIN32)
