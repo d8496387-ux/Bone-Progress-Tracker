@@ -138,7 +138,7 @@ El culling opcional ahora reduce las comprobaciones repetidas del bounds sin cam
 - Primera partícula: comprobar intersección inmediatamente.
 - Siguientes partículas: comprobar en múltiplos de cuatro.
 - Al terminar el scan, comprobar el bounds completo para decidir si está totalmente fuera.
-- Para cada prueba se transforma el AABB con centro/semiextensiones afines en lugar de transformar cuatro esquinas. Se amplía el límite un ULP hacia afuera y se falla abierto en cualquier valor inválido.
+- Para cada prueba se transforma el AABB con centro/semiextensiones afines en lugar de transformar cuatro esquinas. Se añade un margen de 32·epsilon proporcional a los términos y luego se amplía un ULP hacia afuera; cualquier valor inválido o overflow falla abierto.
 
 Para un sistema fuera de pantalla de 112 partículas dentro del presupuesto, son 29 sondas durante el scan y una final, frente a 112 + 1 antes. Esto reduce el número de transformaciones de bounds repetidas; no predice el porcentaje de CPU ganado ni el FPS.
 
