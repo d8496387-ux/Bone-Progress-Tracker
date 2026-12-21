@@ -1,5 +1,14 @@
 # Render
 
+## v0.10.37-beta.1
+
+- Optimiza el análisis CPU del culling experimental: mantiene una comprobación inmediata y luego consulta intersección cada cuatro partículas mientras acumula los límites.
+- Sustituye la transformación repetida de cuatro esquinas del AABB por la fórmula afín de centro y semiextensiones; redondea hacia afuera y falla abierto ante resultados no finitos.
+- El conjunto acumulado sigue creciendo de forma monótona. Ninguna partícula que interseque el viewport se descarta: los sistemas pequeños también reciben la comprobación final conservadora.
+- Añade tres pruebas host de cadencia, equivalencia con la referencia de cuatro esquinas y protección frente a falsos descartes; suite total: 70 casos.
+- El culling continúa opt-in y apagado por defecto. Esto reduce trabajo del análisis cuando se activa, pero aún requiere medir su coste real y el ahorro neto en el Xiaomi. No se afirma una mejora de FPS.
+- No cambia el dibujo nativo, orden Z, shaders, blending, actualización de partículas, físicas ni colisiones.
+
 ## v0.10.36-beta.1
 
 - Amplía el diagnóstico de B0–B111 con metadatos de lectura: quads/capacidad del atlas, hijos/descendientes, dimensiones de textura y visibilidad.
