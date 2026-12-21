@@ -349,6 +349,16 @@ public:
             reinterpret_cast<std::uintptr_t>(eglGetCurrentContext()));
     }
 
+    // Detach a changed batch from outstanding results without reusing its query
+    // slot until the driver reports completion.
+    void discardWindow(rendercore::GpuTimeWindow& window) noexcept {
+        for (std::size_t i = 0; i < kQueryCount; ++i) {
+            if (m_pendingWindows[i] != &window) continue;
+            m_pendingWindows[i] = nullptr;
+            m_discardPending[i] = true;
+        }
+    }
+
     char const* statusText() const noexcept {
         if (!m_attempted) return "WAIT";
         if (!m_extensionAvailable) return "NO EXT";
@@ -384,7 +394,7 @@ private:
         if (activeQuery != 0) return false;
         for (std::size_t offset = 0; offset < kQueryCount; ++offset) {
             auto const index = (m_nextSlot + offset) % kQueryCount;
-            if (m_pendingWindows[index]) continue;
+            if (m_pendingWindows[index] || m_discardPending[index]) continue;
             m_pendingWindows[index] = &window;
             m_beginQuery(GL_TIME_ELAPSED_EXT, m_queryIds[index]);
             m_activeSlot = static_cast<int>(index);
@@ -429,6 +439,7 @@ private:
             return;
         }
         m_pendingWindows.fill(nullptr);
+        m_discardPending.fill(false);
         m_activeSlot = -1;
         m_nextSlot = 0;
         m_ready = true;
@@ -439,12 +450,13 @@ private:
         glGetIntegerv(GL_GPU_DISJOINT_EXT, &disjoint);
         if (disjoint == GL_TRUE) {
             m_pendingWindows.fill(nullptr);
+            m_discardPending.fill(false);
             discardGpuTimingWindows();
             return;
         }
         for (std::size_t i = 0; i < kQueryCount; ++i) {
             auto* window = m_pendingWindows[i];
-            if (!window) continue;
+            if (!window && !m_discardPending[i]) continue;
             GLuint available = GL_FALSE;
             m_getQueryObjectuiv(
                 m_queryIds[i], GL_QUERY_RESULT_AVAILABLE_EXT, &available);
@@ -452,8 +464,11 @@ private:
             GLuint64 elapsedNanoseconds = 0;
             m_getQueryObjectui64v(
                 m_queryIds[i], GL_QUERY_RESULT_EXT, &elapsedNanoseconds);
-            window->addNanoseconds(static_cast<std::uint64_t>(elapsedNanoseconds));
+            if (window) {
+                window->addNanoseconds(static_cast<std::uint64_t>(elapsedNanoseconds));
+            }
             m_pendingWindows[i] = nullptr;
+            m_discardPending[i] = false;
         }
     }
 
@@ -472,6 +487,7 @@ private:
     void abandon() noexcept {
         m_queryIds.fill(0);
         m_pendingWindows.fill(nullptr);
+        m_discardPending.fill(false);
         m_context = 0;
         m_attempted = false;
         m_extensionAvailable = false;
@@ -499,6 +515,7 @@ private:
     std::size_t m_nextSlot = 0;
     std::array<GLuint, kQueryCount> m_queryIds{};
     std::array<rendercore::GpuTimeWindow*, kQueryCount> m_pendingWindows{};
+    std::array<bool, kQueryCount> m_discardPending{};
     PFNGLGENQUERIESEXTPROC m_generateQueries = nullptr;
     PFNGLDELETEQUERIESEXTPROC m_deleteQueries = nullptr;
     PFNGLBEGINQUERYEXTPROC m_beginQuery = nullptr;
@@ -508,6 +525,10 @@ private:
     PFNGLGETQUERYOBJECTUI64VEXTPROC m_getQueryObjectui64v = nullptr;
 };
 AndroidGpuTimerQueries g_gpuTimerQueries{};
+
+void discardGpuRegionTimingWindow(rendercore::GpuTimeWindow& window) noexcept {
+    g_gpuTimerQueries.discardWindow(window);
+}
 
 void prepareGpuTimerForCapture() noexcept {
     if (!g_gpuTimerResetPending) return;
@@ -553,6 +574,7 @@ bool beginGpuRegionTimer(rendercore::GpuTimeWindow&) noexcept {
     prepareGpuTimerForCapture();
     return false;
 }
+void discardGpuRegionTimingWindow(rendercore::GpuTimeWindow&) noexcept {}
 void finishGpuFrameTimer(bool) noexcept {}
 void finishGpuRegionTimer(bool) noexcept {}
 char const* gpuTimerStatusText() noexcept { return "N/A"; }
@@ -1562,6 +1584,7 @@ void captureGpuBatchNodes(PlayLayer* layer) {
         if (i >= trackedCount) {
             g_gpuBatchProfileNodes[i] = nullptr;
             g_gpuBatchMetadata[i] = {};
+            discardGpuRegionTimingWindow(g_gpuBatchTimeWindows[i]);
             g_gpuBatchTimeWindows[i].discard();
             continue;
         }
@@ -1601,7 +1624,9 @@ void captureGpuBatchNodes(PlayLayer* layer) {
         }
 
         if (!rendercore::sameGpuBatchWorkload(g_gpuBatchMetadata[i], metadata)) {
-            // A changed node/quad/atlas/texture/visibility starts a new timing cohort.
+            // Drop old asynchronous query results as well as the accumulated window:
+            // a delayed result must never be attributed to the new batch contents.
+            discardGpuRegionTimingWindow(g_gpuBatchTimeWindows[i]);
             g_gpuBatchTimeWindows[i].discard();
         }
         g_gpuBatchMetadata[i] = metadata;
