@@ -10,6 +10,7 @@
 #include "GpuBatchProfile.hpp"
 #include "VisibilityBreakdown.hpp"
 #include "ParticleCull.hpp"
+#include "ParticleCullDiagnostics.hpp"
 
 #include <algorithm>
 #include <array>
@@ -929,6 +930,29 @@ void testParticleCullBoundsFailsOpenForInvalidDataAndTransforms(){
  a={};v.valid=false;assert(!good.completelyOutside(a,v,0));
 }
 
+void testParticleCullBoundsCanStopAtFirstViewportIntersection() {
+    rendercore::ParticleCullBounds bounds;
+    assert(bounds.include(45, 50, 0, 0, 12, rendercore::ParticleCullPositionMode::Grouped, 0, 0));
+    rendercore::ParticleCullBasis const basis{};
+    rendercore::ParticleCullViewport const viewport{0, 0, 100, 100, true};
+    assert(bounds.intersectsViewport(basis, viewport, 0));
+    assert(!bounds.completelyOutside(basis, viewport, 0));
+}
+void testParticleCullDiagnosticsIdentifiesDominantReason() {
+    rendercore::ParticleCullDiagnostics diagnostics;
+    diagnostics.record(rendercore::ParticleCullReason::Culled);
+    diagnostics.record(rendercore::ParticleCullReason::Batched);
+    diagnostics.record(rendercore::ParticleCullReason::Batched);
+    diagnostics.record(rendercore::ParticleCullReason::VisibleEarlyExit);
+    assert(diagnostics.total() == 4);
+    assert(diagnostics.dominantReason() == rendercore::ParticleCullReason::Batched);
+    assert(diagnostics.dominantCount() == 2);
+    assert(rendercore::particleCullReasonName(diagnostics.dominantReason()) == "BATCHED");
+    diagnostics.reset();
+    assert(diagnostics.total() == 0);
+    assert(diagnostics.dominantReason() == rendercore::ParticleCullReason::Count);
+}
+
 } // namespace
 
 int main() {
@@ -995,6 +1019,8 @@ int main() {
     testParticleCullBoundsRebasesFreeParticles();
     testParticleCullBoundsProtectsRotatedQuadCorners();
     testParticleCullBoundsFailsOpenForInvalidDataAndTransforms();
-    std::cout << "Render platform-neutral tests passed (62 cases).\n";
+    testParticleCullBoundsCanStopAtFirstViewportIntersection();
+    testParticleCullDiagnosticsIdentifiesDominantReason();
+    std::cout << "Render platform-neutral tests passed (64 cases).\n";
     return 0;
 }

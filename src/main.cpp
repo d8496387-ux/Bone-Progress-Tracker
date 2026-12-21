@@ -63,6 +63,7 @@
 #include "renderer/CpuPhaseWindow.hpp"
 #include "renderer/VisibilityBreakdown.hpp"
 #include "renderer/ParticleCull.hpp"
+#include "renderer/ParticleCullDiagnostics.hpp"
 #include <vector>
 
 using namespace geode::prelude;
@@ -166,6 +167,9 @@ std::uint32_t g_particleCullSkipped = 0;
 std::uint32_t g_particleCullScannedParticles = 0;
 std::uint32_t g_particleCullBudgetExhausted = 0;
 rendercore::CpuPhaseWindow g_particleCullCpuWindow{};
+rendercore::ParticleCullDiagnostics g_particleCullDiagnostics{};
+std::uint32_t g_captureFramesSinceSample = 0;
+std::uint32_t g_captureTotalGameplayFrames = 0;
 double g_visibilityMs = 0.0;
 double g_moveActionsMs = 0.0;
 double g_rotationActionsMs = 0.0;
@@ -242,6 +246,13 @@ struct PerformanceSample {
     double particleCullCpuMs = 0.0;
     double particleCullCpuPeakMs = 0.0;
     std::uint32_t particleCullCpuCalls = 0;
+    std::array<std::uint32_t, rendercore::kParticleCullReasonCount> particleCullReasons{};
+    std::uint64_t particleCullReasonTotal = 0;
+    rendercore::ParticleCullReason particleCullTopReason = rendercore::ParticleCullReason::Count;
+    std::uint32_t particleCullTopReasonCount = 0;
+    std::uint32_t captureFramesInInterval = 0;
+    std::uint32_t captureGameplayFrames = 0;
+    bool cullEnabled = false;
     std::uint32_t objectGlowsHidden = 0;
     std::uint32_t nativeBatchCount = 0;
     std::uint32_t nativeQuadCount = 0;
@@ -280,6 +291,7 @@ CCLabelBMFont* g_performanceGraphPrimary = nullptr;
 CCLabelBMFont* g_performanceGraphSecondary = nullptr;
 CCLabelBMFont* g_performanceGraphMetrics = nullptr;
 CCLabelBMFont* g_performanceGraphParticleCull = nullptr;
+CCLabelBMFont* g_performanceGraphDiagnostics = nullptr;
 CCLabelBMFont* g_performanceGraphVisibility = nullptr;
 CCLabelBMFont* g_performanceGraphBlockers = nullptr;
 CCLabelBMFont* g_performanceGraphOrderSummary = nullptr;
@@ -1102,62 +1114,48 @@ bool particleCullCameraIsDefault(CCCamera* camera) {
     return isApproximately(ex,0)&&isApproximately(ey,0)&&isApproximately(ez,CCCamera::getZEye())
         &&isApproximately(cx,0)&&isApproximately(cy,0)&&isApproximately(cz,0)&&isApproximately(ux,0)&&isApproximately(uy,1)&&isApproximately(uz,0);
 }
-bool particleCullHierarchyIsSafe(CCParticleSystemQuad* system) {
-    if(!system)return false;
-    auto* director=CCDirector::sharedDirector();
-    auto* scene=director?director->getRunningScene():nullptr;
-    if(!scene)return false;
-    CCNode* root=system;
-    while(root->getParent())root=root->getParent();
-    if(root!=scene)return false;
-    for(CCNode* node=system;node;node=node->getParent()) {
-        if(node->getGrid()||!particleCullCameraIsDefault(node->getCamera())
-            ||std::fabs(node->getRotationX())>0.001f
-            ||std::fabs(node->getRotationY())>0.001f
-            ||std::fabs(node->getVertexZ())>0.001f)return false;
-    }
-    return true;
+bool particleCullHierarchyIsSafe(CCParticleSystemQuad* system,rendercore::ParticleCullReason& reason) {
+ if(!system){reason=rendercore::ParticleCullReason::InvalidStorage;return false;}
+ auto* director=CCDirector::sharedDirector();auto* scene=director?director->getRunningScene():nullptr;
+ if(!scene){reason=rendercore::ParticleCullReason::UnsafeHierarchy;return false;}
+ CCNode* root=system;while(root->getParent())root=root->getParent();
+ if(root!=scene){reason=rendercore::ParticleCullReason::UnsafeHierarchy;return false;}
+ for(CCNode* node=system;node;node=node->getParent()){
+  if(node->getGrid()){reason=rendercore::ParticleCullReason::GridActive;return false;}
+  if(!particleCullCameraIsDefault(node->getCamera())){reason=rendercore::ParticleCullReason::UnsupportedCamera;return false;}
+  if(std::fabs(node->getRotationX())>0.001f||std::fabs(node->getRotationY())>0.001f||std::fabs(node->getVertexZ())>0.001f){reason=rendercore::ParticleCullReason::Non2DTransform;return false;}
+ }
+ return true;
 }
-bool particleSystemCompletelyOffscreen(CCParticleSystemQuad* system,std::uint32_t& scanned) {
-    scanned=0;
-    if(!system||system->getBatchNode())return false;
-    unsigned int const count=system->m_uParticleCount;
-    if(count==0||!system->m_pParticles||count>system->m_uAllocatedParticles||count>system->getTotalParticles())return false;
-    if(g_particleCullSystemBudgetRemaining==0||count>g_particleCullScanBudgetRemaining) {
-        if(g_performanceCaptureEnabled&&!g_performanceGraphVisible&&g_particleCullBudgetExhausted!=std::numeric_limits<std::uint32_t>::max())
-            ++g_particleCullBudgetExhausted;
-        return false;
-    }
-    --g_particleCullSystemBudgetRemaining;
-    if(!particleCullHierarchyIsSafe(system))return false;
-    auto const positionType=system->getPositionType();
-    rendercore::ParticleCullPositionMode mode{};
-    double currentX=0,currentY=0;
-    if(positionType==kCCPositionTypeGrouped)mode=rendercore::ParticleCullPositionMode::Grouped;
-    else if(positionType==kCCPositionTypeRelative){mode=rendercore::ParticleCullPositionMode::Relative;currentX=system->getPositionX();currentY=system->getPositionY();}
-    else if(positionType==kCCPositionTypeFree){
-        if(system->m_bWorldPosUninitialized)return false;
-        mode=rendercore::ParticleCullPositionMode::Free;currentX=system->m_tWorldPos.x;currentY=system->m_tWorldPos.y;
-    } else return false;
-    auto* director=CCDirector::sharedDirector();
-    if(!director)return false;
-    auto const origin=director->getVisibleOrigin();auto const size=director->getVisibleSize();
-    if(!std::isfinite(origin.x)||!std::isfinite(origin.y)||!std::isfinite(size.width)||!std::isfinite(size.height)||size.width<=0||size.height<=0)return false;
-    auto const w0=system->convertToWorldSpace(ccp(0,0));
-    auto const wx=system->convertToWorldSpace(ccp(1,0));
-    auto const wy=system->convertToWorldSpace(ccp(0,1));
-    rendercore::ParticleCullBasis basis{w0.x,w0.y,static_cast<double>(wx.x)-w0.x,static_cast<double>(wx.y)-w0.y,static_cast<double>(wy.x)-w0.x,static_cast<double>(wy.y)-w0.y};
-    rendercore::ParticleCullViewport view{origin.x,origin.y,static_cast<double>(origin.x)+size.width,static_cast<double>(origin.y)+size.height,true};
-    g_particleCullScanBudgetRemaining-=count;
-    auto const* particles=system->m_pParticles;
-    rendercore::ParticleCullBounds bounds;
-    for(unsigned int i=0;i<count;++i){
-        auto const& p=particles[i];scanned=i+1;
-        if(!bounds.include(p.pos.x,p.pos.y,p.startPos.x,p.startPos.y,p.size,mode,currentX,currentY))return false;
-    }
-    return bounds.completelyOutside(basis,view,kParticleCullViewportMargin);
+bool particleSystemCompletelyOffscreen(CCParticleSystemQuad* system,std::uint32_t& scanned,rendercore::ParticleCullReason& reason) {
+ scanned=0;reason=rendercore::ParticleCullReason::InvalidStorage;
+ if(!system)return false;if(system->getBatchNode()){reason=rendercore::ParticleCullReason::Batched;return false;}
+ unsigned int const count=system->m_uParticleCount;
+ if(count==0){reason=rendercore::ParticleCullReason::Empty;return false;}
+ if(!system->m_pParticles||count>system->m_uAllocatedParticles||count>system->getTotalParticles()){reason=rendercore::ParticleCullReason::InvalidStorage;return false;}
+ if(g_particleCullSystemBudgetRemaining==0||count>g_particleCullScanBudgetRemaining){reason=rendercore::ParticleCullReason::BudgetExhausted;return false;}
+ --g_particleCullSystemBudgetRemaining;
+ if(!particleCullHierarchyIsSafe(system,reason))return false;
+ auto const positionType=system->getPositionType();rendercore::ParticleCullPositionMode mode{};double currentX=0,currentY=0;
+ if(positionType==kCCPositionTypeGrouped)mode=rendercore::ParticleCullPositionMode::Grouped;
+ else if(positionType==kCCPositionTypeRelative){mode=rendercore::ParticleCullPositionMode::Relative;currentX=system->getPositionX();currentY=system->getPositionY();}
+ else if(positionType==kCCPositionTypeFree){if(system->m_bWorldPosUninitialized){reason=rendercore::ParticleCullReason::UninitializedFreePosition;return false;}mode=rendercore::ParticleCullPositionMode::Free;currentX=system->m_tWorldPos.x;currentY=system->m_tWorldPos.y;}
+ else {reason=rendercore::ParticleCullReason::UnsupportedPosition;return false;}
+ auto* director=CCDirector::sharedDirector();if(!director){reason=rendercore::ParticleCullReason::MissingDirector;return false;}
+ auto const origin=director->getVisibleOrigin();auto const size=director->getVisibleSize();
+ if(!std::isfinite(origin.x)||!std::isfinite(origin.y)||!std::isfinite(size.width)||!std::isfinite(size.height)||size.width<=0||size.height<=0){reason=rendercore::ParticleCullReason::InvalidViewport;return false;}
+ auto const w0=system->convertToWorldSpace(ccp(0,0));auto const wx=system->convertToWorldSpace(ccp(1,0));auto const wy=system->convertToWorldSpace(ccp(0,1));
+ rendercore::ParticleCullBasis const basis{w0.x,w0.y,static_cast<double>(wx.x)-w0.x,static_cast<double>(wx.y)-w0.y,static_cast<double>(wy.x)-w0.x,static_cast<double>(wy.y)-w0.y};
+ rendercore::ParticleCullViewport const view{origin.x,origin.y,static_cast<double>(origin.x)+size.width,static_cast<double>(origin.y)+size.height,true};
+ if(!std::isfinite(basis.originX)||!std::isfinite(basis.originY)||!std::isfinite(basis.xAxisX)||!std::isfinite(basis.xAxisY)||!std::isfinite(basis.yAxisX)||!std::isfinite(basis.yAxisY)){reason=rendercore::ParticleCullReason::InvalidBounds;return false;}
+ auto const* particles=system->m_pParticles;rendercore::ParticleCullBounds bounds;
+ for(unsigned int i=0;i<count;++i){auto const& p=particles[i];scanned=i+1;--g_particleCullScanBudgetRemaining;
+  if(!bounds.include(p.pos.x,p.pos.y,p.startPos.x,p.startPos.y,p.size,mode,currentX,currentY)){reason=rendercore::ParticleCullReason::InvalidBounds;return false;}
+  if(bounds.intersectsViewport(basis,view,kParticleCullViewportMargin)){reason=rendercore::ParticleCullReason::VisibleEarlyExit;return false;}
+ }
+ if(bounds.completelyOutside(basis,view,kParticleCullViewportMargin)){reason=rendercore::ParticleCullReason::Culled;return true;}
+ reason=rendercore::ParticleCullReason::VisibleConservativeBounds;return false;
 }
-
 
 bool shaderRtEnabled() {
     return g_cachedShaderRtEnabled && !g_shaderRtFaulted;
@@ -1740,6 +1738,14 @@ void recordPerformanceSample() {
     sample.particleCullCpuMs = particleCullCpu.averageMilliseconds;
     sample.particleCullCpuPeakMs = particleCullCpu.peakMilliseconds;
     sample.particleCullCpuCalls = particleCullCpu.sampleCount;
+    sample.particleCullReasons = g_particleCullDiagnostics.counts();
+    sample.particleCullReasonTotal = g_particleCullDiagnostics.total();
+    sample.particleCullTopReason = g_particleCullDiagnostics.dominantReason();
+    sample.particleCullTopReasonCount = g_particleCullDiagnostics.dominantCount();
+    sample.captureFramesInInterval = g_captureFramesSinceSample;
+    sample.captureGameplayFrames = g_captureTotalGameplayFrames;
+    sample.cullEnabled = g_cachedCullOffscreenParticles;
+    g_captureFramesSinceSample = 0;
     g_particleCullChecks = 0;
     g_particleCullSkipped = 0;
     g_particleCullScannedParticles = 0;
@@ -1996,6 +2002,9 @@ void resetPerformanceCaptureData() {
     g_visibilityMs = 0.0;
     g_moveActionsMs = 0.0;
     g_particleCullCpuWindow.discard();
+    g_particleCullDiagnostics.reset();
+    g_captureFramesSinceSample = 0;
+    g_captureTotalGameplayFrames = 0;
     g_particleCullChecks = 0;
     g_particleCullSkipped = 0;
     g_particleCullScannedParticles = 0;
@@ -2029,6 +2038,7 @@ void resetPerformanceCaptureData() {
 
 void togglePerformanceCapture() {
     if (g_performanceCaptureEnabled) {
+        if (g_captureFramesSinceSample > 0) recordPerformanceSample();
         g_performanceCaptureEnabled = false;
         g_gpuTimerResetPending = true;
     }
@@ -2050,7 +2060,9 @@ void closePerformanceGraph() {
     g_performanceGraphPrimary = nullptr;
     g_performanceGraphSecondary = nullptr;
     g_performanceGraphMetrics = nullptr;
-    g_performanceGraphVisibility = nullptr;    g_performanceGraphParticleCull = nullptr;
+    g_performanceGraphVisibility = nullptr;
+    g_performanceGraphParticleCull = nullptr;
+    g_performanceGraphDiagnostics = nullptr;
     g_performanceGraphBlockers = nullptr;
     g_performanceGraphOrderSummary = nullptr;
     g_performanceGraphOrderFirst = nullptr;
@@ -2249,26 +2261,29 @@ void updatePerformanceGraph() {
     }
     if (g_performanceGraphParticleCull) {
         char cullText[192] = {};
-        std::snprintf(cullText,sizeof(cullText),
-            "PARTICLE CULL %s | TEST %u SKIP %u SCAN %u CPU %.3f/%.3f ms x%u | BUDGET %u",
-            g_cachedCullOffscreenParticles?"ON":"OFF",
-            latest.particleCullChecks,latest.particleCullSkipped,
-            latest.particleCullScannedParticles,latest.particleCullCpuMs,
-            latest.particleCullCpuPeakMs,latest.particleCullCpuCalls,
-            latest.particleCullBudgetExhausted);
-        setPerformanceGraphLabel(g_performanceGraphParticleCull,cullText,0.42f);
+        std::snprintf(cullText, sizeof(cullText),
+            "PARTICLE CULL %s T:%u S:%u SC:%u CPU:%.3f/%.3f x%u B:%u",
+            latest.cullEnabled ? "ON" : "OFF", latest.particleCullChecks,
+            latest.particleCullSkipped, latest.particleCullScannedParticles,
+            latest.particleCullCpuMs, latest.particleCullCpuPeakMs,
+            latest.particleCullCpuCalls, latest.particleCullBudgetExhausted);
+        setPerformanceGraphLabel(g_performanceGraphParticleCull, cullText, 0.42f);
     }
-    if (g_performanceGraphVisibility) {
-        char visibility[256] = {};
-        char cullText[192] = {};
-        std::snprintf(cullText,sizeof(cullText),
-            "PARTICLE CULL %s | TEST %u SKIP %u SCAN %u CPU %.3f/%.3f ms x%u | BUDGET %u",
-            g_cachedCullOffscreenParticles?"ON":"OFF",
-            latest.particleCullChecks,latest.particleCullSkipped,
-            latest.particleCullScannedParticles,latest.particleCullCpuMs,
-            latest.particleCullCpuPeakMs,latest.particleCullCpuCalls,
-            latest.particleCullBudgetExhausted);
-        setPerformanceGraphLabel(g_performanceGraphParticleCull,cullText,0.42f);
+    if (g_performanceGraphDiagnostics) {
+        char diagnostic[256] = {};
+        if (!latest.cullEnabled) {
+            std::snprintf(diagnostic, sizeof(diagnostic), "DEBUG: CULL DISABLED | GAME FR:%u | GPU QUERY:%s",
+                latest.captureGameplayFrames, gpuTimerStatusText());
+        } else if (latest.particleCullReasonTotal == 0) {
+            std::snprintf(diagnostic, sizeof(diagnostic), "DEBUG: NO CULL ATTEMPTS | GAME FR:%u (+%u) | GPU:%s",
+                latest.captureGameplayFrames, latest.captureFramesInInterval, gpuTimerStatusText());
+        } else {
+            std::snprintf(diagnostic, sizeof(diagnostic), "DEBUG: TOP %s x%u / %llu | GAME FR:%u (+%u) | GPU:%s",
+                rendercore::particleCullReasonName(latest.particleCullTopReason), latest.particleCullTopReasonCount,
+                static_cast<unsigned long long>(latest.particleCullReasonTotal),
+                latest.captureGameplayFrames, latest.captureFramesInInterval, gpuTimerStatusText());
+        }
+        setPerformanceGraphLabel(g_performanceGraphDiagnostics, diagnostic, 0.42f);
     }
     if (g_performanceGraphVisibility) {
         char visibility[256] = {};
@@ -3096,6 +3111,10 @@ void openPerformanceGraph(
         "PARTICLE CULL OFF | TEST 0 SKIP 0 SCAN 0 CPU --",
         {14.f, 150.f}, 0.42f, false
     );
+    g_performanceGraphDiagnostics = addText(
+        "DEBUG: CULL DISABLED | GAME FR:0 | GPU QUERY:N/D",
+        {14.f, 166.f}, 0.42f, false
+    );
     g_performanceGraphBlockers = addText(
         "BLK U/P/SH/CA/G 0/0/0/0/0 | T/VZ/Z/BL/X6 0/0/0/0/0",
         {14.f, 70.f}, 0.48f, false
@@ -3330,6 +3349,10 @@ class $modify(RenderDirector, CCDirector) {
         // and ShaderLayer visit independently.
         g_gpuCaptureThisFrame =
             g_performanceCaptureEnabled && inGameplay && !g_performanceGraphVisible;
+        if (g_gpuCaptureThisFrame) {
+            if (g_captureFramesSinceSample != std::numeric_limits<std::uint32_t>::max()) ++g_captureFramesSinceSample;
+            if (g_captureTotalGameplayFrames != std::numeric_limits<std::uint32_t>::max()) ++g_captureTotalGameplayFrames;
+        }
         g_gpuMeasureWholeSceneThisFrame = false;
         g_gpuBatchSampledThisFrame = false;
         g_gpuParticleSampledThisFrame = false;
@@ -3953,23 +3976,29 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
     }
 
     void draw() {
-        if (particlesDisabled() || m_uParticleCount == 0) return;
-        if (g_cachedCullOffscreenParticles
-            && PlayLayer::get() && !LevelEditorLayer::get()
+        if (particlesDisabled()) return;
+        if (g_cachedCullOffscreenParticles && PlayLayer::get() && !LevelEditorLayer::get()
             && !g_gameplayPaused && !g_pauseMenuActive) {
-            bool const profileCull=g_performanceCaptureEnabled&&!g_performanceGraphVisible;
-            auto const started=profileCull?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
-            std::uint32_t scanned=0;
-            bool const offscreen=particleSystemCompletelyOffscreen(this,scanned);
-            if(profileCull) {
-                auto const elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
+            bool const profileCull = g_performanceCaptureEnabled && !g_performanceGraphVisible;
+            auto const started = profileCull ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+            std::uint32_t scanned = 0;
+            auto reason = rendercore::ParticleCullReason::InvalidStorage;
+            bool const offscreen = particleSystemCompletelyOffscreen(this, scanned, reason);
+            if (profileCull) {
+                auto const elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
                 g_particleCullCpuWindow.addMilliseconds(elapsed);
-                if(g_particleCullChecks!=std::numeric_limits<std::uint32_t>::max())++g_particleCullChecks;
-                g_particleCullScannedParticles+=scanned;
-                if(offscreen&&g_particleCullSkipped!=std::numeric_limits<std::uint32_t>::max())++g_particleCullSkipped;
+                g_particleCullDiagnostics.record(reason);
+                if (g_particleCullChecks != std::numeric_limits<std::uint32_t>::max()) ++g_particleCullChecks;
+                if (scanned > std::numeric_limits<std::uint32_t>::max() - g_particleCullScannedParticles)
+                    g_particleCullScannedParticles = std::numeric_limits<std::uint32_t>::max();
+                else g_particleCullScannedParticles += scanned;
+                if (reason == rendercore::ParticleCullReason::BudgetExhausted && g_particleCullBudgetExhausted != std::numeric_limits<std::uint32_t>::max())
+                    ++g_particleCullBudgetExhausted;
+                if (offscreen && g_particleCullSkipped != std::numeric_limits<std::uint32_t>::max()) ++g_particleCullSkipped;
             }
-            if(offscreen)return;
+            if (offscreen) return;
         }
+        if (m_uParticleCount == 0) return;
         ++g_particleDrawCalls;
         bool const gpuTimerStarted = !g_gpuParticleSampledThisFrame
             ? beginGpuRegionTimer(g_gpuParticleTimeWindow) : false;

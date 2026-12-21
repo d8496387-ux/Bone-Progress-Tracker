@@ -206,11 +206,11 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (62 cases)." not in tests_source:
+if "Render platform-neutral tests passed (64 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (62 cases)." not in tests_source:
+if "Render platform-neutral tests passed (64 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
@@ -341,6 +341,10 @@ for doc in ("about.md", "changelog.md"):
 
 if '#include "ParticleCull.hpp"' not in tests_source or '#include "renderer/ParticleCull.hpp"' not in main_source:
     raise SystemExit("Particle culling helper include/test wiring is incomplete")
+if '#include "ParticleCullDiagnostics.hpp"' not in tests_source or '#include "renderer/ParticleCullDiagnostics.hpp"' not in main_source:
+    raise SystemExit("Particle culling diagnostics include/test wiring is incomplete")
+if "bounds.intersectsViewport" not in main_source:
+    raise SystemExit("Particle culling early-out missing")
 for particle_cull_test in (
     "testParticleCullBoundsGroupedParticlesFullyOffscreen",
     "testParticleCullBoundsKeepsIntersectingParticles",
@@ -348,6 +352,8 @@ for particle_cull_test in (
     "testParticleCullBoundsRebasesFreeParticles",
     "testParticleCullBoundsProtectsRotatedQuadCorners",
     "testParticleCullBoundsFailsOpenForInvalidDataAndTransforms",
+    "testParticleCullBoundsCanStopAtFirstViewportIntersection",
+    "testParticleCullDiagnosticsIdentifiesDominantReason",
 ):
     if f"{particle_cull_test}();" not in tests_source or f"void {particle_cull_test}(" not in tests_source:
         raise SystemExit(f"Particle culling regression test missing: {particle_cull_test}")
@@ -365,6 +371,13 @@ for particle_cull_guard in (
         raise SystemExit(f"Particle culling safety guard missing: {particle_cull_guard}")
 if 'getSettingValue<bool>("cull-offscreen-particles")' not in main_source:
     raise SystemExit("Particle culling setting is not connected to runtime cache")
+toggle = main_source[main_source.find("void togglePerformanceCapture()"):main_source.find("void closePerformanceGraph()")]
+if not toggle or toggle.find("recordPerformanceSample();") < 0 or toggle.find("recordPerformanceSample();") > toggle.find("g_performanceCaptureEnabled = false;"):
+    raise SystemExit("Capture stop must flush its final partial sample")
+if "g_performanceGraphDiagnostics" not in main_source or "particleCullReasonName" not in main_source:
+    raise SystemExit("Particle culling debugger is missing")
+if "g_captureTotalGameplayFrames" not in main_source:
+    raise SystemExit("Debugger frame count missing")
 
 
 test_main_position = tests_source.find("int main() {")
@@ -375,6 +388,8 @@ for particle_cull_test in (
     "testParticleCullBoundsRebasesFreeParticles",
     "testParticleCullBoundsProtectsRotatedQuadCorners",
     "testParticleCullBoundsFailsOpenForInvalidDataAndTransforms",
+    "testParticleCullBoundsCanStopAtFirstViewportIntersection",
+    "testParticleCullDiagnosticsIdentifiesDominantReason",
 ):
     if tests_source.find(f"void {particle_cull_test}(") > test_main_position:
         raise SystemExit(f"Particle culling test must be defined before main(): {particle_cull_test}")

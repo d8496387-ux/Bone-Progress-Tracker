@@ -18,7 +18,16 @@ public:
   else{m_left=std::min(m_left,l);m_right=std::max(m_right,r);m_bottom=std::min(m_bottom,b);m_top=std::max(m_top,t);}
   return true;
  }
+ bool intersectsViewport(ParticleCullBasis const& a,ParticleCullViewport const& v,double margin)const noexcept{
+  double l=0,r=0,b=0,t=0;if(!transformedBounds(a,v,margin,l,r,b,t))return false;
+  return !(r<v.left-margin||l>v.right+margin||t<v.bottom-margin||b>v.top+margin);
+ }
  bool completelyOutside(ParticleCullBasis const& a,ParticleCullViewport const& v,double margin)const noexcept{
+  double l=0,r=0,b=0,t=0;if(!transformedBounds(a,v,margin,l,r,b,t))return false;
+  return r<v.left-margin||l>v.right+margin||t<v.bottom-margin||b>v.top+margin;
+ }
+private:
+ bool transformedBounds(ParticleCullBasis const& a,ParticleCullViewport const& v,double margin,double& l,double& r,double& b,double& t)const noexcept{
   if(!m_valid||!m_hasParticle||!v.valid||!std::isfinite(margin)||margin<0
    ||!std::isfinite(v.left)||!std::isfinite(v.right)||!std::isfinite(v.bottom)||!std::isfinite(v.top)
    ||v.left>v.right||v.bottom>v.top||!std::isfinite(a.originX)||!std::isfinite(a.originY)
@@ -27,11 +36,10 @@ public:
   auto ty=[&](double x,double y){return a.originY+x*a.xAxisY+y*a.yAxisY;};
   double const xs[4]={tx(m_left,m_bottom),tx(m_right,m_bottom),tx(m_left,m_top),tx(m_right,m_top)};
   double const ys[4]={ty(m_left,m_bottom),ty(m_right,m_bottom),ty(m_left,m_top),ty(m_right,m_top)};
-  double l=xs[0],r=xs[0],b=ys[0],t=ys[0];
+  l=xs[0];r=xs[0];b=ys[0];t=ys[0];
   for(int i=0;i<4;++i){if(!std::isfinite(xs[i])||!std::isfinite(ys[i]))return false;l=std::min(l,xs[i]);r=std::max(r,xs[i]);b=std::min(b,ys[i]);t=std::max(t,ys[i]);}
-  return r<v.left-margin||l>v.right+margin||t<v.bottom-margin||b>v.top+margin;
+  return true;
  }
-private:
  double m_left=0,m_bottom=0,m_right=0,m_top=0;
  bool m_hasParticle=false,m_valid=true;
 };
