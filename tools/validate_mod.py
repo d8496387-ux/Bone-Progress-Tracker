@@ -220,6 +220,25 @@ for gpu_test in (
 ):
     if f"{gpu_test}();" not in tests_source or f"void {gpu_test}(" not in tests_source:
         raise SystemExit(f"GPU time accumulator regression test missing: {gpu_test}")
+if '#include "CpuPhaseWindow.hpp"' not in tests_source or '#include "renderer/CpuPhaseWindow.hpp"' not in main_source:
+    raise SystemExit("CPU visibility phase accumulator include/test wiring is incomplete")
+for phase_test in (
+    "testCpuPhaseWindowAveragesAndTracksPeak",
+    "testCpuPhaseWindowRejectsInvalidSamples",
+    "testCpuPhaseWindowConsumeStartsANewInterval",
+):
+    if f"{phase_test}();" not in tests_source or f"void {phase_test}(" not in tests_source:
+        raise SystemExit(f"CPU phase window regression test missing: {phase_test}")
+if ("g_performanceCaptureEnabled && !g_performanceGraphVisible" not in main_source
+    or "g_gpuCaptureThisFrame =" not in main_source
+    or "g_performanceGraphCaptureLabel" not in main_source):
+    raise SystemExit("Hidden gameplay capture must be independent from graph visibility")
+if ("CCSpriteBatchNode::draw();" not in main_source
+    or "beginGpuRegionTimer(g_gpuParticleTimeWindow)" not in main_source
+    or "beginGpuRegionTimer(g_gpuShaderTimeWindow)" not in main_source):
+    raise SystemExit("GPU subregion sampling must cover batches, particles and ShaderLayer")
+if "g_visibilityTimeWindow.addMilliseconds(elapsedMs)" not in main_source:
+    raise SystemExit("Visibility CPU phase must accumulate average and peak measurements")
 if ("GL_QUERY_RESULT_AVAILABLE_EXT" not in main_source
     or "GL_QUERY_RESULT_EXT" not in main_source
     or "PFNGLGETQUERYOBJECTUI64VEXTPROC" not in main_source
