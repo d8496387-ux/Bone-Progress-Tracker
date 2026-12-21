@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <iostream>
 #include <limits>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -947,7 +948,7 @@ void testParticleCullDiagnosticsIdentifiesDominantReason() {
     assert(diagnostics.total() == 4);
     assert(diagnostics.dominantReason() == rendercore::ParticleCullReason::Batched);
     assert(diagnostics.dominantCount() == 2);
-    assert(rendercore::particleCullReasonName(diagnostics.dominantReason()) == "BATCHED");
+    assert(std::string_view(rendercore::particleCullReasonName(diagnostics.dominantReason())) == "BATCHED");
     diagnostics.reset();
     assert(diagnostics.total() == 0);
     assert(diagnostics.dominantReason() == rendercore::ParticleCullReason::Count);
