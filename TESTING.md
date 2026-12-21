@@ -1,3 +1,15 @@
+## Diagnóstico de culling y captura final — v0.10.35-beta.1
+
+1. Activa Culling de partículas solo para esta prueba; permanece desactivado por defecto.
+2. Abre pausa → GRAFICA → INICIAR CAPTURA; cierra el panel, reanuda y juega 20–30 segundos.
+3. Pausa y abre GRAFICA. DEBUG muestra el motivo dominante y su cantidad: BATCHED, CAMERA, GRID, 3D-TRANSFORM, BUDGET, VISIBLE-EARLY, VISIBLE-BOUNDS, etc.
+4. Comprueba GAME FR para saber cuántos fotogramas de gameplay se capturaron. Al detener la captura, el último intervalo parcial debe quedar guardado.
+5. Si aparece NO CULL ATTEMPTS, confirma que la opción estaba activada durante el gameplay y que se ejecutaron draws de sistemas de partículas. No significa automáticamente que el motor carezca de partículas.
+6. Repite el mismo segmento con culling apagado y encendido. Compara GPU S, frame time y CPU de culling; no sumes mediciones B/P/SH.
+7. Revisa cámara, zoom, portales, gravedad y partículas libres/relativas. Desactiva culling si falta alguna partícula visible.
+
+El early-out termina el análisis cuando los bounds parciales ya intersectan el viewport ampliado. Solo evita seguir inspeccionando partículas; el sistema se dibuja por la ruta nativa. El depurador cuenta un motivo por intento, no representa captura de píxeles ni mide overdraw por sí solo.
+
 ## Perfil GPU de los 112 lotes — v0.10.33-beta.1
 
 ## Culling experimental de partículas — v0.10.34-beta.1

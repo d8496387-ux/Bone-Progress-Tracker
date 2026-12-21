@@ -1,3 +1,20 @@
+## Salida temprana conservadora en culling — v0.10.35-beta.1
+
+Cada sistema individual se analiza para determinar si todo su conjunto activo de partículas queda fuera del viewport ampliado. Antes se inspeccionaban todas las partículas incluso cuando el sistema no podía descartarse. Ahora, después de incorporar cada partícula a un AABB conservador, Render comprueba si el límite parcial ya toca el viewport. Si lo toca, detiene el escaneo y dibuja el sistema por la ruta nativa. Esto reduce trabajo CPU en sistemas visibles o parcialmente visibles. La condición solo puede producir un falso negativo de culling (dibujar algo que quizá podría descartarse); nunca habilita el descarte de un sistema cuyo límite intersecta el área visible.
+
+El contador conserva el motivo dominante por intento: OFFSCREEN, BATCHED, EMPTY, STORAGE, BUDGET, SCENE, GRID, CAMERA, 3D-TRANSFORM, POSITION, FREE-ORIGIN, DIRECTOR, VIEWPORT, BOUNDS, VISIBLE-EARLY o VISIBLE-BOUNDS. Al detener captura, la ventana parcial final se agrega al historial en lugar de perderse entre muestras de 0,5 s.
+
+### Investigación contrastada
+
+- Android recomienda identificar primero si el juego está limitado por CPU o GPU y después verificar el resultado con pruebas A/B: https://developer.android.com/games/optimize/gameperformance
+- La guía de optimización GPU recomienda usar un frame debugger para inspeccionar render passes, draw calls, geometría, attachments y shaders; no desactivar estado gráfico sin inspeccionar su uso real: https://developer.android.com/games/optimize/optimization-tips
+- Android describe el overdraw como volver a dibujar píxeles que quedan cubiertos y sugiere analizarlo con herramientas disponibles para el proceso y el driver: https://developer.android.com/topic/performance/rendering/overdraw
+- Android GPU Inspector / Perfetto o un profiler específico del fabricante pueden determinar si los lotes calientes se deben a fragmentos, uploads, sincronizaciones o CPU. El temporizador GPU de Render mide duración de regiones, pero no identifica por sí solo el shader ni el attachment que consume tiempo.
+
+### Candidatos mantenidos bajo evidencia
+
+La actualización parcial de buffers, depth/stencil discard, shader simplification y fusión de lotes siguen sin activarse. Primero se necesita una captura GPU que pruebe que ese trabajo ocurre y que es relevante. No interceptar ni reordenar CCSpriteBatchNode::draw, no alterar Z, no cambiar estado global de GL y no suprimir attachments sin demostrar quién los usa.
+
 ## Candidatos gráficos añadidos tras la captura de 112 lotes — 2026-12-21
 
 ## Prototipo v0.10.34-beta.1 — culling de partículas fuera de pantalla

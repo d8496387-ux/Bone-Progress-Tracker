@@ -1,5 +1,14 @@
 # Render
 
+## v0.10.35-beta.1
+
+- Añade salida temprana conservadora al culling: deja de recorrer partículas cuando el límite acumulado ya toca el viewport, sin suprimir el dibujo nativo.
+- Incorpora un depurador que cuenta por qué cada sistema no se descarta: batch, cámara, grid, transformación 3D, datos, presupuesto o partículas potencialmente visibles.
+- Muestra fotogramas capturados y conserva el intervalo parcial al detener la captura.
+- Añade dos pruebas host para la salida temprana y la atribución del motivo dominante. Suite total: 64 casos.
+- El culling sigue opt-in y apagado por defecto; ahorro neto e integridad visual pendientes de A/B físico.
+
+
 ## v0.10.34-beta.1
 
 - Añade culling experimental, opt-in y desactivado por defecto, de sistemas de partículas individuales completamente fuera del viewport.

@@ -1,6 +1,14 @@
+## Diagnóstico de culling y captura final — v0.10.35-beta.1
+
+El culling deja de escanear un sistema cuando el AABB conservador de las partículas ya inspeccionadas toca el viewport ampliado. Esa salida temprana solo evita análisis adicional: conserva el dibujo normal y no puede descartar un sistema visible. Los presupuestos por frame siguen limitando el peor caso.
+
+GRAFICA incorpora un depurador que muestra el motivo dominante por el que cada sistema no se descarta (BATCHED, CAMERA, GRID, BUDGET, VISIBLE-EARLY, BOUNDS, etc.), el total de resultados, los fotogramas capturados y el estado de las consultas GPU. Al detener una captura, Render guarda el último intervalo parcial antes de cerrar la sesión.
+
+El culling sigue desactivado por defecto. El ahorro CPU por la salida temprana y el beneficio neto de GPU todavía requieren comparación A/B en el mismo dispositivo y tramo.
+
 ## Desglose CPU de visibilidad — v0.10.32-beta.1
 
-## Culling experimental de partículas — v0.10.34-beta.1
+## Culling experimental de partículas — v0.10.35-beta.1
 
 El ajuste opt-in, desactivado por defecto, omite únicamente el draw de sistemas individuales que estén completamente fuera del viewport ampliado. La actualización nativa y el dt original se mantienen. Los sistemas batched, cámaras o grids no estándar, jerarquías fuera de la escena activa y datos no verificables pasan por el dibujo original.
 
@@ -28,7 +36,7 @@ GPU S mide la escena completa, B mide una llamada representativa de un lote de s
 
 # Render — Geometry Dash (Android + Windows + iOS)
 
-**Versión candidata: `v0.10.34-beta.1`**
+**Versión candidata: `v0.10.35-beta.1`**
 
 **Compatibilidad objetivo:** Geode 6.1.0 · Geometry Dash 2.2091 · Android ARM64 (`arm64-v8a`), Windows x64 (`Win64`) e iOS ARM64.
 
@@ -39,7 +47,7 @@ El flujo de GitHub Actions compila Android ARM64, Windows x64 e iOS ARM64 en run
 ## Actualización
 
 - Mantén el ID `damian.render`; cambiarlo crearía otra instalación y otra configuración.
-- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.34-beta.1`.
+- Comprueba la fila **Versión** de Geode después de instalar. Debe mostrar `v0.10.35-beta.1`.
 - Si Geode conserva una copia antigua, reinstala el paquete combinado del mismo ID. No instales paquetes separados por plataforma con el mismo ID uno encima del otro.
 - Los ajustes ya guardados pueden conservar valores anteriores: revisa Draw Divide y el perfil seleccionado después de actualizar. Si Draw Divide estaba activado en una versión anterior, se restablece y requiere confirmación para esta versión.
 

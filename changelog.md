@@ -1,3 +1,12 @@
+## v0.10.35-beta.1 — salida temprana y depurador de culling
+
+- Reduce el coste CPU del análisis de partículas: cuando los bounds acumulados tocan el viewport, deja de escanear el resto del sistema y conserva su dibujo nativo.
+- Registra motivos por sistema: fuera de pantalla, batched, vacío, almacenamiento inválido, presupuesto, jerarquía, grid, cámara, transformación 3D, posición, viewport, bounds o visibilidad.
+- La GRAFICA muestra el motivo dominante, su frecuencia, el total de resultados, fotogramas capturados y estado del temporizador GPU.
+- Al detener una sesión, guarda el intervalo parcial final antes de marcar la captura como terminada.
+- Añade dos pruebas host; suite total: 64 casos.
+- No modifica update(dt), orden Z, shaders, scheduler, colisiones ni física. Culling sigue desactivado por defecto y falta medir el ahorro neto en dispositivo.
+
 ## v0.10.34-beta.1 — culling experimental de partículas
 
 - Añade un ajuste opt-in, desactivado por defecto, para omitir el draw de sistemas individuales completamente fuera del viewport.

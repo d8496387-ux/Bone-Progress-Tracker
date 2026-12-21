@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-21 (America/Bogota) — Android ARM64 + Windows x64 + iOS ARM64 build/merge candidate v0.10.34-beta.1
+Last updated: 2026-12-21 (America/Bogota) — source candidate v0.10.35-beta.1; particle cull early-out + reason debugger; CI pending
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1596,3 +1596,15 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - README, TESTING y la guía de investigación quedaron sincronizados con el perfil por lote en esta misma revisión.
 - Pendiente de confirmación en dispositivo: probar v0.10.31-beta.1 y enviar una captura con B0–B2 u otros índices ya separados.
 
+
+
+## 44. Diagnóstico de partículas y captura final — v0.10.35-beta.1 (2026-12-21)
+
+- Hallazgo de v0.10.34: los contadores de culling se copiaban al historial cada 0,5 s; detener la sesión no forzaba el guardado del último intervalo. La última parte podía perderse.
+- togglePerformanceCapture() guarda recordPerformanceSample() antes de desactivar la captura cuando quedan fotogramas del intervalo parcial. El historial conserva los fotogramas acumulados y el informe se puede consultar después de pausar.
+- ParticleCullDiagnostics.hpp registra el motivo por intento: OFFSCREEN, BATCHED, EMPTY, STORAGE, BUDGET, SCENE, GRID, CAMERA, 3D-TRANSFORM, POSITION, FREE-ORIGIN, DIRECTOR, VIEWPORT, BOUNDS, VISIBLE-EARLY y VISIBLE-BOUNDS. La GRAFICA muestra el dominante, cantidad, total, fotogramas capturados y estado GPU.
+- ParticleCullBounds::intersectsViewport() habilita una salida temprana: al tocar los bounds parciales el viewport ampliado, se deja de escanear y se conserva el draw nativo. El presupuesto consume solo partículas realmente inspeccionadas; el pre-chequeo sigue exigiendo capacidad para el peor caso.
+- Dos pruebas host nuevas cubren salida temprana conservadora y atribución de motivos; suite total 64 casos.
+- Se preservan CCParticleSystemQuad::update(dt), orden Z, shaders, estado global GL, scheduler, input, colisiones y físicas. No se toca CCSpriteBatchNode::draw ni se habilitan fusión de lotes, depth/stencil discard o uploads parciales.
+- Culling sigue desactivado por defecto. El ahorro CPU por early-out no está cuantificado; el ahorro GPU neto e integridad visual necesitan A/B físico.
+- Código, tests, validador, manifiesto, CMake y documentos incluidos en dos commits del mismo cambio. CI final pendiente.
