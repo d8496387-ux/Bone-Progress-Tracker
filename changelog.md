@@ -1,3 +1,11 @@
+## v0.10.39-beta.1 — bypass de instrumentación inactiva
+
+- Cuando Draw Divide está apagado, el hook global CCNode::visit llama directamente a la visita nativa y retorna sin hacer la comparación de identidad ni evaluar replay/captura.
+- El contexto y la validación geométrica de Draw Divide solo se preparan cuando el ajuste está habilitado; el modo por defecto deja de consultar el gate en cada frame.
+- Los hooks de lote, partículas y ShaderLayer solo evalúan temporizadores GPU en frames de captura de regiones. En el gameplay normal y en muestras de escena completa, llaman al método nativo una vez y omiten el finalizador de query inactivo.
+- No se omite ni se duplica ninguna visita o draw nativo; scheduler, orden Z, shaders, blend, partículas, colisiones y físicas conservan el flujo original.
+- 72 pruebas host existentes; validador ampliado para proteger los bypasses inactivos.
+
 ## v0.10.38-beta.1 — sondeo GPU directo y consultas acotadas
 
 - Resuelve por adelantado el puntero del lote GPU seleccionado en cada fotograma elegible. El hook de CCSpriteBatchNode::draw compara la identidad del nodo en O(1), en vez de recorrer la lista completa de hasta 112 lotes en cada draw.

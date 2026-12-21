@@ -352,3 +352,15 @@ Fuentes:
 - Cocos2d-x 2.2.3 CCParticleBatchNode (una llamada para sistemas compatibles con textura/estado compartidos): https://docs.cocos2d-x.org/api-ref/cplusplus/V2.2.3/d0/d0a/classcocos2d_1_1_c_c_particle_batch_node.html
 - Khronos EXT_disjoint_timer_query: https://github.com/KhronosGroup/WebGL/blob/main/extensions/EXT_disjoint_timer_query/extension.xml
 - Android Performance Analyzer: https://developer.android.com/android-performance-analyzer
+
+
+## Eliminar trabajo de hooks inactivos — v0.10.39-beta.1
+
+La auditoría de los hooks mostró que algunas herramientas de Render siguen envolviendo visitas/draws nativos aunque el modo al que pertenecen esté apagado.
+
+- Draw Divide instala un hook de CCNode::visit en Android/Windows. Su rama inactiva hacía una comparación de puntero por nodo y varias condiciones antes de reenviar al método base. La versión actual retorna al método nativo inmediatamente cuando g_cachedDrawDivideEnabled es false.
+- El Director armaba el contexto de replay y evaluaba estado de cámara/grid/pausa incluso con Draw Divide apagado. El contexto queda dentro de la condición de función activa.
+- Los hooks de CCSpriteBatchNode, CCParticleSystemQuad y ShaderLayer prueban primero si el frame es elegible para captura GPU. Cuando no hay captura o se mide la escena completa, omiten consultas y finalizadores de queries que no empezaron.
+- Se conserva cada llamada nativa una sola vez. No se altera contenido, Z, shader, blend, scheduler, dt, física ni colisiones.
+
+La regla resultante es que una función experimental desactivada no debe imponer trabajo por nodo o por draw además de una rama de bypass. La mejora debe verificarse en el dispositivo con GRAFICA cerrada; la captura activa es un escenario distinto.

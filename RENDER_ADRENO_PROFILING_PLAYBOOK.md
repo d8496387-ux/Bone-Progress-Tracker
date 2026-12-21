@@ -157,3 +157,13 @@ La captura interna de Render debe evitar convertirse en otro cuello de botella:
 - Se conserva la naturaleza asíncrona: el resultado solo se consume cuando el driver informa que está disponible; no se añade espera activa ni glFinish.
 
 Esta mejora hace que GRAFICA/CAPTURA contamine menos la escena mientras recoge datos. No optimiza el frame de Geometry Dash cuando la captura está cerrada. El benchmark de FPS debe hacerse con GRAFICA y CAPTURA cerradas; la captura interna/APA se usa en sesiones separadas.
+
+
+## 11. Camino de gameplay sin instrumentación — v0.10.39-beta.1
+
+Los hooks de perfilado GPU y Draw Divide tienen una ruta de bypass cuando su función no está activa:
+
+- Draw Divide apagado: Render pasa directamente a CCNode::visit. Solo compara identidad de nodo y comprueba replay si la opción está realmente habilitada.
+- Captura GPU apagada: los hooks de batch, partículas y ShaderLayer llaman al método nativo sin iniciar ni finalizar una query inactiva.
+- En muestras de escena completa, el único temporizador activo sigue siendo el del Director; los hooks de subregión no intentan abrir consultas anidadas.
+- El método base se ejecuta una vez. La captura y el replay se miden por separado del benchmark normal.

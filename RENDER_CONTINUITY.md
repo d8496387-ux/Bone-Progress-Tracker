@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-21 (America/Bogota) — v0.10.38-beta.1; GPU profiler batch lookup and per-frame query attempts bounded
+Last updated: 2026-12-21 (America/Bogota) — v0.10.39-beta.1; inactive profiling and Draw Divide hooks short-circuited
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1754,3 +1754,33 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 
 - Khronos, EXT_disjoint_timer_query: resultados asíncronos, consulta de disponibilidad antes de consumir el resultado y señal GPU_DISJOINT: https://github.com/KhronosGroup/WebGL/blob/main/extensions/EXT_disjoint_timer_query/extension.xml
 - Android Performance Analyzer: el System Profiler mide CPU, GPU, memoria y energía: https://developer.android.com/android-performance-analyzer
+
+
+## 51. Bypass de hooks de instrumentación inactivos — v0.10.39-beta.1 — 2026-12-21
+
+### Hallazgos
+
+- El hook global RenderDrawDivideSceneNode::visit se ejecuta en cada nodo Cocos visitado en Android/Windows, incluso con Draw Divide desactivado. En ese estado solo necesitaba reenviar la visita nativa, pero antes comparaba cada nodo con g_drawDivideVisitRoot y evaluaba condiciones de replay/captura que no podían activarse.
+- RenderDirector::drawScene ensamblaba DrawDivideFrameContext y consultaba DrawDivideFrameGate en todos los frames aunque el ajuste estuviera apagado. Eso incluía isPaused, getGrid y typeinfo_cast de la escena.
+- Los hooks GPU de batch, partículas y ShaderLayer evaluaban la ruta de medición durante frames normales aunque no hubiera captura, y llamaban al finalizador con false cuando no se había iniciado consulta.
+
+### Implementación
+
+- El hook CCNode retorna directamente a CCNode::visit si g_cachedDrawDivideEnabled es false.
+- RenderDirector solo obtiene la escena pendiente, calcula estado de cooldown, valida snapshot y construye DrawDivideFrameContext cuando Draw Divide está habilitado.
+- Los hooks de batch, partículas y ShaderLayer ponen primero el gate de captura/escena completa en la condición. En el camino normal no comparan el puntero del batch, no llaman shouldAttemptGpuRegionProbe y no ejecutan finishGpuRegionTimer(false).
+- En los frames de escena completa el temporizador de escena sigue envolviendo la llamada nativa; los subhooks hacen únicamente el draw/visit base y no intentan consultas anidadas.
+
+### Invariantes
+
+- CCNode::visit, CCSpriteBatchNode::draw, CCParticleSystemQuad::draw y ShaderLayer::visit siguen llegando al método base exactamente una vez por la ruta normal.
+- Draw Divide continúa opt-in, con confirmación versionada. Al desactivarlo, el listener restablece el gate y libera el snapshot; el bypass no necesita reiniciar el gate por cada nodo o frame.
+- No se reordena Z, no se cambia el estado GLES, no se altera la simulación, no se modifica el dt, la física, input ni colisiones.
+- Este cambio busca reducir el coste que Render añade cuando sus funciones experimentales de captura/replay están inactivas. No garantiza un número concreto de FPS sin A/B real.
+
+### Validación
+
+- Mantener los 72 tests host y ampliar el validador para exigir los bypasses de hooks inactivos.
+- Ejecutar de nuevo ambos workflows: Android/Windows/iOS y el paquete universal Geode 5/6.
+- Medición en el Xiaomi pendiente. Comparar gameplay con GRAFICA/CAPTURA cerradas, misma zona del nivel y mismo modo de energía.
+

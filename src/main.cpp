@@ -3495,9 +3495,10 @@ class $modify(RenderDirector, CCDirector) {
         }
         prepareGpuTimerForCapture();
 
-        bool const hasPendingScene = this->getNextScene() != nullptr;
+        bool const drawDivideActive = g_cachedDrawDivideEnabled;
+        bool const hasPendingScene = drawDivideActive && this->getNextScene() != nullptr;
         bool const interactionCooldown =
-            now < g_drawDivideInteractionCooldownUntil;
+            drawDivideActive && now < g_drawDivideInteractionCooldownUntil;
         if (hasPendingScene) {
             releaseDrawDivideSnapshot();
             g_drawDivideFrameGate.reset();
@@ -3507,7 +3508,8 @@ class $modify(RenderDirector, CCDirector) {
             g_drawDivideFrameGate.reset();
         }
 
-        bool snapshotReady = g_drawDivideSnapshotReady
+        bool snapshotReady = drawDivideActive
+            && g_drawDivideSnapshotReady
             && g_drawDivideSnapshotTexture
             && g_drawDivideSnapshotSprite
             && g_drawDivideSnapshotOwner == runningScene;
@@ -3526,28 +3528,31 @@ class $modify(RenderDirector, CCDirector) {
                 snapshotReady = false;
             }
         }
-        rendercore::DrawDivideFrameContext gateContext{};
-        gateContext.enabled = g_cachedDrawDivideEnabled;
-        gateContext.inGameplay = inGameplay;
-        gateContext.paused = g_pauseMenuActive || g_gameplayPaused || this->isPaused();
-        gateContext.sceneTransitionPending = hasPendingScene;
-        gateContext.interactionCooldown = interactionCooldown;
-        gateContext.forceFullDraw = g_forceFullDrawNext;
-        gateContext.cachedSceneReady = snapshotReady;
-        gateContext.sceneSupportsReplay =
-            runningScene
-            && runningScene->getGrid() == nullptr
-            && !typeinfo_cast<CCTransitionScene*>(runningScene);
-        gateContext.sceneVisible = runningScene && runningScene->isVisible();
-        gateContext.directorFrame = this->getTotalFrames();
-        gateContext.elapsedSeconds = loopFrameMs / 1000.0;
-        gateContext.refreshHz = g_displayRefreshHz;
-        gateContext.targetHz = g_drawDivideTargetHz;
+        g_replayDrawDivideSnapshot = false;
+        if (drawDivideActive) {
+            rendercore::DrawDivideFrameContext gateContext{};
+            gateContext.enabled = g_cachedDrawDivideEnabled;
+            gateContext.inGameplay = inGameplay;
+            gateContext.paused = g_pauseMenuActive || g_gameplayPaused || this->isPaused();
+            gateContext.sceneTransitionPending = hasPendingScene;
+            gateContext.interactionCooldown = interactionCooldown;
+            gateContext.forceFullDraw = g_forceFullDrawNext;
+            gateContext.cachedSceneReady = snapshotReady;
+            gateContext.sceneSupportsReplay =
+                runningScene
+                && runningScene->getGrid() == nullptr
+                && !typeinfo_cast<CCTransitionScene*>(runningScene);
+            gateContext.sceneVisible = runningScene && runningScene->isVisible();
+            gateContext.directorFrame = this->getTotalFrames();
+            gateContext.elapsedSeconds = loopFrameMs / 1000.0;
+            gateContext.refreshHz = g_displayRefreshHz;
+            gateContext.targetHz = g_drawDivideTargetHz;
 
-        g_replayDrawDivideSnapshot =
-            g_drawDivideFrameGate.shouldReplayCachedScene(gateContext);
+            g_replayDrawDivideSnapshot =
+                g_drawDivideFrameGate.shouldReplayCachedScene(gateContext);
+        }
         g_captureDrawDivideSnapshot =
-            g_cachedDrawDivideEnabled
+            drawDivideActive
             && inGameplay
             && !hasPendingScene
             && runningScene
@@ -3618,6 +3623,11 @@ class $modify(RenderDirector, CCDirector) {
 #if !defined(__APPLE__)
 class $modify(RenderDrawDivideSceneNode, CCNode) {
     void visit() {
+        if (!g_cachedDrawDivideEnabled) {
+            CCNode::visit();
+            return;
+        }
+
         // This hook is shared by all Cocos nodes, so keep the hot path to a
         // single pointer comparison. Only the active root scene is special.
         bool const isRunningRoot = this == g_drawDivideVisitRoot;
@@ -3739,7 +3749,8 @@ class $modify(RenderPauseLayer, PauseLayer) {
 class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
     void draw() {
         bool gpuStarted = false;
-        if (this == g_gpuBatchProbeNode
+        if (g_gpuCaptureThisFrame && !g_gpuMeasureWholeSceneThisFrame
+            && this == g_gpuBatchProbeNode
             && rendercore::shouldAttemptGpuRegionProbe(
                 g_gpuCaptureThisFrame,
                 g_gpuMeasureWholeSceneThisFrame,
@@ -3752,7 +3763,7 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
             );
         }
         CCSpriteBatchNode::draw();
-        finishGpuRegionTimer(gpuStarted);
+        if (gpuStarted) finishGpuRegionTimer(true);
     }
 };
 
@@ -4025,7 +4036,8 @@ class $modify(RenderShaderLayer, ShaderLayer) {
         }
 
         bool gpuTimerStarted = false;
-        if (rendercore::shouldAttemptGpuRegionProbe(
+        if (g_gpuCaptureThisFrame && !g_gpuMeasureWholeSceneThisFrame
+            && rendercore::shouldAttemptGpuRegionProbe(
                 g_gpuCaptureThisFrame,
                 g_gpuMeasureWholeSceneThisFrame,
                 g_gpuShaderTimerAttemptedThisFrame
@@ -4034,7 +4046,7 @@ class $modify(RenderShaderLayer, ShaderLayer) {
             gpuTimerStarted = beginGpuRegionTimer(g_gpuShaderTimeWindow);
         }
         ShaderLayer::visit();
-        finishGpuRegionTimer(gpuTimerStarted);
+        if (gpuTimerStarted) finishGpuRegionTimer(true);
     }
 };
 
@@ -4121,7 +4133,8 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
         if (m_uParticleCount == 0) return;
         ++g_particleDrawCalls;
         bool gpuTimerStarted = false;
-        if (rendercore::shouldAttemptGpuRegionProbe(
+        if (g_gpuCaptureThisFrame && !g_gpuMeasureWholeSceneThisFrame
+            && rendercore::shouldAttemptGpuRegionProbe(
                 g_gpuCaptureThisFrame,
                 g_gpuMeasureWholeSceneThisFrame,
                 g_gpuParticleTimerAttemptedThisFrame
@@ -4130,7 +4143,7 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
             gpuTimerStarted = beginGpuRegionTimer(g_gpuParticleTimeWindow);
         }
         CCParticleSystemQuad::draw();
-        finishGpuRegionTimer(gpuTimerStarted);
+        if (gpuTimerStarted) finishGpuRegionTimer(true);
     }
 };
 

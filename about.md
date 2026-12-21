@@ -1,5 +1,13 @@
 # Render
 
+## v0.10.39-beta.1
+
+- El hook de Draw Divide retorna directamente a CCNode::visit cuando la función está desactivada; evita comparar el puntero de cada nodo y evaluar condiciones de replay en cada visita.
+- Render solo construye el contexto de replay, consulta la escena pendiente y verifica la geometría de la captura cuando Draw Divide está activo.
+- Los hooks de CCSpriteBatchNode, CCParticleSystemQuad y ShaderLayer evitan la lógica del temporizador cuando no hay captura GPU o se está midiendo la escena completa; solo finalizan una query que realmente comenzó.
+- Conserva las llamadas nativas de dibujo/visita, el scheduler, el orden Z, shaders, blending, simulación, colisiones y físicas.
+- Suite host: 72 casos. Cambio estructural del coste de instrumentación; la mejora de FPS debe medirse con A/B en el dispositivo.
+
 ## v0.10.38-beta.1
 
 - Reduce la sobrecarga de la captura GPU: el lote objetivo se resuelve una vez por fotograma y se selecciona por identidad de puntero, sin recorrer hasta 112 entradas dentro de cada llamada draw.

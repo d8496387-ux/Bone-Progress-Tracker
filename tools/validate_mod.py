@@ -492,3 +492,28 @@ for marker in (
 ):
     if marker not in main_source:
         raise SystemExit(f"GPU region capture attempt gate is missing: {marker}")
+
+
+drawdivide_hook_start = main_source.find("class $modify(RenderDrawDivideSceneNode, CCNode)")
+drawdivide_hook_end = main_source.find("class $modify(RenderPauseLayer", drawdivide_hook_start)
+if drawdivide_hook_start < 0 or drawdivide_hook_end <= drawdivide_hook_start:
+    raise SystemExit("Draw Divide CCNode visit hook is missing")
+drawdivide_hook = main_source[drawdivide_hook_start:drawdivide_hook_end]
+if "if (!g_cachedDrawDivideEnabled)" not in drawdivide_hook:
+    raise SystemExit("CCNode visit hook must bypass Draw Divide logic when the feature is disabled")
+if "CCNode::visit();\n            return;" not in drawdivide_hook:
+    raise SystemExit("Disabled Draw Divide path must call native CCNode::visit exactly once")
+
+director_draw_start = main_source.find("void drawScene()", main_source.find("class $modify(RenderDirector, CCDirector)"))
+director_draw_end = main_source.find("\n};", director_draw_start)
+director_draw_hook = main_source[director_draw_start:director_draw_end]
+if "if (drawDivideActive)" not in director_draw_hook or "DrawDivideFrameContext gateContext{};" not in director_draw_hook:
+    raise SystemExit("Draw Divide frame context should only be assembled when Draw Divide is active")
+if director_draw_hook.find("if (drawDivideActive)") > director_draw_hook.find("DrawDivideFrameContext gateContext{};"):
+    raise SystemExit("Draw Divide frame context is not protected by the active-feature guard")
+if main_source.count("g_gpuCaptureThisFrame && !g_gpuMeasureWholeSceneThisFrame") < 3:
+    raise SystemExit("GPU hooks must skip profiler checks when capture is inactive or scene-wide")
+if main_source.count("if (gpuTimerStarted) finishGpuRegionTimer(true);") != 2:
+    raise SystemExit("ShaderLayer and particle GPU timer finish calls must be conditional")
+if "if (gpuStarted) finishGpuRegionTimer(true);" not in main_source:
+    raise SystemExit("Batch GPU timer finish must be conditional")
