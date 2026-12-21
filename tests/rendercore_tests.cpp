@@ -861,6 +861,6 @@ int main() {
     testCpuPhaseWindowAveragesAndTracksPeak();
     testCpuPhaseWindowRejectsInvalidSamples();
     testCpuPhaseWindowConsumeStartsANewInterval();
-    std::cout << "Render platform-neutral tests passed (49 cases).\\n";
+    std::cout << "Render platform-neutral tests passed (49 cases).\n";
     return 0;
 }
