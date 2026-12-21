@@ -97,17 +97,18 @@ if ("g_governorGlowRelief" not in main_source
     or "updateEmergencyDecorationRelief" not in main_source
     or "rendercore::kMaxGlowOptimizationCount" not in main_source):
     raise SystemExit("Emergency decoration relief must temporarily scale only the largest glow sprites")
-if ("if (g_performanceGraphVisible)" not in main_source
+if ("g_performanceCaptureEnabled && !g_performanceGraphVisible" not in main_source
     or "recordPerformanceSample();" not in main_source):
-    raise SystemExit("Performance history must be collected only while the graph is visible")
-if ("g_performanceSamples.fill(PerformanceSample{});" not in main_source
+    raise SystemExit("Performance history must be collected during hidden gameplay capture")
+if ("void resetPerformanceCaptureData()" not in main_source
+    or "g_performanceSamples.fill(PerformanceSample{});" not in main_source
     or "g_performanceSampleCount = 0;" not in main_source):
-    raise SystemExit("Reopening the profiler must start a fresh measurement window")
-if ("if (!g_performanceGraphVisible)" not in main_source
+    raise SystemExit("A new capture session must clear the previous measurement window")
+if ("if (!g_performanceCaptureEnabled || g_performanceGraphVisible)" not in main_source
     or "g_visibilityMs = 0.0;" not in main_source
     or "g_moveActionsMs = 0.0;" not in main_source
     or "g_rotationActionsMs = 0.0;" not in main_source):
-    raise SystemExit("Per-frame phase timers must avoid clock reads while the performance graph is closed")
+    raise SystemExit("Per-frame phase timers must avoid clock reads outside a hidden capture session")
 if not re.search(
     r"#if defined\(__ANDROID__\)\s+if \(!g_glesCapabilities\.ready && now >= g_nextGlesProbe\)",
     main_source,
