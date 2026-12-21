@@ -2333,6 +2333,23 @@ void openPerformanceGraph(
 
     g_performanceGraphPanel = panel;
     g_performanceGraphOwner = owner;
+
+    // Start a fresh measurement window each time the profiler opens. When it
+    // was closed, samples were intentionally not collected, so old points
+    // must not be presented as if they were current.
+    g_performanceSamples.fill(PerformanceSample{});
+    g_performanceSampleWrite = 0;
+    g_performanceSampleCount = 0;
+    g_visibilityMs = 0.0;
+    g_moveActionsMs = 0.0;
+    g_rotationActionsMs = 0.0;
+    g_nativeBatchCount = 0;
+    g_nativeQuadCount = 0;
+    g_nativeTextureCount = 0;
+    g_renderCoreCandidateDraws = 0;
+    g_renderCoreMergeSavings = 0;
+    g_renderCoreBlockers = {};
+    g_batchOrderDiagnostics = {};
     g_performanceGraphVisible = true;
 
     auto addText = [&](char const* value, CCPoint position, float scale, bool large) {
