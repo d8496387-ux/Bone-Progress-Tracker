@@ -173,6 +173,12 @@ bool g_performanceCaptureEnabled = false;
 bool g_gpuCaptureThisFrame = false;
 bool g_gpuMeasureWholeSceneThisFrame = false;
 std::uint32_t g_gpuCaptureFrameCounter = 0;
+void discardGpuTimingWindows() noexcept {
+    g_gpuTimeWindow.discard();
+    g_gpuBatchTimeWindow.discard();
+    g_gpuParticleTimeWindow.discard();
+    g_gpuShaderTimeWindow.discard();
+}
 std::uint32_t g_gpuBatchDrawOrdinal = 0;
 std::uint32_t g_gpuBatchProbeTarget = 0;
 bool g_gpuBatchSampledThisFrame = false;
@@ -269,6 +275,7 @@ public:
         auto const context = reinterpret_cast<std::uintptr_t>(eglGetCurrentContext());
         if (context == 0 || context != m_context) {
             abandon();
+            discardGpuTimingWindows();
             return;
         }
         m_endQuery(GL_TIME_ELAPSED_EXT);
@@ -297,11 +304,13 @@ private:
         auto const context = reinterpret_cast<std::uintptr_t>(eglGetCurrentContext());
         if (context == 0) {
             abandon();
+            discardGpuTimingWindows();
             return false;
         }
         if (context != m_context) {
             // Query names belong to their context; never delete through a different one.
             abandon();
+            discardGpuTimingWindows();
             m_context = context;
         }
         if (!capabilitiesReady) return false;
@@ -368,6 +377,7 @@ private:
         glGetIntegerv(GL_GPU_DISJOINT_EXT, &disjoint);
         if (disjoint == GL_TRUE) {
             m_pendingWindows.fill(nullptr);
+            discardGpuTimingWindows();
             return;
         }
         for (std::size_t i = 0; i < kQueryCount; ++i) {
@@ -440,10 +450,7 @@ AndroidGpuTimerQueries g_gpuTimerQueries{};
 void prepareGpuTimerForCapture() noexcept {
     if (!g_gpuTimerResetPending) return;
     g_gpuTimerQueries.reset();
-    g_gpuTimeWindow.discard();
-    g_gpuBatchTimeWindow.discard();
-    g_gpuParticleTimeWindow.discard();
-    g_gpuShaderTimeWindow.discard();
+    discardGpuTimingWindows();
     g_gpuTimerResetPending = false;
 }
 
@@ -473,10 +480,7 @@ char const* gpuTimerStatusText() noexcept { return g_gpuTimerQueries.statusText(
 #else
 void prepareGpuTimerForCapture() noexcept {
     if (!g_gpuTimerResetPending) return;
-    g_gpuTimeWindow.discard();
-    g_gpuBatchTimeWindow.discard();
-    g_gpuParticleTimeWindow.discard();
-    g_gpuShaderTimeWindow.discard();
+    discardGpuTimingWindows();
     g_gpuTimerResetPending = false;
 }
 bool beginGpuFrameTimer() noexcept {
@@ -1819,10 +1823,7 @@ void resetPerformanceCaptureData() {
     g_renderCoreMergeSavings = 0;
     g_renderCoreBlockers = {};
     g_batchOrderDiagnostics = {};
-    g_gpuTimeWindow.discard();
-    g_gpuBatchTimeWindow.discard();
-    g_gpuParticleTimeWindow.discard();
-    g_gpuShaderTimeWindow.discard();
+    discardGpuTimingWindows();
     g_gpuCaptureFrameCounter = 0;
     g_gpuCaptureThisFrame = false;
     g_gpuMeasureWholeSceneThisFrame = false;
