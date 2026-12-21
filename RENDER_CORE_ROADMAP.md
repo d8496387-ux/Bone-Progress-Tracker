@@ -205,10 +205,10 @@ No habilitar fusión/reordenación de lotes, cambios de attachments, profundidad
 
 ## Reducción de coste del análisis de partículas — v0.10.37-beta.1
 
-- El cálculo del AABB transformado cambia de cuatro esquinas a centro y semiextensiones de una transformación afín. Se valida cada intermediario y se redondea hacia afuera un ULP; si algo no es finito, no se descarta.
+- El cálculo del AABB transformado cambia de cuatro esquinas a centro y semiextensiones de una transformación afín. Se valida cada intermediario, se añade un guard de redondeo de 32·epsilon por magnitud y se redondea hacia afuera un ULP; si algo no es finito, no se descarta.
 - La intersección de viewport se comprueba en la primera partícula y luego cada cuatro partículas. La monotonía del bounds hace segura la reducción de sondas: una vez que el bounds acumulado toca el viewport, no puede volver a quedar fuera.
 - La comprobación final del AABB completo se mantiene para sistemas cortos o cuando la intersección aparece entre sondas.
 - En un sistema totalmente offscreen de 112 partículas se pasan de 112 sondas intermedias + final a 29 sondas + final. Es una reducción de trabajo aritmético repetido, no un resultado medido de GPU/FPS.
-- Tres pruebas nuevas validan la secuencia, la equivalencia matemática contra la referencia de cuatro esquinas y que una partícula visible en cualquier índice nunca se descarte.
+- Cuatro pruebas nuevas validan la secuencia, la equivalencia matemática contra la referencia de cuatro esquinas, que una partícula visible en cualquier índice nunca se descarte y que coordenadas grandes con cancelación fallen conservadoramente.
 - El culling permanece opt-in y apagado por defecto. El objetivo es reducir el coste CPU del propio culling, para que la medición real pueda decidir si el ahorro GPU neto merece la pena.
 
