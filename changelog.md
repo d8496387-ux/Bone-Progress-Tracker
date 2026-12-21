@@ -1,3 +1,12 @@
+## v0.10.36-beta.1 — metadatos de lotes GPU
+
+- La captura de GRAFICA conserva metadatos de los 112 índices originales de `PlayLayer::m_batchNodes`: quads y capacidad del atlas, hijos, descendientes, visibilidad, nombre GL y dimensiones en píxeles de la textura.
+- El informe asocia esos datos a los dos lotes con mayor tiempo GPU registrado, para que B1/B10 y otros índices tengan contexto de contenido.
+- El perfil usa arrays de tamaño fijo y no enumera sprites individuales. `CCSpriteBatchNode::draw()` sigue siendo la única ruta de dibujo.
+- Si cambia el nodo o alguno de los metadatos observados, se descarta el promedio anterior y se desvinculan consultas GPU asíncronas pendientes hasta que terminen; sus resultados no se reasignan al nuevo contenido.
+- Tres pruebas host nuevas validan identidad y cambios de carga; suite total: 67 casos.
+- No añade una optimización de GPU: orden Z, shaders, blending, simulación, colisiones y dibujo nativo permanecen intactos. Falta correlacionar con APA System Profiler en el dispositivo y comprobar cualquier hipótesis mediante A/B.
+
 ## v0.10.35-beta.1 — salida temprana y depurador de culling
 
 - Reduce el coste CPU del análisis de partículas: cuando los bounds acumulados tocan el viewport, deja de escanear el resto del sistema y conserva su dibujo nativo.
