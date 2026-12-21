@@ -1,10 +1,10 @@
-# Render v0.10.27-beta.1 — instalación y pruebas
+# Render v0.10.28-beta.1 — instalación y pruebas
 
-> **Antes de instalar:** usa únicamente el archivo `.geode` de la última ejecución Actions completa y exitosa. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.27-beta.1`, Geode `6.1.0` sin prefijo `v` y Geometry Dash Android `2.2091`.
+> **Antes de instalar:** usa únicamente el archivo `.geode` de la última ejecución Actions completa y exitosa. El manifiesto interno debe indicar ID `damian.render`, versión `v0.10.28-beta.1`, Geode `6.1.0` sin prefijo `v` y Geometry Dash Android `2.2091`.
 
 1. Mantén una sola copia del mod ID `damian.render`.
 2. Instala el `.geode` de la última ejecución Actions y reinicia Geometry Dash si Geode lo solicita.
-3. Confirma `v0.10.27-beta.1` en la fila **Version** y en el HUD.
+3. Confirma `v0.10.28-beta.1` en la fila **Version** y en el HUD.
 4. Abre el perfilador en el mismo nivel de prueba.
 5. Comprueba que las métricas estén separadas y abre el botón EXTREMOS. Verifica que MINIMO y MAXIMO muestren FPS, objetos, porcentaje y frame time del mismo punto histórico, y que el encabezado indique SOLO JUEGO.
 6. Las filas usan cadenas más breves y escalas preferidas mayores; el autoajuste sigue impidiendo que una etiqueta larga salga del panel.
@@ -55,3 +55,12 @@
 3. Cambia el origen X/Y del viewport manteniendo ancho y alto; la captura anterior no debe continuar reproduciéndose.
 4. Cambia el tamaño lógico de la ventana sin cambiar las dimensiones físicas y comprueba que también invalide la caché.
 5. Repite pausa, entrada táctil, reanudar y transición. No marques la prueba como aprobada sin comprobación visual en Android y Windows.
+## Rendimiento del perfilador y selector de brillos — v0.10.28-beta.1
+
+1. Abre un nivel con la gráfica Render cerrada. Comprueba que el juego conserva el mismo comportamiento y que el HUD FPS/TPS continúa activo.
+2. Abre la gráfica. Comprueba que aparecen las métricas de visibilidad, acciones y análisis de lotes; activa/desactiva `renderer-shadow-analysis` para comparar el panel.
+3. Cierra la gráfica. El análisis de `m_batchNodes`, el historial del perfilador y los cronómetros de esas tres rutinas deben detener su recopilación; las rutinas originales del juego siguen ejecutándose.
+4. Comprueba niveles con pocos y muchos objetos. La selección debe conservar los brillos de mayor área, limitarse al presupuesto configurado y mantener el orden de empates.
+5. Compara FPS/frame time con la gráfica cerrada y abierta usando el mismo nivel, dispositivo, frecuencia y ajustes. Registra también la carga del perfilador; no atribuyas diferencias de una sola pasada a Render.
+
+**Límites:** los 43 tests host validan lógica y orden de selección, no FPS en el juego. La medición A/B física en Android, Windows e iOS sigue siendo necesaria.
