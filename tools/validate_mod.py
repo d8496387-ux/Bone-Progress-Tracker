@@ -366,5 +366,18 @@ for particle_cull_guard in (
 if 'getSettingValue<bool>("cull-offscreen-particles")' not in main_source:
     raise SystemExit("Particle culling setting is not connected to runtime cache")
 
+
+test_main_position = tests_source.find("int main() {")
+for particle_cull_test in (
+    "testParticleCullBoundsGroupedParticlesFullyOffscreen",
+    "testParticleCullBoundsKeepsIntersectingParticles",
+    "testParticleCullBoundsRebasesRelativeParticles",
+    "testParticleCullBoundsRebasesFreeParticles",
+    "testParticleCullBoundsProtectsRotatedQuadCorners",
+    "testParticleCullBoundsFailsOpenForInvalidDataAndTransforms",
+):
+    if tests_source.find(f"void {particle_cull_test}(") > test_main_position:
+        raise SystemExit(f"Particle culling test must be defined before main(): {particle_cull_test}")
+
 print(f"{version}")
 print(f"Validated {len(settings)} settings; Android ARM64 + Windows x64 metadata and platform guards are consistent.", file=sys.stderr)

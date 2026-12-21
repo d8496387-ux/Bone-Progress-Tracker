@@ -901,10 +901,6 @@ void testVisibilityRemainderNeverReturnsNegativeOrNonFinite() {
 }
 
 
-} // namespace
-
-int main() {
-
 void testParticleCullBoundsGroupedParticlesFullyOffscreen(){
  rendercore::ParticleCullBounds b;assert(b.include(-400,50,0,0,12,rendercore::ParticleCullPositionMode::Grouped,0,0));
  rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(b.completelyOutside(a,v,0));
@@ -933,6 +929,9 @@ void testParticleCullBoundsFailsOpenForInvalidDataAndTransforms(){
  a={};v.valid=false;assert(!good.completelyOutside(a,v,0));
 }
 
+} // namespace
+
+int main() {
 
     testCompatibleAdjacentBatchesMerge();
     testTransformProgramAndParentBarriers();

@@ -116,6 +116,8 @@ After a verified delivery, ask the user to confirm the installed mod version in 
 Do not ask the user to repeat environment details already recorded here. Keep explanations in Spanish unless the user changes language. Be direct, distinguish compile success from device testing, and never claim unconfirmed results.
 
 ## 9. Change log
+- 2026-12-21: v0.10.34-beta.1 host test scope fix: the six new ParticleCull regression test definitions had been inserted inside main() and are moved into the anonymous namespace before main(). The validator now guards this placement so future tests cannot regress. Runtime code unchanged.
+
 - 2026-12-21: Follow-up documentation formatting fix for v0.10.34-beta.1: separate the new particle-culling headings from the preceding README, TESTING and research headings with proper line breaks. No runtime code changed.
 
 - 2026-12-21: v0.10.33-beta.1 universal and combined-package workflows did not complete: Android/Windows and host validation passed, but both iOS runners were cancelled and merge/package steps were skipped. No complete universal ZIP or three-platform package was produced.
