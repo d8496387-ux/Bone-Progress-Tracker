@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-21 (America/Bogota) — v0.10.36-beta.1; fixed-storage batch metadata profiler implemented; physical APA trace pending
+Last updated: 2026-12-21 (America/Bogota) — v0.10.37-beta.1; conservative particle-culling CPU probes refined; physical A/B and APA trace pending
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1666,3 +1666,43 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - Estado de validación: revisar ejecución CI del commit final; después inspeccionar artefactos oficiales. No declarar compilación válida ni entregar paquetes hasta que los jobs de build y packaging terminen correctamente.
 - Siguiente fase: usar APA System Profiler en el Xiaomi, capturar gameplay con la GRAFICA oculta durante 20–40 s, anotar los B-index/metadata y correlacionarlos con GPU utilization, fragment/vertex instructions y memoria/stalls. Solo después elegir una hipótesis de optimización aislada.
 
+
+
+## 48. Reducción del coste de análisis del culling de partículas — v0.10.37-beta.1 — 2026-12-21
+
+### Hallazgo de investigación
+
+- El culling anterior recalculaba, después de cada partícula, la transformación de las cuatro esquinas del AABB local acumulado para decidir si ya tocaba el viewport.
+- Ese AABB es monótono: incluir nuevas partículas solo puede ampliarlo. Por eso basta con comprobar la primera partícula de inmediato y después comprobar cada cuatro partículas. Si el AABB intersecta en una sonda, seguirá intersectando al añadir más partículas.
+- Para cada sonda, la transformación afín del AABB se puede calcular con centro y semiextensiones:
+  - centro de mundo = origen + centroX·ejeX + centroY·ejeY;
+  - semiextensión X = halfX·abs(ejeX.x) + halfY·abs(ejeY.x);
+  - semiextensión Y = halfX·abs(ejeX.y) + halfY·abs(ejeY.y).
+- La fórmula es equivalente a transformar las cuatro esquinas del AABB. Se expande un ULP hacia afuera con `std::nextafter`; cualquier overflow, valor no finito o entrada inválida falla abierto.
+
+### Implementación
+
+- `src/renderer/ParticleCull.hpp`: añade `shouldProbeParticleCullViewport`, con primera sonda en 1 y siguientes en 4, 8, 12, etc.; reemplaza cuatro esquinas y arrays temporales por center/extent affine AABB.
+- `src/main.cpp`: llama a `intersectsViewport` solo en las sondas indicadas. El último AABB completo todavía se comprueba con `completelyOutside`.
+- En una pasada completamente fuera de pantalla con 112 partículas dentro del presupuesto, las sondas intermedias son 29 (1 y múltiplos de 4 hasta 112), más una comprobación final. La versión anterior hacía 112 comprobaciones de intersección más la comprobación final. Esto es una reducción estructural de las transformaciones del AABB, no una medida de tiempo ni una garantía de FPS.
+- Si aparece una partícula visible entre sondas, el culling puede escanear hasta tres partículas adicionales antes de detectar la intersección. No se descarta el sistema: el AABB acumulado la conserva y la siguiente sonda/final detecta el solapamiento.
+- Sistemas cortos y valores no válidos mantienen el comportamiento fail-open; el draw nativo sigue siendo la única ruta de render.
+- Tres pruebas host nuevas: cadencia de sonda, equivalencia con oráculo de cuatro esquinas para varias transformaciones afines y ausencia de falsos descartes con una partícula visible en cada índice. Suite esperada: 70 casos.
+- Ajuste `cull-offscreen-particles` se mantiene opt-in y OFF por defecto. No se modifica `update(dt)`, `CCParticleSystemQuad::draw()`, orden Z, shaders, blending, scheduler, físicas ni colisiones.
+
+### Investigación adicional y candidatos descartados
+
+- `CCNode::visit` ya tiene salida temprana para nodos invisibles; duplicar esa prueba en el hook no ahorra trabajo de dibujo.
+- `CCSpriteBatchNode::draw` en la implementación Cocos2d-x de referencia ya retorna si `getTotalQuads()==0`. Añadir otro skip para lotes vacíos duplicaría una optimización que ya existe.
+- `CCSpriteBatchNode` ya agrupa los sprites de un atlas en una llamada de dibujo; no puede reducirse el número de draw calls sin cambiar agrupación/compatibilidad de recursos o construir otro renderer.
+- Cocos ordena el render 2D transparente de atrás hacia delante para preservar alpha blending. La investigación no autoriza ordenar por textura, global front-to-back, depth/stencil ni cambiar secuencia Z.
+- Polygon sprites, trimming del quad y cambios de precisión/compresión requieren cambiar assets, shaders o geometría dentro del atlas. No son cambios seguros para aplicar genéricamente a los objetos dinámicos del juego.
+- Descarta ocultación por batch sin bounds globales probados: `CCSpriteBatchNode` agrupa sprites dispersos por textura y su propio content size no prueba el bounds combinado de todos los quads.
+- Quitar attachments/FBO, alterar buffer streaming o tocar shader/precision queda condicionado a una traza externa que identifique ese trabajo. Aún no hay traza APA del teléfono.
+
+### Estado y siguiente prueba
+
+- Release candidato: `v0.10.37-beta.1`, Geode 6.1.0 / GD 2.2091; universal Geode 5.11.2 / GD 2.2081.
+- Validar 70 tests, manifesto/recursos y seis builds del paquete universal. Auditar artefactos antes de entregar.
+- En el Xiaomi: comparar culling OFF vs ON sobre el mismo nivel y tramo, primero con perfilador externo apagado. Luego, si se desea investigar el culling, comparar coste CPU de análisis, partículas examinadas, sistemas descartados y frame time. No mantener ON si el coste CPU supera el trabajo GPU omitido ni si aparece una diferencia visual.
+- El siguiente cuello de botella debe elegirse con APA System Profiler / contadores Adreno, no por el tamaño de un batch aislado ni por GPU timer queries internos sin validar el driver.
