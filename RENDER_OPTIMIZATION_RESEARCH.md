@@ -45,9 +45,10 @@ Render es un mod que se integra en un motor cerrado. No controla la creación or
 
 ### Cambio de esta revisión
 
-1. Perfilador bajo demanda. updateVisibility, processMoveActions y processRotationActions siguen llamando una vez a las rutinas nativas. Sin la gráfica abierta, Render omite los dos accesos a steady_clock de cada cronómetro. El análisis de m_batchNodes y el historial de muestras tampoco se recopilan. Con la gráfica abierta, los datos vuelven a medirse.
+1. Perfilador bajo demanda. updateVisibility, processMoveActions y processRotationActions siguen llamando una vez a las rutinas nativas. Sin la gráfica abierta, Render omite los dos accesos a steady_clock de cada cronómetro. El análisis de m_batchNodes y el historial de muestras tampoco se recopilan. Con la gráfica abierta, los datos vuelven a medirse. Cada apertura reinicia el búfer para no mostrar muestras antiguas como actuales.
 2. Selección top-K con min-heap. El antiguo selector insertaba cada candidato en una lista ordenada, con desplazamientos hasta K posiciones. La nueva estructura mantiene el peor elemento en la raíz de un min-heap fijo; un candidato solo reemplaza la raíz si es mejor. K está limitado a 64; al terminar se ordena una vez para aplicar los mejores primero.
 3. Prueba de stress determinista. 5.000 puntuaciones se comparan contra una referencia stable_sort, incluyendo puntuaciones repetidas. La suite host pasa a 43 casos.
+4. Al reabrir el perfilador se limpia el historial y los diagnósticos almacenados; se comienza una nueva ventana de medida.
 
 ### Lo que no se cambia
 
