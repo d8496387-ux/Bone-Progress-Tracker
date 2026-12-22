@@ -7,7 +7,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.41-beta.1",
+  "version": "v0.10.42-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
   "links": {
@@ -173,6 +173,12 @@
       "description": "Selecciona los sprites de brillo visibles con mayor área para reducir el overdraw sin ocultar el objeto principal. Ante lag crítico, el alivio automático puede ampliar temporalmente la selección hasta 64 brillos y restaurar el presupuesto normal cuando vuelven los FPS estables. No cambia colisiones ni físicas.",
       "type": "bool",
       "default": true
+    },
+    "skip-clean-sprite-subtrees": {
+      "name": "Saltar subarboles limpios (experimental)",
+      "description": "Evita recorridos CPU de updateTransform en ramas batched verificadas como limpias. Las mutaciones marcan los ancestros; ante una jerarquia desconocida Render vuelve al recorrido nativo. Desactivado por defecto; requiere prueba visual y A/B.",
+      "type": "bool",
+      "default": false
     },
     "renderer-shadow-analysis": {
       "name": "RenderCore: análisis de lotes GLES 2.0",

@@ -1,5 +1,13 @@
 # Render
 
+## v0.10.42-beta.1
+
+- Añade poda experimental de la recursión CPU para subárboles de sprites batched completamente limpios.
+- Un tracker por sprite propaga dirty a los ancestros; el motor nativo sigue actualizando los sprites modificados y dibujando los atlas.
+- OFF por defecto y fail-open para estructuras no reconocidas.
+- No cambia Z, shaders, blending, draw calls, buffers, física o colisiones.
+- Cuatro pruebas host nuevas; prueba de rendimiento y visual en Xiaomi pendiente.
+
 ## v0.10.41-beta.1
 
 - Añade medición de duración de llamada CPU para el mismo lote nativo que se selecciona para la muestra GPU.

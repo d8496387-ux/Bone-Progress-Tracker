@@ -1,3 +1,7 @@
+## Optimización CPU experimental — v0.10.42-beta.1
+
+Render puede omitir la recursión `CCSprite::updateTransform()` en subárboles de sprites batched verificados como limpios. Las mutaciones marcan los ancestros; los sprites cambiados continúan en la ruta nativa. El ajuste está OFF por defecto y falla abierto ante una jerarquía no reconocida. No cambia el draw nativo ni el orden Z.
+
 ## Diagnóstico de culling y captura final — v0.10.35-beta.1
 
 El culling deja de escanear un sistema cuando el AABB conservador de las partículas ya inspeccionadas toca el viewport ampliado. Esa salida temprana solo evita análisis adicional: conserva el dibujo normal y no puede descartar un sistema visible. Los presupuestos por frame siguen limitando el peor caso.

@@ -1,3 +1,11 @@
+## v0.10.42-beta.1 — poda experimental de subárboles de sprites limpios
+
+- Añade `skip-clean-sprite-subtrees`, desactivado por defecto, para evitar visitas recursivas CPU en ramas batched completamente limpias.
+- Rastrea dirty propio/descendiente y propaga cambios a ancestros; primea el árbol al activar y falla abierto ante jerarquías no reconocidas.
+- Los sprites modificados conservan la implementación nativa de actualización de transforms y atlas.
+- No cambia orden Z, shader, blending, UV/color, GL state, buffers, FBO, físicas o colisiones.
+- Cuatro pruebas host nuevas. A/B visual y de rendimiento en Xiaomi pendiente; no se afirma mejora de FPS.
+
 ## v0.10.41-beta.1 — medición CPU por lote nativo
 
 - Mide el tiempo de pared de la llamada `CCSpriteBatchNode::draw()` para el lote seleccionado en los mismos frames de muestreo GPU.

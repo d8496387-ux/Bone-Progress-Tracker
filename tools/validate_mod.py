@@ -485,6 +485,29 @@ print(f"{version}")
 print(f"Validated {len(settings)} settings; Android ARM64 + Windows x64 metadata and platform guards are consistent.", file=sys.stderr)
 
 
+
+dirty_subtree_header = (ROOT / "src/renderer/DirtySubtreeGate.hpp").read_text(encoding="utf-8")
+if ("struct DirtySubtreeState" not in dirty_subtree_header
+    or "shouldSkip(bool enabled, bool batched, bool priming)" not in dirty_subtree_header):
+    raise SystemExit("Dirty-subtree gate helper is missing")
+required_dirty_subtree_tests = (
+    "testDirtySubtreeGateSkipsOnlyVerifiedCleanBatchedNodes",
+    "testDirtySubtreeStatePropagatesNewlyDirtyBranchesOnce",
+    "testDirtySubtreeStateResetsPropagationAfterTraversal",
+    "testDirtySubtreeStateReprimesAfterParentChange",
+)
+for test_name in required_dirty_subtree_tests:
+    if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
+        raise SystemExit(f"Dirty-subtree regression test is missing or unregistered: {test_name}")
+if manifest.get("settings", {}).get("skip-clean-sprite-subtrees", {}).get("default") is not False:
+    raise SystemExit("Clean sprite subtree traversal optimization must remain opt-in")
+if ("class $modify(RenderTrackedSprite, CCSprite)" not in main_source
+    or "RenderTrackedSprite::primePlayLayer(PlayLayer::get())" not in main_source
+    or "CCSprite::updateTransform();" not in main_source):
+    raise SystemExit("Clean sprite subtree optimization hooks or native fallback are missing")
+if "g_spriteSubtreeFaulted" not in main_source or "non-sprite parent in batch tree" not in main_source:
+    raise SystemExit("Unknown sprite tree structure must fail open")
+
 required_gpu_region_probe_tests = (
     "testGpuRegionProbeAttemptGateIsSingleShot",
 )

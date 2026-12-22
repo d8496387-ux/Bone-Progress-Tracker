@@ -12,6 +12,7 @@
 #include "VisibilityBreakdown.hpp"
 #include "ParticleCull.hpp"
 #include "ParticleCullDiagnostics.hpp"
+#include "DirtySubtreeGate.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1196,6 +1197,39 @@ void testParticleCullBoundsCanStopAtFirstViewportIntersection() {
     assert(bounds.intersectsViewport(basis, viewport, 0));
     assert(!bounds.completelyOutside(basis, viewport, 0));
 }
+void testDirtySubtreeGateSkipsOnlyVerifiedCleanBatchedNodes() {
+    rendercore::DirtySubtreeState state;
+    assert(!state.shouldSkip(false,true,false));
+    assert(!state.shouldSkip(true,false,false));
+    assert(!state.shouldSkip(true,true,true));
+    assert(!state.shouldSkip(true,true,false));
+    state.beginTraversal();
+    assert(state.shouldSkip(true,true,false));
+}
+void testDirtySubtreeStatePropagatesNewlyDirtyBranchesOnce() {
+    rendercore::DirtySubtreeState child, parent;
+    assert(child.markDirty());
+    assert(parent.markDirty());
+    assert(!child.markDirty());
+    assert(!parent.markDirty());
+}
+void testDirtySubtreeStateResetsPropagationAfterTraversal() {
+    rendercore::DirtySubtreeState state;
+    assert(state.markDirty());
+    state.beginTraversal();
+    assert(!state.dirty && !state.ancestorsMarked);
+    assert(state.markDirty());
+    assert(state.dirty && state.ancestorsMarked);
+}
+void testDirtySubtreeStateReprimesAfterParentChange() {
+    rendercore::DirtySubtreeState state;
+    assert(state.markDirty());
+    state.beginTraversal();
+    state.resetForPrime();
+    assert(state.dirty && !state.ancestorsMarked);
+    assert(state.markDirty());
+}
+
 void testParticleCullDiagnosticsIdentifiesDominantReason() {
     rendercore::ParticleCullDiagnostics diagnostics;
     diagnostics.record(rendercore::ParticleCullReason::Culled);
@@ -1286,7 +1320,11 @@ int main() {
     testParticleCullBoundsProtectsRotatedQuadCorners();
     testParticleCullBoundsFailsOpenForInvalidDataAndTransforms();
     testParticleCullBoundsCanStopAtFirstViewportIntersection();
+    testDirtySubtreeGateSkipsOnlyVerifiedCleanBatchedNodes();
+    testDirtySubtreeStatePropagatesNewlyDirtyBranchesOnce();
+    testDirtySubtreeStateResetsPropagationAfterTraversal();
+    testDirtySubtreeStateReprimesAfterParentChange();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (72 cases).\n";
+    std::cout << "Render platform-neutral tests passed (76 cases).\n";
     return 0;
 }

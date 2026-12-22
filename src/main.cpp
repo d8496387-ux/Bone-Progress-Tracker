@@ -20,6 +20,7 @@
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/CCDirector.hpp>
 #include <Geode/modify/CCNode.hpp>
+#include <Geode/modify/CCSprite.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 #include <Geode/modify/CCSpriteBatchNode.hpp>
 #include <Geode/modify/ShaderLayer.hpp>
@@ -65,6 +66,7 @@
 #include "renderer/VisibilityBreakdown.hpp"
 #include "renderer/ParticleCull.hpp"
 #include "renderer/ParticleCullDiagnostics.hpp"
+#include "renderer/DirtySubtreeGate.hpp"
 #include <vector>
 
 using namespace geode::prelude;
@@ -109,6 +111,9 @@ bool g_cachedReduceObjectGlow = false;
 unsigned int g_cachedParticleCap = 64;
 std::uint8_t g_cachedParticleInterval = 1;
 bool g_cachedShaderRtEnabled = false;
+bool g_cachedSkipCleanSpriteSubtrees = false;
+bool g_spriteSubtreePrimePending = false;
+bool g_spriteSubtreeFaulted = false;
 bool g_cachedDrawDivideEnabled = false;
 bool g_confirmedDrawDivideEnabled = false;
 #if !defined(__APPLE__)
@@ -1068,6 +1073,8 @@ void refreshRuntimeSettings() {
         g_cachedParticleInterval = g_ultraLowDetailActive ? 4u : 1u;
         g_cachedShaderRtEnabled = false;
         g_cachedDrawDivideEnabled = false;
+        g_cachedSkipCleanSpriteSubtrees = false;
+        g_spriteSubtreePrimePending = false;
         return;
     }
 
@@ -1090,6 +1097,14 @@ void refreshRuntimeSettings() {
         && mod->getSettingValue<bool>("shader-rt-cap")
         && !g_shaderRtFaulted;
     g_cachedDrawDivideEnabled = mod->getSettingValue<bool>("draw-divide");
+    auto const skipCleanSpriteSubtrees =
+        mod->getSettingValue<bool>("skip-clean-sprite-subtrees");
+    if (skipCleanSpriteSubtrees && !g_cachedSkipCleanSpriteSubtrees) {
+        g_spriteSubtreePrimePending = true;
+    }
+    if (!skipCleanSpriteSubtrees) g_spriteSubtreePrimePending = false;
+    g_cachedSkipCleanSpriteSubtrees =
+        skipCleanSpriteSubtrees && !g_spriteSubtreeFaulted;
 
     g_autoPauseOnCriticalLag =
         mod->getSettingValue<bool>("auto-pause-critical-lag");
@@ -3779,10 +3794,117 @@ class $modify(RenderPauseLayer, PauseLayer) {
     }
 };
 
+class $modify(RenderTrackedSprite, CCSprite) {
+    struct Fields { rendercore::DirtySubtreeState subtree{}; };
+
+public:
+    bool markSubtreeDirty() {
+        auto* batch = this->getBatchNode();
+        if (!batch) return true;
+        if (!m_fields->subtree.markDirty()) return true;
+
+        auto* parent = this->getParent();
+        while (parent && parent != batch) {
+            auto* parentSprite = typeinfo_cast<CCSprite*>(parent);
+            if (!parentSprite) {
+                if (!g_spriteSubtreeFaulted)
+                    log::warn("Render clean-subtree optimization disabled: non-sprite parent in batch tree");
+                g_spriteSubtreeFaulted = true;
+                g_cachedSkipCleanSpriteSubtrees = false;
+                g_spriteSubtreePrimePending = false;
+                return false;
+            }
+            auto* trackedParent = static_cast<RenderTrackedSprite*>(parentSprite);
+            if (!trackedParent->m_fields->subtree.markDirty()) return true;
+            parent = parent->getParent();
+        }
+        if (parent != batch) {
+            if (!g_spriteSubtreeFaulted)
+                log::warn("Render clean-subtree optimization disabled: sprite parent chain did not reach its batch node");
+            g_spriteSubtreeFaulted = true;
+            g_cachedSkipCleanSpriteSubtrees = false;
+            g_spriteSubtreePrimePending = false;
+            return false;
+        }
+        return true;
+    }
+
+    void setDirty(bool dirty) {
+        CCSprite::setDirty(dirty);
+        if (dirty && g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted)
+            this->markSubtreeDirty();
+    }
+
+    void setBatchNode(CCSpriteBatchNode* batchNode) {
+        CCSprite::setBatchNode(batchNode);
+        if (!batchNode) m_fields->subtree.resetForPrime();
+        else if (g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted) {
+            m_fields->subtree.resetForPrime();
+            this->markSubtreeDirty();
+        }
+    }
+
+    void updateTransform() {
+        bool const batched = this->getBatchNode() != nullptr;
+        if (g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted
+            && batched && !this->isDirty() && !this->m_bRecursiveDirty
+            && m_fields->subtree.shouldSkip(true, true, g_spriteSubtreePrimePending)) {
+            return;
+        }
+        if (g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted && batched)
+            m_fields->subtree.beginTraversal();
+        CCSprite::updateTransform();
+    }
+
+    void resetSubtreeStateForPrime() { m_fields->subtree.resetForPrime(); }
+    void markSubtreeStateForPrime() { this->markSubtreeDirty(); }
+
+    static bool primePlayLayer(PlayLayer* layer) {
+        if (!layer || !layer->m_batchNodes) return false;
+        auto const batchCount = layer->m_batchNodes->count();
+
+        for (unsigned int i=0; i<batchCount; ++i) {
+            auto* batch = typeinfo_cast<CCSpriteBatchNode*>(layer->m_batchNodes->objectAtIndex(i));
+            if (!batch) {
+                log::warn("Render clean-subtree optimization disabled: invalid batch entry");
+                g_spriteSubtreeFaulted = true; g_cachedSkipCleanSpriteSubtrees = false;
+                g_spriteSubtreePrimePending = false; return false;
+            }
+            auto* descendants=batch->getDescendants();
+            if (!descendants) continue;
+            for (unsigned int j=0; j<descendants->count(); ++j) {
+                auto* sprite=typeinfo_cast<CCSprite*>(descendants->objectAtIndex(j));
+                if (!sprite) {
+                    log::warn("Render clean-subtree optimization disabled: non-sprite descendant in batch atlas");
+                    g_spriteSubtreeFaulted = true; g_cachedSkipCleanSpriteSubtrees = false;
+                    g_spriteSubtreePrimePending = false; return false;
+                }
+                static_cast<RenderTrackedSprite*>(sprite)->resetSubtreeStateForPrime();
+            }
+        }
+        std::uint64_t spriteCount=0;
+        for (unsigned int i=0; i<batchCount; ++i) {
+            auto* batch=static_cast<CCSpriteBatchNode*>(layer->m_batchNodes->objectAtIndex(i));
+            auto* descendants=batch->getDescendants();
+            if (!descendants) continue;
+            for (unsigned int j=0; j<descendants->count(); ++j) {
+                auto* sprite=static_cast<CCSprite*>(descendants->objectAtIndex(j));
+                static_cast<RenderTrackedSprite*>(sprite)->markSubtreeStateForPrime();
+                ++spriteCount;
+            }
+        }
+        g_spriteSubtreePrimePending=false;
+        log::info("Render clean-subtree tracker primed: batches={} sprites={}",batchCount,spriteCount);
+        return true;
+    }
+};
+
 // Sample at most one batch per capture frame, keyed by its original
 // index in PlayLayer::m_batchNodes. The native draw always runs once.
 class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
     void draw() {
+        if (g_cachedSkipCleanSpriteSubtrees && g_spriteSubtreePrimePending)
+            RenderTrackedSprite::primePlayLayer(PlayLayer::get());
         bool gpuStarted = false;
         bool const selectedForCapture =
             g_gpuCaptureThisFrame && !g_gpuMeasureWholeSceneThisFrame

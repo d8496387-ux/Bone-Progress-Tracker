@@ -1,3 +1,13 @@
+## Optimización CPU: saltar subárboles limpios — v0.10.42-beta.1
+
+1. Instala el build de CI exitoso y confirma que Geode muestra v0.10.42-beta.1.
+2. Deja `Saltar subarboles limpios (experimental)` apagado para la primera pasada; juega el mismo tramo 20–30 segundos y guarda FPS/frame time.
+3. Activa el ajuste y reinicia el nivel para forzar el priming inicial; repite el mismo tramo con la misma configuración.
+4. Comprueba visualmente movimiento/rotación de grupos, triggers, visibilidad, alpha/color, portales, cámara, objetos, partículas y Platformer.
+5. Revisa Geode logs: debe aparecer `Render clean-subtree tracker primed`; no debe aparecer un aviso de optimización desactivada por jerarquía desconocida.
+6. Compara FPS y frame time con GRAFICA y APA cerradas. Si hay cualquier diferencia visual o empeoramiento repetible, desactiva el ajuste y conserva los logs.
+7. La configuración está OFF por defecto; solo reduce recorridos CPU, no draw calls ni trabajo de fragmentos GPU.
+
 ## Diagnóstico de culling y captura final — v0.10.35-beta.1
 
 1. Activa Culling de particulas solo para esta prueba; permanece desactivado por defecto.

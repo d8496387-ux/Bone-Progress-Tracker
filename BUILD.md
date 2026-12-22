@@ -3,7 +3,7 @@
 ## Versión y plataformas
 
 - Mod ID: damian.render
-- Versión candidata: v0.10.25-beta.1
+- Versión candidata: v0.10.42-beta.1
 - Geode SDK: 6.1.0
 - Geometry Dash: 2.2091 para Android, Windows e iOS
 - Rama: render
@@ -37,7 +37,7 @@
 3. Compila Android ARM64 en Ubuntu, Windows x64 en Windows e iOS ARM64 en macOS mediante geode-sdk/build-geode-mod@main.
 4. Cada job usa combine: true; el job final ejecuta geode-sdk/build-geode-mod/combine@main.
 5. Verifica que el .geode contenga las tres bibliotecas y que mod.json anuncie las tres plataformas en GD 2.2091.
-6. Sube el artefacto Render-v0.10.25-beta.1-Android64-Win64-iOS.
+6. Sube el artefacto Render-v0.10.42-beta.1-Android64-Win64-iOS.
 
 ## Auditoría y entrega
 

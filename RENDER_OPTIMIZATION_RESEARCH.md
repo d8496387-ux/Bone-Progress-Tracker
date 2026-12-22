@@ -497,3 +497,24 @@ No implementar todavía un cambio de renderer. Primero obtener traza APA del Xia
 Fuentes adicionales:
 - [Android Developers — Reduce overdraw](https://developer.android.com/topic/performance/rendering/overdraw?hl=en)
 - [Arm — Optimization advice for graphics content on mobile devices, sección High overdraw, p. 19](https://documentation-service.arm.com/static/65952df1159ca73387227425)
+
+
+## Optimización CPU: poda de ramas de sprites limpias — v0.10.42-beta.1
+
+Fuente de oportunidad: la implementación Cocos2d-x 2.2.6 de `CCSprite::updateTransform()` recalcula la matriz/quad dentro del bloque `if (isDirty())`, pero luego llama a `CCNode::updateTransform()` para recorrer los hijos aun cuando el propio sprite está limpio. `CCNode::updateTransform()` implementa una visita recursiva a todos los hijos. El dirty flag nativo evita matemáticas de vértices, no el coste de descubrir que una rama completa está limpia.
+
+Implementación Render:
+- Añade un estado auxiliar por sprite para identificar dirty propio/descendiente. `setDirty(true)` propaga los cambios hacia arriba solo hasta el primer ancestro ya propagado.
+- El hook de `CCSprite::updateTransform()` retorna antes de la implementación nativa únicamente cuando el objeto es un CCSprite batched y el tracker confirma que su subárbol está limpio.
+- En el resto de casos llama a la implementación nativa exactamente una vez. No reemplaza `CCSprite::updateTransform()` para sprites sucios.
+- La activación inicializa todos los descendientes desde `PlayLayer::m_batchNodes`; nodos no reconocidos hacen fail-open y apagan la opción.
+- La configuración está desactivada por defecto.
+
+Fuentes:
+- [CCSprite.cpp — updateTransform y SET_DIRTY_RECURSIVELY](https://github.com/cocos2d/cocos2d-x/blob/cocos2d-x-2.2.6/cocos2dx/sprite_nodes/CCSprite.cpp)
+- [CCNode.cpp — updateTransform recursive child traversal](https://github.com/cocos2d/cocos2d-x/blob/cocos2d-x-2.2.6/cocos2dx/base_nodes/CCNode.cpp)
+- SDK Geode 6.1.0: [CCSprite.h](https://github.com/geode-sdk/geode/blob/v6.1.0/loader/include/Geode/cocos/sprite_nodes/CCSprite.h), [CCNode.h](https://github.com/geode-sdk/geode/blob/v6.1.0/loader/include/Geode/cocos/base_nodes/CCNode.h).
+
+Límite: la fuente de implementación consultada es Cocos2d-x 2.2.6; los headers oficiales Geode 6.1.0 confirman el API de modificación pero no prueban todos los call-sites/overrides del binario de GD 2.2091. Por esa razón la opción inicia OFF y se apaga si encuentra una estructura incompatible. Una prueba visual en Xiaomi es obligatoria.
+
+Hipótesis de beneficio: niveles con grandes grupos de sprites estáticos pueden evitar recorridos recursivos completos cada frame. Niveles en los que casi todos los sprites cambian cada frame pueden mostrar poco beneficio o incluso coste adicional por los marcados. La comparación A/B decide el resultado; no se promete FPS.

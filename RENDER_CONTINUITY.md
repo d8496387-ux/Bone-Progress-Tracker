@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-21 (America/Bogota) — v0.10.41-beta.1; CPU/GPU batch profiling research
+Last updated: 2026-12-21 (America/Bogota) — v0.10.42-beta.1; experimental clean sprite subtree pruning
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1871,3 +1871,19 @@ No se cambia runtime, orden Z, blending, shader, geometría, VBO/FBO ni física 
 - Actualizados: `RENDER_CONTINUITY.md`, `RENDER_OPTIMIZATION_RESEARCH.md` y `RENDER_CORE_ROADMAP.md`. Se sincronizó el encabezado de continuidad con v0.10.41-beta.1 y se documentó la separación investigada entre actualización de sprites y llamada al atlas.
 - Motivo: concretar el siguiente punto de medición sin añadir hooks por sprite ni modificar el renderer antes de tener evidencia externa.
 - Resultado: cambio solo documental; runtime sigue en v0.10.41-beta.1. No requiere nuevo paquete ni se generaron binarios. La implementación de subfases queda pendiente de traza APA y validación específica de GD 2.2091.
+
+
+## 58. Optimización CPU experimental — saltar subárboles de sprites limpios — v0.10.42-beta.1
+
+Motivo: Cocos2d-x 2.2.6 muestra que `CCSprite::updateTransform()` recalcula el quad solo cuando está dirty, pero termina llamando a `CCNode::updateTransform()`, que recorre recursivamente todos los hijos. Una rama cuyas transformaciones permanecen limpias todavía consume visitas/llamadas por frame.
+
+Cambio opt-in:
+- Se añade `skip-clean-sprite-subtrees`, OFF por defecto.
+- Un estado auxiliar por CCSprite rastrea si él o algún descendiente necesita recorrido. `CCSprite::setDirty(true)` propaga la marca hacia sus ancestros hasta el batch; al retirar del batch, el estado de propagación se reinicia.
+- Se intercepta `CCSprite::updateTransform()` y se omite el método completo solo para una rama batched confirmada limpia. Los sprites modificados siguen ejecutando la implementación nativa.
+- La activación inicializa los descendientes de todos los batch nodes de PlayLayer; si se detecta un padre/descendiente desconocido, la opción se desactiva para el proceso y continúa el recorrido nativo.
+- No se evita el draw del atlas ni se modifican vértices, índices, shaders, UV, color, Z, blending, VBO/FBO, partículas, física o colisiones. Todas las llamadas nativas de draw permanecen intactas.
+
+Riesgo principal: un camino de mutación que omita el marcado virtual `setDirty(true)`, o una clase derivada con `updateTransform` que no delegue a CCSprite, podría invalidar el supuesto de rama limpia. Por eso la opción permanece experimental y OFF por defecto. La primera prueba debe revisar sprites animados, movimiento de grupos, triggers, visibilidad, color/alpha, portales, cámara, partículas y Platformer.
+
+CI y pruebas host pendientes para el commit de esta versión. No se afirma ganancia de FPS hasta prueba A/B en Xiaomi.

@@ -277,3 +277,10 @@ No instrumentar cada `CCSprite::updateTransform()`, no recorrer hijos por segund
 5. No convertir el diagnóstico en una optimización de VBO hasta que APA y las métricas muestren que esa transferencia es un coste dominante.
 
 Esta subfase no relaja orden Z, transparencia, shaders, geometría ni estados GL; no activa render scale ni cambia el renderer nativo.
+
+
+## Optimización CPU aplicada antes del backend GLES — v0.10.42-beta.1
+
+El primer cambio práctico no necesita sustituir el renderer ni capturar geometría completa: poda recorridos recursivos de subárboles de sprites batched completamente limpios. Cocos ya evita recalcular el quad de un sprite no dirty, pero su `CCNode::updateTransform()` todavía visita los descendientes. Render añade un tracker por sprite, propagación de dirty a ancestros, priming al activar y fail-open si la jerarquía no coincide.
+
+Ajuste `skip-clean-sprite-subtrees` desactivado por defecto. No cambia el trabajo GPU, draw calls, el orden Z ni los estados de render. Su potencial es CPU y depende de cuántos subárboles permanezcan estáticos en el nivel. La fase debe superar CI y validación visual antes de considerar activarla.
