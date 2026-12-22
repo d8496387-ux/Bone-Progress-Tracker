@@ -562,6 +562,39 @@ void testDisplaySyncPlannerManualProfilesClampAndFlagCadence(){
     plan=p.update(0.0,75.0,DrawDivideProfile::Custom,60.0); assert(plan.valid&&plan.targetHz==60.0&&!plan.refreshAligned);
     plan=p.update(0.0,75.0,DrawDivideProfile::Custom,90.0); assert(plan.valid&&plan.targetHz==75.0&&plan.clampedToDisplay);
 }
+
+void testDisplaySyncPlannerSupportsNinetyThroughFourEightyFixedProfiles() {
+    using rendercore::DisplaySyncPlanner;
+    using rendercore::DrawDivideProfile;
+    DisplaySyncPlanner planner;
+    auto plan = planner.update(0.0, 480.0, DrawDivideProfile::Fixed90);
+    assert(plan.valid && plan.targetHz == 90.0 && !plan.clampedToDisplay);
+    plan = planner.update(0.0, 480.0, DrawDivideProfile::Fixed120);
+    assert(plan.valid && plan.targetHz == 120.0 && plan.refreshAligned);
+    plan = planner.update(0.0, 480.0, DrawDivideProfile::Fixed240);
+    assert(plan.valid && plan.targetHz == 240.0 && plan.refreshAligned);
+    plan = planner.update(0.0, 480.0, DrawDivideProfile::Fixed360);
+    assert(plan.valid && plan.targetHz == 360.0 && !plan.refreshAligned);
+    plan = planner.update(0.0, 480.0, DrawDivideProfile::Fixed480);
+    assert(plan.valid && plan.targetHz == 480.0 && plan.refreshAligned);
+}
+
+void testDisplaySyncPlannerClampsHighFixedProfilesToPhysicalRefresh() {
+    using rendercore::DisplaySyncPlanner;
+    using rendercore::DrawDivideProfile;
+    DisplaySyncPlanner planner;
+    auto plan = planner.update(0.0, 60.0, DrawDivideProfile::Fixed90);
+    assert(plan.valid && plan.targetHz == 60.0 && plan.clampedToDisplay);
+    plan = planner.update(0.0, 90.0, DrawDivideProfile::Fixed120);
+    assert(plan.valid && plan.targetHz == 90.0 && plan.clampedToDisplay);
+    plan = planner.update(0.0, 120.0, DrawDivideProfile::Fixed240);
+    assert(plan.valid && plan.targetHz == 120.0 && plan.clampedToDisplay);
+    plan = planner.update(0.0, 240.0, DrawDivideProfile::Fixed360);
+    assert(plan.valid && plan.targetHz == 240.0 && plan.clampedToDisplay);
+    plan = planner.update(0.0, 360.0, DrawDivideProfile::Fixed480);
+    assert(plan.valid && plan.targetHz == 360.0 && plan.clampedToDisplay);
+}
+
 void testDisplaySyncPlannerRejectsUnsupportedRatesAndTargets(){
     rendercore::DisplaySyncPlanner p; using rendercore::DrawDivideProfile;
     assert(!p.update(0.0,29.9,DrawDivideProfile::Adaptive).valid);
@@ -1321,6 +1354,8 @@ int main() {
     testDisplaySyncPlannerAlignsAcrossDisplayRates();
     testDisplaySyncPlannerAdaptiveGovernorStepsDownInSync();
     testDisplaySyncPlannerManualProfilesClampAndFlagCadence();
+    testDisplaySyncPlannerSupportsNinetyThroughFourEightyFixedProfiles();
+    testDisplaySyncPlannerClampsHighFixedProfilesToPhysicalRefresh();
     testDisplaySyncPlannerRejectsUnsupportedRatesAndTargets();
     testDrawDividePacerCanTargetFortyFiveFramesFromTwoFortyCalls();
     testDrawDivideFrameGateRequiresWarmupAndCachedScene();
@@ -1371,6 +1406,6 @@ int main() {
     testCleanBatchLeafFastPathDoesNotSkipRecursiveDirtySprite();
     testCleanBatchLeafFastPathDoesNotSkipSpriteWithChildren();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (85 cases).\n";
+    std::cout << "Render platform-neutral tests passed (87 cases).\n";
     return 0;
 }

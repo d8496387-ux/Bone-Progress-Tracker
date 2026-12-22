@@ -50,6 +50,26 @@ if (custom_hz_setting.get("type") != "int" or custom_hz_setting.get("default") !
 if "Personalizado" not in settings.get("draw-divide-profile", {}).get("one-of", []):
     raise SystemExit("Custom profile is missing from sync options")
 
+fixed_draw_divide_profiles = (
+    "Fijo 90 FPS", "Fijo 120 FPS", "Fijo 240 FPS", "Fijo 360 FPS", "Fijo 480 FPS"
+)
+profile_options = settings.get("draw-divide-profile", {}).get("one-of", [])
+planner_source = (ROOT / "src/renderer/DisplaySyncPlanner.hpp").read_text(encoding="utf-8")
+for label, enum_name in (
+    ("Fijo 90 FPS", "Fixed90"), ("Fijo 120 FPS", "Fixed120"),
+    ("Fijo 240 FPS", "Fixed240"), ("Fijo 360 FPS", "Fixed360"),
+    ("Fijo 480 FPS", "Fixed480"),
+):
+    if label not in profile_options:
+        raise SystemExit(f"Draw Divide profile option is missing: {label}")
+    if f"DrawDivideProfile::{enum_name}" not in planner_source:
+        raise SystemExit(f"Draw Divide planner enum is missing: {enum_name}")
+    if label not in main_source:
+        raise SystemExit(f"Draw Divide setting mapper is missing: {label}")
+if "std::min(refreshHz, requestedTarget)" not in planner_source:
+    raise SystemExit("Draw Divide must clamp fixed targets to the physical display refresh")
+
+
 for key, item in settings.items():
     name, description = item.get("name"), item.get("description")
     if not isinstance(name, str) or not name.strip() or name != name.strip():
@@ -206,8 +226,16 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (85 cases)." not in tests_source:
+if "Render platform-neutral tests passed (87 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
+
+
+for draw_test in (
+    "testDisplaySyncPlannerSupportsNinetyThroughFourEightyFixedProfiles",
+    "testDisplaySyncPlannerClampsHighFixedProfilesToPhysicalRefresh",
+):
+    if f"{draw_test}();" not in tests_source or f"void {draw_test}(" not in tests_source:
+        raise SystemExit(f"Draw Divide high-rate profile regression test missing: {draw_test}")
 
 clean_batch_fast_path = (ROOT / "src/renderer/CleanBatchSpriteFastPath.hpp").read_text(encoding="utf-8")
 if "constexpr bool shouldSkipCleanBatchLeafTransform(" not in clean_batch_fast_path:
@@ -238,7 +266,7 @@ for leaf_test in (
 
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (85 cases)." not in tests_source:
+if "Render platform-neutral tests passed (87 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")

@@ -1408,6 +1408,11 @@ rendercore::DrawDivideProfile selectedDrawDivideProfile() {
     if(selected=="Fijo 60 FPS")return rendercore::DrawDivideProfile::Fixed60;
     if(selected=="Fijo 45 FPS")return rendercore::DrawDivideProfile::Fixed45;
     if(selected=="Fijo 30 FPS")return rendercore::DrawDivideProfile::Fixed30;
+    if(selected=="Fijo 90 FPS")return rendercore::DrawDivideProfile::Fixed90;
+    if(selected=="Fijo 120 FPS")return rendercore::DrawDivideProfile::Fixed120;
+    if(selected=="Fijo 240 FPS")return rendercore::DrawDivideProfile::Fixed240;
+    if(selected=="Fijo 360 FPS")return rendercore::DrawDivideProfile::Fixed360;
+    if(selected=="Fijo 480 FPS")return rendercore::DrawDivideProfile::Fixed480;
     if(selected=="Personalizado")return rendercore::DrawDivideProfile::Custom;
     return rendercore::DrawDivideProfile::Adaptive;
 }

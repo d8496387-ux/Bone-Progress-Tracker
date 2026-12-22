@@ -1,3 +1,15 @@
+## Perfiles Draw Divide de 90/120/240/360/480 — v0.10.44-beta.1
+
+1. Instala el build de esta versión y confirma que Geode/HUD muestra v0.10.44-beta.1.
+2. Deja Draw Divide desactivado para comprobar el comportamiento normal y registra FPS/TPS/Hz.
+3. Activa Draw Divide y confirma el aviso. Prueba primero Hz nativo y luego un objetivo fijo compatible con tu pantalla.
+4. Comprueba que el objetivo efectivo nunca supera el Hz detectado. En una pantalla de 90 Hz, 120/240/360/480 se limitan a 90; por eso no ofrecen una tasa visual adicional.
+5. Revisa FPS y TPS por separado: FPS cuenta dibujos completos de escena; TPS cuenta ciclos del scheduler/actualización nativa. Con objetivos más bajos es normal que FPS baje mientras TPS sigue su curso.
+6. Verifica respuesta a controles, animaciones, transiciones, pausa, cámara, reinicio y salida del nivel. Desactiva la opción si se percibe cadencia irregular o latencia visual.
+7. En tasas que no dividen exactamente la frecuencia de pantalla, revisa posibles repeticiones irregulares. Prefiere tasas alineadas con los Hz disponibles.
+
+No interpretar una reducción de dibujos como FPS ganados. El beneficio esperado es margen de CPU/GPU al evitar reconstrucciones completas de escena; la mejora depende de cuánto costaba ese trabajo en la escena concreta.
+
 ## Fast path de sprites hoja limpios — v0.10.43-beta.1
 
 1. Instala solo el paquete generado desde el commit de esta version y confirma v0.10.43-beta.1 en Geode/HUD.

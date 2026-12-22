@@ -1,3 +1,13 @@
+## Draw Divide — perfiles de 90 a 480 FPS — v0.10.44-beta.1
+
+Se agregan objetivos fijos de 90, 120, 240, 360 y 480 FPS a los perfiles
+de Draw Divide. El objetivo siempre queda limitado a la frecuencia real de la
+pantalla; un monitor de 144 Hz, por ejemplo, no puede presentar una escena a
+240 FPS. Los ciclos omitidos reutilizan la captura, pero el Director y scheduler
+nativos siguen ejecutándose. El contador FPS de Render cuenta dibujos completos
+de escena; TPS cuenta ciclos de actualización. Draw Divide reduce trabajo de
+dibujo: no promete aumentar el FPS del contador ni está disponible en iOS.
+
 ## Optimizacion CPU adicional — v0.10.43-beta.1
 
 Amplia el ajuste experimental de subarboles limpios con una salida temprana en

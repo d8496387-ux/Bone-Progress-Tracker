@@ -1,5 +1,12 @@
 # Render
 
+## v0.10.44-beta.1
+
+- Añade objetivos fijos de Draw Divide: 90, 120, 240, 360 y 480 FPS.
+- Cada objetivo se limita automáticamente a los Hz reales de la pantalla y conserva el aviso de cadencia fraccionaria.
+- El Director y scheduler nativos siguen ejecutándose; Draw Divide solo reduce la frecuencia de dibujos completos de escena.
+- Dos pruebas host nuevas. Experimental, requiere confirmación y continúa desactivado por defecto; no disponible en iOS.
+
 ## v0.10.43-beta.1
 
 - Añade un fast path CPU para omitir updateTransform solo en sprites batched hoja confirmados limpios y sin hijos.

@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-21 (America/Bogota) — v0.10.43-beta.1; clean batched leaf fast path (opt-in)
+Last updated: 2026-12-21 (America/Bogota) — v0.10.44-beta.1; Draw Divide fixed targets extended to 480 FPS
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1902,3 +1902,14 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - Nueve pruebas host nuevas; suite esperada: 85 casos. `tools/validate_mod.py` valida helper, guardas y default OFF.
 - Actualizados README, about, changelog, BUILD, TESTING e investigaciones de optimizacion/referentes.
 - Estado al crear el commit: compilacion Android ARM64, Windows x64, iOS y ZIP universal pendientes de Actions. No afirmar prueba de dispositivo ni ganancia FPS.
+
+
+## Change log — v0.10.44-beta.1
+
+- Padre: `3087dfc8035b3afb1183ac2781e5eff9b4337a0d`; version `v0.10.44-beta.1`.
+- Añade perfiles fijos Draw Divide 90/120/240/360/480. Se conservan Auto, Hz nativo, 30/45/60 y Personalizado.
+- Cada opción mapea a un enum explícito de `DisplaySyncPlanner`; el planner sigue aplicando `min(refreshHz, requestedTarget)`. Nunca supera los Hz físicos detectados.
+- Dos pruebas host cubren compatibilidad de los cinco perfiles, alineación y recorte al refresco real. Suite esperada: 87 casos.
+- FPS del HUD/Render es la frecuencia de dibujos completos de escena; TPS es el ciclo nativo de actualización. Draw Divide reduce el primero, no aumenta directamente el FPS mostrado ni modifica scheduler/física.
+- Actualizados README, changelog, about, BUILD, TESTING y la investigación de sincronización.
+- Validación/compilación CI para este commit pendientes; no entregar paquetes de otro commit como si fueran de esta versión.

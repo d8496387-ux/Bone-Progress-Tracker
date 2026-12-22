@@ -553,3 +553,16 @@ Fuentes:
 - Cocos2d-x: `CCNode::updateTransform`, recursion sobre hijos.
 - Cocos2d-x: `CCSpriteBatchNode::draw`, shader setup, transformacion de hijos, blending y atlas.
 - Frame Guard: https://github.com/Hornlime12/Frame-guard
+
+
+## Perfiles de frecuencia Draw Divide — v0.10.44-beta.1
+
+Los perfiles fijos disponibles son 30/45/60/90/120/240/360/480 FPS, más Auto, Hz nativo y Personalizado. El planner calcula siempre `targetHz = min(refreshHz, requestedTarget)`; no intenta presentar más imágenes nuevas que la frecuencia física detectada. La alineación se considera entera cuando la proporción refresh/target está cerca de un entero; otras combinaciones siguen siendo válidas, pero pueden alternar intervalos entre refrescos.
+
+El contador `FPS` de Render suma solo visitas completas de la escena (cuando no se reutiliza la captura); `TPS` cuenta los ciclos de actualización del gameplay. El scheduler y la entrada de Geometry Dash siguen ejecutándose en todos los ciclos. Por ello Draw Divide **no crea FPS ni aumenta directamente el FPS mostrado**: reduce su frecuencia para disminuir el coste de reconstrucción visual. Su efecto útil sería evitar caídas de TPS/frame pacing al quitar carga gráfica cuando el render era el cuello de botella.
+
+Android documenta que los objetivos fluidos dependen de los modos de refresco admitidos y ofrece ejemplos como 90/45 FPS en pantallas de 90 Hz y 120/90/60/45/40/30 FPS en dispositivos de 120 Hz. Para tasas altas se mantiene el mismo límite físico: 240/360/480 solo tienen efecto como tasas visuales reales cuando la pantalla y el bucle las pueden sostener. Fuentes:
+- https://developer.android.com/games/sdk/frame-pacing/
+- https://developer.android.com/games/optimize/adpf/gamemode/fps-throttling
+- https://support.microsoft.com/en-us/windows/hardware/display-graphics/change-the-refresh-rate-on-your-monitor
+

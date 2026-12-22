@@ -1,3 +1,11 @@
+## v0.10.44-beta.1 — perfiles Draw Divide de 90/120/240/360/480 FPS
+
+- Añade perfiles fijos 90, 120, 240, 360 y 480 FPS sin eliminar Auto, Hz nativo, 30/45/60 ni Personalizado.
+- Los objetivos se limitan a los Hz físicos detectados; se informa cadencia fraccionaria cuando no coincide con un divisor entero.
+- Draw Divide sigue sustituyendo solo visitas visuales intermedias por la captura almacenada. Director, scheduler y TPS nativos continúan en todos los ciclos.
+- Dos pruebas host nuevas cubren los cinco perfiles y el límite de pantalla. Suite total: 87 casos.
+- No cambia la física ni la frecuencia física del monitor. Los FPS mostrados por Render son dibujos completos de escena, no los ciclos TPS. A/B y estabilidad pendiente.
+
 ## v0.10.43-beta.1 — fast path de sprites hoja limpios
 
 - Amplia `skip-clean-sprite-subtrees` con una salida temprana para sprites batched hoja cuyo tracker ya confirma estado limpio.

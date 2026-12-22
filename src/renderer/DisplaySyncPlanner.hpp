@@ -15,6 +15,11 @@ enum class DrawDivideProfile : std::uint8_t {
     Fixed60,
     Fixed45,
     Fixed30,
+    Fixed90,
+    Fixed120,
+    Fixed240,
+    Fixed360,
+    Fixed480,
     Custom,
 };
 
@@ -89,6 +94,11 @@ private:
             case DrawDivideProfile::Fixed60: return 60.0;
             case DrawDivideProfile::Fixed45: return 45.0;
             case DrawDivideProfile::Fixed30: return 30.0;
+            case DrawDivideProfile::Fixed90: return 90.0;
+            case DrawDivideProfile::Fixed120: return 120.0;
+            case DrawDivideProfile::Fixed240: return 240.0;
+            case DrawDivideProfile::Fixed360: return 360.0;
+            case DrawDivideProfile::Fixed480: return 480.0;
             case DrawDivideProfile::Custom: return customTargetHz;
             case DrawDivideProfile::Adaptive: return 60.0;
         }
