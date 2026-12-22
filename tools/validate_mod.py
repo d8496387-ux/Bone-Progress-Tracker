@@ -233,7 +233,7 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (93 cases)." not in tests_source:
+if "Render platform-neutral tests passed (94 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 
 
@@ -275,6 +275,17 @@ if ("testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen();" not in t
     or "void testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen(" not in tests_source):
     raise SystemExit("Clean batch subtree fast-path regression test is missing or unregistered")
 
+if ("constexpr bool shouldUseCleanSubtreeBatchDrawPath(" not in clean_batch_fast_path
+    or "rendercore::shouldUseCleanSubtreeBatchDrawPath(" not in main_source
+    or "drawBatchWithCleanSubtreeFastPath(this);" not in main_source
+    or "CC_NODE_DRAW_SETUP();" not in main_source
+    or "ccGLBlendFunc(blend.src, blend.dst);" not in main_source
+    or "atlas->drawQuads();" not in main_source):
+    raise SystemExit("Batch-level clean-subtree draw path or native shader/blend/atlas sequence is missing")
+if '#include <Geode/cocos/include/ccMacros.h>' not in main_source:
+    raise SystemExit("Native batch draw setup macro header is missing")
+
+
 for leaf_test in (
     "testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf",
     "testCleanBatchLeafFastPathStaysNativeWhenDisabled",
@@ -294,7 +305,7 @@ if ("testMaximumPowerPresetsReduceParticleAndShaderWork();" not in tests_source
     raise SystemExit("Maximum-power tiered particle/shader policy regression test is missing")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (93 cases)." not in tests_source:
+if "Render platform-neutral tests passed (94 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
