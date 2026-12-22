@@ -652,3 +652,28 @@ Esta es una optimización CPU de recorrido de escena, no culling gráfico ni aho
 4. **ShaderLayer:** Máxima potencia y perfil automático activan el cap ya existente con escala lineal 0.30/0.42/0.58. Las áreas relativas son 9%, 17.64% y 33.64% del target original antes de redondeos; esto solo aplica al RT de ShaderLayer, no a toda la escena. El cap mantiene validación, backup y restauración ante fallo.
 
 La ruta normal/Estabilidad conserva el cap ShaderLayer manual y presets de partículas previos. No se introduce culling de partículas fuera de pantalla (la prueba anterior del usuario encontró más lag) ni render backend nuevo. FPS real no se estima sin el A/B del dispositivo.
+
+## v0.10.49-beta.1 — eliminar el despacho virtual de updateTransform por raíz limpia
+
+La API oficial Geode 6.1.0:
+- declara `CCSpriteBatchNode::draw()` virtual y expone `getTextureAtlas()`, `getBlendFunc()` y los miembros del atlas/blend;
+- declara `CCNode::updateTransform()` virtual y documenta que este método recorre los hijos;
+- expone el macro `CC_NODE_DRAW_SETUP()`, que habilita el estado GL, activa el shader y establece uniforms built-in;
+- indica que los hijos de un CCSpriteBatchNode son sprites y no admite otras clases en ese árbol.
+
+La implementación Cocos2d-x 2.2.6 consultada ejecuta este orden en draw: atlas con quads, `CC_NODE_DRAW_SETUP()`, `arrayMakeObjectsPerformSelector(m_pChildren, updateTransform, CCSprite*)`, blend y `drawQuads()`. Geode 6.1.0 / GD 2.2091 publica las APIs necesarias. Se referencia el cuerpo Cocos upstream como base, no se afirma que se haya inspeccionado el binario de RobTop.
+
+Implementación:
+1. Solo gameplay, no editor, tracker primed y sin fault.
+2. Recorre el mismo array de hijos y conserva sus índices; no ordena ni altera children/atlas.
+3. En una raíz limpia verificada, omite el dispatch virtual `updateTransform()`. En cualquier otro hijo llama al mismo método virtual de `CCNode`.
+4. Ejecuta una sola vez shader setup, blending original y draw del atlas.
+5. Array storage inválido vuelve al método stock. iOS mantiene draw stock: el binding GD 2.2091 de `CCTextureAtlas::drawQuads()` no tiene address callable para esa plataforma.
+
+Fuentes:
+- Geode 6.1.0 CCSpriteBatchNode.h: https://github.com/geode-sdk/geode/blob/v6.1.0/loader/include/Geode/cocos/sprite_nodes/CCSpriteBatchNode.h
+- Geode 6.1.0 CCNode.h: https://github.com/geode-sdk/geode/blob/v6.1.0/loader/include/Geode/cocos/base_nodes/CCNode.h
+- Geode 6.1.0 ccMacros.h: https://github.com/geode-sdk/geode/blob/v6.1.0/loader/include/Geode/cocos/include/ccMacros.h
+- Cocos2d-x 2.2.6 CCSpriteBatchNode.cpp: https://github.com/cocos2d/cocos2d-x/blob/cocos2d-x-2.2.6/cocos2dx/sprite_nodes/CCSpriteBatchNode.cpp
+
+Riesgos/limitaciones: el cuerpo upstream 2.2.6 sirve como referencia, pero el binario 2.2091 de Geometry Dash no fue inspeccionado directamente. Por eso la optimización permanece ligada al tracker validado, solo en gameplay Android/Windows, con fallback y sin cambios de estado/orden. No hay ganancia FPS atribuida todavía.
