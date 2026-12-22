@@ -14,6 +14,7 @@
 #include "ParticleCullDiagnostics.hpp"
 #include "DirtySubtreeGate.hpp"
 #include "CleanBatchSpriteFastPath.hpp"
+#include "BatchQuadRunFilter.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1299,6 +1300,59 @@ void testCleanSubtreeOptimizationFailsOpenAfterTrackerFault() {
     assert(!rendercore::shouldEnableCleanSpriteSubtreeOptimization(true, true, true));
 }
 
+void testCollapsedQuadRunFilterPreservesAtlasOrder() {
+    std::array<rendercore::BatchQuadRun, rendercore::kBatchQuadFilterMaxRuns> runs{};
+    std::array<bool, 8> collapsed{{false, false, true, true, false, false, true, false}};
+    auto const scan = rendercore::buildCollapsedQuadRuns(
+        static_cast<std::uint32_t>(collapsed.size()),
+        [&collapsed](std::uint32_t index) { return collapsed[index]; },
+        runs
+    );
+    assert(!scan.tooFragmented);
+    assert(scan.visible == 5);
+    assert(scan.hidden == 3);
+    assert(scan.runCount == 3);
+    assert(runs[0].start == 0 && runs[0].count == 2);
+    assert(runs[1].start == 4 && runs[1].count == 2);
+    assert(runs[2].start == 7 && runs[2].count == 1);
+}
+
+void testCollapsedQuadRunFilterRequiresMeaningfulSavings() {
+    std::array<rendercore::BatchQuadRun, rendercore::kBatchQuadFilterMaxRuns> runs{};
+    auto const enough = rendercore::buildCollapsedQuadRuns(
+        256, [](std::uint32_t index) { return index < 64; }, runs
+    );
+    assert(rendercore::shouldFilterCollapsedQuadRuns(256, enough));
+    auto const tooFew = rendercore::buildCollapsedQuadRuns(
+        256, [](std::uint32_t index) { return index < 31; }, runs
+    );
+    assert(!rendercore::shouldFilterCollapsedQuadRuns(256, tooFew));
+    auto const tooSmall = rendercore::buildCollapsedQuadRuns(
+        128, [](std::uint32_t index) { return index < 64; }, runs
+    );
+    assert(!rendercore::shouldFilterCollapsedQuadRuns(128, tooSmall));
+}
+
+void testCollapsedQuadRunFilterFailsOpenWhenTooFragmented() {
+    std::array<rendercore::BatchQuadRun, rendercore::kBatchQuadFilterMaxRuns> runs{};
+    auto const scan = rendercore::buildCollapsedQuadRuns(
+        512, [](std::uint32_t index) { return (index & 1u) != 0; }, runs
+    );
+    assert(scan.tooFragmented);
+    assert(!rendercore::shouldFilterCollapsedQuadRuns(512, scan));
+}
+
+void testCollapsedQuadRunFilterCanRemoveEntirelyEmptyAtlas() {
+    std::array<rendercore::BatchQuadRun, rendercore::kBatchQuadFilterMaxRuns> runs{};
+    auto const scan = rendercore::buildCollapsedQuadRuns(
+        512, [](std::uint32_t) { return true; }, runs
+    );
+    assert(!scan.tooFragmented);
+    assert(scan.visible == 0 && scan.hidden == 512);
+    assert(scan.runCount == 0);
+    assert(rendercore::shouldFilterCollapsedQuadRuns(512, scan));
+}
+
 void testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen() {
     using rendercore::shouldUseCleanSubtreeBatchDrawPath;
     assert(shouldUseCleanSubtreeBatchDrawPath(true, false, false, true, false));
@@ -1458,6 +1512,10 @@ int main() {
     testCleanSubtreeOptimizationCanBeEnabledManually();
     testCleanSubtreeOptimizationStaysOffInStabilityByDefault();
     testCleanSubtreeOptimizationFailsOpenAfterTrackerFault();
+    testCollapsedQuadRunFilterPreservesAtlasOrder();
+    testCollapsedQuadRunFilterRequiresMeaningfulSavings();
+    testCollapsedQuadRunFilterFailsOpenWhenTooFragmented();
+    testCollapsedQuadRunFilterCanRemoveEntirelyEmptyAtlas();
     testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen();
     testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen();
     testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf();
@@ -1470,6 +1528,6 @@ int main() {
     testCleanBatchLeafFastPathDoesNotSkipRecursiveDirtySprite();
     testCleanBatchLeafFastPathDoesNotSkipSpriteWithChildren();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (94 cases).\n";
+    std::cout << "Render platform-neutral tests passed (98 cases).\n";
     return 0;
 }
