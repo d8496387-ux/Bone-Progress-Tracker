@@ -82,6 +82,7 @@
 #include "renderer/BatchQuadRunFilter.hpp"
 #include "renderer/AtlasDirtyRange.hpp"
 #include "renderer/QuadClipCull.hpp"
+#include "renderer/GpuQuadCull.hpp"
 #include <vector>
 
 using namespace geode::prelude;
@@ -137,6 +138,7 @@ bool g_cachedBatchQuadFilter = false;
 bool g_cachedCompactAtlasDraw = false;
 bool g_cachedPartialAtlasUpload = false;
 bool g_cachedScreenQuadCull = false;
+bool g_cachedGpuQuadCull = false;
 constexpr std::size_t kBatchQuadFilterCacheCapacity = 256;
 constexpr std::size_t kCompactAtlasIndexCacheCapacity = 8;
 struct BatchQuadFilterCacheEntry {
@@ -203,7 +205,9 @@ AtlasDirtyRangeCacheEntry& atlasDirtyRangeEntry(CCTextureAtlas* atlas) noexcept 
 }
 
 void invalidateAtlasDirtyRange(CCTextureAtlas* atlas) noexcept {
-    if (atlas) atlasDirtyRangeEntry(atlas).tracker.markStructuralMutation();
+    if (!atlas) return;
+    atlasDirtyRangeEntry(atlas).tracker.markStructuralMutation();
+    rendercore::invalidateGpuQuadCullAtlas(atlas);
 }
 
 void markAtlasRawQuadAccess(CCTextureAtlas* atlas) noexcept {
@@ -1308,6 +1312,7 @@ void refreshRuntimeSettings() {
         g_cachedCompactAtlasDraw = false;
         g_cachedPartialAtlasUpload = false;
         g_cachedScreenQuadCull = false;
+        g_cachedGpuQuadCull = false;
         g_batchQuadFilterCache.fill({});
         g_atlasDirtyRangeCache.fill({});
 #endif
@@ -1342,10 +1347,14 @@ void refreshRuntimeSettings() {
         && !g_batchQuadFilterContextFaulted;
     g_cachedPartialAtlasUpload =
         mod->getSettingValue<bool>("experimental-partial-atlas-upload");
+    g_cachedGpuQuadCull =
+        mod->getSettingValue<bool>("experimental-gpu-quad-culling");
     g_cachedScreenQuadCull =
-        mod->getSettingValue<bool>("experimental-screen-quad-culling");
+        mod->getSettingValue<bool>("experimental-screen-quad-culling")
+        || g_cachedGpuQuadCull;
     g_cachedBatchQuadFilter =
-        (maximumPowerMode || g_cachedCompactAtlasDraw || g_cachedScreenQuadCull)
+        (maximumPowerMode || g_cachedCompactAtlasDraw || g_cachedScreenQuadCull
+            || g_cachedGpuQuadCull)
         && !g_batchQuadFilterContextFaulted;
     if (!g_cachedBatchQuadFilter || !wasBatchQuadFilterEnabled
         || wasCompactAtlasDrawEnabled != g_cachedCompactAtlasDraw) {
@@ -4524,7 +4533,7 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
         auto const blend = this->m_blendFunc;
         ccGLBlendFunc(blend.src, blend.dst);
         std::array<float, 16> batchClipMvp{};
-        bool const screenCullActive = g_cachedScreenQuadCull
+        bool const screenCullActive = (g_cachedScreenQuadCull || g_cachedGpuQuadCull)
             && !g_gpuCaptureThisFrame
             && currentBatchClipMvp(batchClipMvp);
 
@@ -4533,14 +4542,17 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
         // them for this level; fail open to Cocos' one native atlas draw.
         auto const contextIdentity = currentDrawDivideContextIdentity();
         if (contextIdentity == 0) {
+            rendercore::resetGpuQuadCullForCurrentContext(0);
             g_batchQuadFilterContextFaulted = true;
             g_cachedBatchQuadFilter = false;
             g_batchQuadFilterCache.fill({});
         }
         else if (g_batchQuadFilterContextIdentity == 0) {
+            rendercore::resetGpuQuadCullForCurrentContext(contextIdentity);
             g_batchQuadFilterContextIdentity = contextIdentity;
         }
         else if (g_batchQuadFilterContextIdentity != contextIdentity) {
+            rendercore::resetGpuQuadCullForCurrentContext(contextIdentity);
             g_batchQuadFilterContextFaulted = true;
             g_cachedBatchQuadFilter = false;
             g_batchQuadFilterCache.fill({});
@@ -4567,7 +4579,14 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
             auto* stockProgram = g_batchQuadFilterStockProgram;
             auto* currentProgram = this->getShaderProgram();
 
-            if (stockProgram && currentProgram == stockProgram) {
+            if (stockProgram && currentProgram == stockProgram
+                && g_cachedGpuQuadCull && screenCullActive) {
+                filteredDraw = rendercore::trySubmitGpuQuadCull(
+                    atlas, stockProgram, batchClipMvp, contextIdentity
+                );
+            }
+
+            if (stockProgram && currentProgram == stockProgram && !filteredDraw) {
                 auto const atlasAddress = reinterpret_cast<std::uintptr_t>(atlas);
                 auto const cacheHash = (atlasAddress >> 4u)
                     ^ (atlasAddress >> 13u) ^ (atlasAddress >> 21u);
