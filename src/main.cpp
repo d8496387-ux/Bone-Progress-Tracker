@@ -158,6 +158,8 @@ struct BatchQuadFilterCacheEntry {
     std::vector<GLushort> compactIndices;
     bool compactAttempted = false;
     bool compactIndicesBuilt = false;
+    bool screenCullApplied = false;
+    std::array<float, 16> screenCullMvp{};
     bool valid = false;
     bool enabled = false;
 };
@@ -171,6 +173,8 @@ std::array<AtlasDirtyRangeCacheEntry, kAtlasDirtyRangeCacheCapacity> g_atlasDirt
 std::uintptr_t g_batchQuadFilterContextIdentity = 0;
 CCGLProgram* g_batchQuadFilterStockProgram = nullptr;
 bool g_batchQuadFilterContextFaulted = false;
+
+std::uintptr_t currentDrawDivideContextIdentity() noexcept;
 
 rendercore::AtlasBufferIdentity atlasBufferIdentity(
     CCTextureAtlas* atlas, std::uintptr_t context
@@ -4519,6 +4523,10 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
 
         auto const blend = this->m_blendFunc;
         ccGLBlendFunc(blend.src, blend.dst);
+        std::array<float, 16> batchClipMvp{};
+        bool const screenCullActive = g_cachedScreenQuadCull
+            && !g_gpuCaptureThisFrame
+            && currentBatchClipMvp(batchClipMvp);
 
         // A cached quad classification belongs to the GL context and exact
         // atlas allocations that were scanned. A context loss invalidates all of
@@ -4540,7 +4548,7 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
         }
 
         bool filteredDraw = false;
-        if ((g_cachedBatchQuadFilter || g_cachedCompactAtlasDraw) && !g_batchQuadFilterContextFaulted
+        if ((g_cachedBatchQuadFilter || g_cachedCompactAtlasDraw || screenCullActive) && !g_batchQuadFilterContextFaulted
             && !g_gpuCaptureThisFrame
             && total >= rendercore::kBatchQuadFilterMinTotal
             && !atlas->isDirty()
@@ -4579,7 +4587,9 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                     && cache.vertexVbo == atlas->m_pBuffersVBO[0]
                     && cache.indexVbo == atlas->m_pBuffersVBO[1]
                     && cache.indexDataIdentity == reinterpret_cast<std::uintptr_t>(atlas->m_pIndices)
-                    && cache.compactAttempted == (g_cachedCompactAtlasDraw && total <= rendercore::kCompactAtlasMaxQuads && atlas->m_pIndices != nullptr);
+                    && cache.compactAttempted == (g_cachedCompactAtlasDraw && total <= rendercore::kCompactAtlasMaxQuads && atlas->m_pIndices != nullptr)
+                    && cache.screenCullApplied == screenCullActive
+                    && (!screenCullActive || cache.screenCullMvp == batchClipMvp);
 
                 if (!cacheMatches) {
                     cache = {};
@@ -4594,6 +4604,8 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                     cache.vertexVbo = atlas->m_pBuffersVBO[0];
                     cache.indexVbo = atlas->m_pBuffersVBO[1];
                     cache.indexDataIdentity = reinterpret_cast<std::uintptr_t>(atlas->m_pIndices);
+                    cache.screenCullApplied = screenCullActive;
+                    cache.screenCullMvp = batchClipMvp;
                     cache.valid = true;
 
                     bool const compactEligible =
@@ -4613,24 +4625,11 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                         cache.compactIndicesBuilt = true;
                         auto const scan = rendercore::buildCollapsedQuadIndices(
                             total,
-                            [atlas](std::uint32_t index) {
-                                auto const& quad = atlas->m_pQuads[index];
-                                auto const& tl = quad.tl.vertices;
-                                auto const& bl = quad.bl.vertices;
-                                auto const& tr = quad.tr.vertices;
-                                auto const& br = quad.br.vertices;
-                                auto const toPosition = [](auto const& vertex) {
-                                    return rendercore::BatchQuadPosition{
-                                        static_cast<double>(vertex.x),
-                                        static_cast<double>(vertex.y),
-                                        static_cast<double>(vertex.z)
-                                    };
-                                };
-                                return rendercore::isDegenerateBatchQuad(
-                                    toPosition(tl), toPosition(bl),
-                                    toPosition(tr), toPosition(br)
-                                );
-                            },
+                            [atlas, screenCullActive, batchClipMvp](std::uint32_t index) {
+                            return batchQuadIsDiscardable(
+                                atlas, index, screenCullActive, batchClipMvp
+                            );
+                        },
                             [atlas](std::uint32_t quad, std::uint32_t element) {
                                 return atlas->m_pIndices[quad * 6u + element];
                             },
@@ -4649,22 +4648,9 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                     else {
                     auto const scan = rendercore::buildCollapsedQuadRuns(
                         total,
-                        [atlas](std::uint32_t index) {
-                            auto const& quad = atlas->m_pQuads[index];
-                            auto const& tl = quad.tl.vertices;
-                            auto const& bl = quad.bl.vertices;
-                            auto const& tr = quad.tr.vertices;
-                            auto const& br = quad.br.vertices;
-                            auto const toPosition = [](auto const& vertex) {
-                                return rendercore::BatchQuadPosition{
-                                    static_cast<double>(vertex.x),
-                                    static_cast<double>(vertex.y),
-                                    static_cast<double>(vertex.z)
-                                };
-                            };
-                            return rendercore::isDegenerateBatchQuad(
-                                toPosition(tl), toPosition(bl),
-                                toPosition(tr), toPosition(br)
+                        [atlas, screenCullActive, batchClipMvp](std::uint32_t index) {
+                            return batchQuadIsDiscardable(
+                                atlas, index, screenCullActive, batchClipMvp
                             );
                         },
                         cache.runs
@@ -4785,6 +4771,94 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
 
 #if !defined(__APPLE__)
 class $modify(RenderTextureAtlas, CCTextureAtlas) {
+    bool initWithTexture(CCTexture2D* texture, unsigned int capacity) {
+        auto const result = CCTextureAtlas::initWithTexture(texture, capacity);
+        invalidateAtlasDirtyRange(this);
+        return result;
+    }
+
+    ccV3F_C4B_T2F_Quad* getQuads() {
+        auto* result = CCTextureAtlas::getQuads();
+        markAtlasRawQuadAccess(this);
+        return result;
+    }
+
+    void setQuads(ccV3F_C4B_T2F_Quad* quads) {
+        CCTextureAtlas::setQuads(quads);
+        invalidateAtlasDirtyRange(this);
+    }
+
+    void setTexture(CCTexture2D* texture) {
+        CCTextureAtlas::setTexture(texture);
+        invalidateAtlasDirtyRange(this);
+    }
+
+    void updateQuad(ccV3F_C4B_T2F_Quad* quad, unsigned int index) {
+        CCTextureAtlas::updateQuad(quad, index);
+        noteAtlasQuadUpdate(this, index);
+    }
+
+    void insertQuad(ccV3F_C4B_T2F_Quad* quad, unsigned int index) {
+        CCTextureAtlas::insertQuad(quad, index);
+        invalidateAtlasDirtyRange(this);
+    }
+
+    void insertQuads(ccV3F_C4B_T2F_Quad* quads, unsigned int index, unsigned int amount) {
+        CCTextureAtlas::insertQuads(quads, index, amount);
+        invalidateAtlasDirtyRange(this);
+    }
+
+    void insertQuadFromIndex(unsigned int oldIndex, unsigned int newIndex) {
+        CCTextureAtlas::insertQuadFromIndex(oldIndex, newIndex);
+        invalidateAtlasDirtyRange(this);
+    }
+
+    void removeQuadAtIndex(unsigned int index) {
+        CCTextureAtlas::removeQuadAtIndex(index);
+        invalidateAtlasDirtyRange(this);
+    }
+
+    void removeQuadsAtIndex(unsigned int index, unsigned int amount) {
+        CCTextureAtlas::removeQuadsAtIndex(index, amount);
+        invalidateAtlasDirtyRange(this);
+    }
+
+    void removeAllQuads() {
+        CCTextureAtlas::removeAllQuads();
+        invalidateAtlasDirtyRange(this);
+    }
+
+    bool resizeCapacity(unsigned int capacity) {
+        auto const result = CCTextureAtlas::resizeCapacity(capacity);
+        invalidateAtlasDirtyRange(this);
+        return result;
+    }
+
+    void increaseTotalQuadsWith(unsigned int amount) {
+        CCTextureAtlas::increaseTotalQuadsWith(amount);
+        invalidateAtlasDirtyRange(this);
+    }
+
+    void moveQuadsFromIndex(unsigned int oldIndex, unsigned int amount, unsigned int newIndex) {
+        CCTextureAtlas::moveQuadsFromIndex(oldIndex, amount, newIndex);
+        invalidateAtlasDirtyRange(this);
+    }
+
+    void moveQuadsFromIndex(unsigned int index, unsigned int newIndex) {
+        CCTextureAtlas::moveQuadsFromIndex(index, newIndex);
+        invalidateAtlasDirtyRange(this);
+    }
+
+    void fillWithEmptyQuadsFromIndex(unsigned int index, unsigned int amount) {
+        CCTextureAtlas::fillWithEmptyQuadsFromIndex(index, amount);
+        invalidateAtlasDirtyRange(this);
+    }
+
+    void listenBackToForeground(CCObject* object) {
+        CCTextureAtlas::listenBackToForeground(object);
+        invalidateAtlasDirtyRange(this);
+    }
+
     void drawQuads() {
         auto const index = static_cast<std::size_t>(g_gpuBatchProbeTarget);
         bool const selectedForCapture =
@@ -4793,18 +4867,33 @@ class $modify(RenderTextureAtlas, CCTextureAtlas) {
             && reinterpret_cast<std::uintptr_t>(this) == reinterpret_cast<std::uintptr_t>(g_gpuBatchProbeAtlas)
             && !g_batchAtlasProbeAttemptedThisFrame
             && index < rendercore::kGpuBatchProfileCapacity;
+
+        bool const vboWasDirty = this->isDirty();
+        bool const partialUpload = !selectedForCapture
+            && uploadTrackedAtlasDirtyRange(this);
+
         if (!selectedForCapture) {
             CCTextureAtlas::drawQuads();
+            if (vboWasDirty && !this->isDirty()) {
+                atlasDirtyRangeEntry(this).tracker.markFullUpload(
+                    atlasBufferIdentity(this, currentDrawDivideContextIdentity())
+                );
+            }
             return;
         }
+
         g_batchAtlasProbeAttemptedThisFrame = true;
         auto const atlasStart = std::chrono::steady_clock::now();
         if (g_batchProbeStart.time_since_epoch().count() != 0) {
             auto const preAtlasMs = std::chrono::duration<double, std::milli>(atlasStart - g_batchProbeStart).count();
             g_cpuBatchPreAtlasTimeWindows[index].addMilliseconds(preAtlasMs);
         }
-        bool const vboWasDirty = this->isDirty();
         CCTextureAtlas::drawQuads();
+        if (vboWasDirty && !partialUpload && !this->isDirty()) {
+            atlasDirtyRangeEntry(this).tracker.markFullUpload(
+                atlasBufferIdentity(this, currentDrawDivideContextIdentity())
+            );
+        }
         auto const atlasEnd = std::chrono::steady_clock::now();
         auto const atlasDrawMs = std::chrono::duration<double, std::milli>(atlasEnd - atlasStart).count();
         g_cpuAtlasDrawTimeWindows[index].addMilliseconds(atlasDrawMs);
