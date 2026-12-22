@@ -2010,3 +2010,13 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - La corrección reemplaza condiciones especiales por un conteo fijo de posiciones únicas en un array de cuatro puntos y un array de dos valores; sin heap allocation.
 - Devuelve degenerado únicamente si hay una o dos posiciones XYZ finitas. Si aparece una tercera, conserva el quad; NaN/infinito también falla abierto.
 - Las seis regresiones host ya cubren ancho/alto cero, tres vértices coincidentes, pares opuestos, geometría con tercera posición y datos no finitos. CI debe confirmar el resultado C++.
+
+
+## v0.10.52-beta.1 — clasificación rápida de geometría degenerada
+
+- Investigación: Bismuth explica que las mayores ganancias en niveles con muchos objetos pueden requerir mover transformaciones y culling a GPU, pero eso supone reescribir la ruta de renderizado, gestionar triggers/movimientos, colores, blending y orden. No es un parche pequeño ni seguro sobre el renderer nativo.
+- La documentación de Cocos2d-x confirma que el atlas permite dibujar rangos por offset y que los VBO se marcan dirty al cambiar geometría; Render conserva esa vía ya implementada y su caché solo sobre atlas limpios.
+- Implementación de esta versión: el clasificador CPU usa una posición ancla y una única alternativa; rechaza en cuanto encuentra una tercera posición distinta. Evita los arrays temporales y los bucles de conteo de la versión anterior.
+- La condición geométrica no cambia: únicamente cuatro posiciones XYZ finitas con una o dos posiciones distintas pueden omitirse. Tres/cuatro posiciones distintas, NaN e infinito conservan el draw nativo.
+- Dos pruebas host nuevas. Esta mejora reduce trabajo al reconstruir la caché del atlas; no debe presentarse como un aumento de FPS medido.
+- No se copió ni adaptó código, shaders o binarios de Bismuth. Su repositorio incluye una restricción específica a distribuir binarios modificados mediante IA; Render mantiene implementación independiente.
