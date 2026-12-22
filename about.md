@@ -1,5 +1,13 @@
 # Render
 
+## v0.10.52-beta.1
+
+- Acelera la clasificación CPU de quads degenerados: rechaza geometría normal al detectar una tercera posición XYZ distinta, sin arrays temporales ni bucles de conteo.
+- Mantiene el mismo criterio conservador de dos posiciones finitas como máximo y el fallback nativo ante incertidumbre.
+- Es una reducción del coste de reconstruir la caché del filtro; no se atribuye una ganancia de FPS sin A/B.
+
+# Render
+
 ## v0.10.51-beta.1
 
 - CPU/GPU: filtra quads colapsados y geometría de ancho/alto cero en batches limpios con el shader estándar.
