@@ -1030,19 +1030,23 @@ PerformancePreset activePerformancePreset() {
         && Mod::get()->getSettingValue<std::string>("performance-mode")
             == "Máxima potencia";
 
-    if (tier == "Gama baja") {
-        return maximumPerformance
-            ? PerformancePreset{0.30, 24, 3}
-            : PerformancePreset{0.45, 32, 1};
+    if (maximumPerformance) {
+        auto const performanceTier = tier == "Gama baja"
+            ? rendercore::DevicePerformanceTier::Low
+            : (tier == "Gama alta"
+                ? rendercore::DevicePerformanceTier::High
+                : rendercore::DevicePerformanceTier::Medium);
+        auto const preset = rendercore::maximumPowerPreset(performanceTier);
+        return PerformancePreset{
+            preset.shaderLayerScale,
+            preset.particleCap,
+            preset.particleUpdateInterval
+        };
     }
-    if (tier == "Gama alta") {
-        return maximumPerformance
-            ? PerformancePreset{0.58, 96, 2}
-            : PerformancePreset{0.70, 112, 1};
-    }
-    return maximumPerformance
-        ? PerformancePreset{0.42, 48, 2}
-        : PerformancePreset{0.60, 64, 1};
+
+    if (tier == "Gama baja") return PerformancePreset{0.45, 32, 1};
+    if (tier == "Gama alta") return PerformancePreset{0.70, 112, 1};
+    return PerformancePreset{0.60, 64, 1};
 }
 
 double effectiveRenderScale() {
@@ -1118,13 +1122,19 @@ void refreshRuntimeSettings() {
         g_ultraLowDetailActive || mod->getSettingValue<bool>("limit-particles");
     g_cachedParticleCap = g_ultraLowDetailActive ? 8u : effectiveParticleCap();
     g_cachedParticleInterval = g_ultraLowDetailActive ? 4u : baseParticleUpdateInterval();
-    g_cachedShaderRtEnabled =
-        !g_ultraLowDetailActive
-        && mod->getSettingValue<bool>("shader-rt-cap")
-        && !g_shaderRtFaulted;
-    g_cachedDrawDivideEnabled = mod->getSettingValue<bool>("draw-divide");
     auto const maximumPowerMode =
         mod->getSettingValue<std::string>("performance-mode") == "Máxima potencia";
+    auto const automaticDeviceProfile =
+        mod->getSettingValue<std::string>("device-profile") != "Manual";
+    g_cachedShaderRtEnabled =
+        !g_ultraLowDetailActive
+        && rendercore::shouldEnableShaderRenderTargetCap(
+            mod->getSettingValue<bool>("shader-rt-cap"),
+            maximumPowerMode,
+            automaticDeviceProfile,
+            g_shaderRtFaulted
+        );
+    g_cachedDrawDivideEnabled = mod->getSettingValue<bool>("draw-divide");
     auto const skipCleanSpriteSubtrees =
         rendercore::shouldEnableCleanSpriteSubtreeOptimization(
             mod->getSettingValue<bool>("skip-clean-sprite-subtrees"),
@@ -2986,12 +2996,15 @@ void applyObjectGlowReduction(PlayLayer* layer, std::size_t budgetOverride = 0) 
     auto const count = layer->m_objects->count();
     auto const configuredLimit = mod->getSettingValue<int64_t>("glow-object-limit");
     auto const adaptiveBudget = mod->getSettingValue<bool>("adaptive-glow-budget");
+    auto const maximumPowerMode =
+        mod->getSettingValue<std::string>("performance-mode") == "Máxima potencia";
     auto const configuredBudget = rendercore::effectiveGlowBudget(
         static_cast<std::size_t>(
             std::clamp<int64_t>(configuredLimit, 0, 64)
         ),
         count,
-        adaptiveBudget
+        adaptiveBudget,
+        maximumPowerMode
     );
     auto const budget = budgetOverride > 0
         ? std::min(budgetOverride, rendercore::kMaxGlowOptimizationCount)
@@ -4070,15 +4083,14 @@ public:
             g_cachedSkipCleanSpriteSubtrees
             && !g_spriteSubtreeFaulted
             && this->shouldSkipCleanSubtree();
-        if (rendercore::shouldSkipCleanBatchLeafTransform(
+        if (rendercore::shouldSkipCleanBatchSubtreeTransform(
                 g_cachedSkipCleanSpriteSubtrees,
                 subtreeTrackedClean,
                 this->getBatchNode() != nullptr,
                 g_spriteSubtreePrimePending,
                 g_spriteForceTraversalDepth != 0,
                 this->isDirty(),
-                this->m_bRecursiveDirty,
-                this->getChildrenCount() != 0)) {
+                this->m_bRecursiveDirty)) {
             return;
         }
 #endif
