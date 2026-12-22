@@ -3934,13 +3934,6 @@ public:
     }
 
     void updateTransform() {
-        bool const forceDescendants = this->getBatchNode() && this->m_bRecursiveDirty;
-        if (forceDescendants) ++g_spriteForceTraversalDepth;
-        CCSprite::updateTransform();
-        if (forceDescendants) --g_spriteForceTraversalDepth;
-    }
-
-    void updateTransform() {
         bool const forceDescendants =
             g_cachedSkipCleanSpriteSubtrees
             && !g_spriteSubtreeFaulted
@@ -3951,7 +3944,7 @@ public:
         if (forceDescendants) --g_spriteForceTraversalDepth;
     }
 
-    bool shouldSkipCleanSubtree() const {
+    bool shouldSkipCleanSubtree() {
         return m_fields->subtree.shouldSkip(
             g_cachedSkipCleanSpriteSubtrees,
             this->getBatchNode() != nullptr,

@@ -551,6 +551,20 @@ if ("m_fields->subtree.resetForPrime();" not in main_source
     or "markDirtyIfEnabled();" not in main_source):
     raise SystemExit("Sprite attach/detach and public mutators must update the subtree cache")
 
+
+if main_source.count("void updateTransform() {") < 2:
+    raise SystemExit("Expected one CCSprite and one CCNode transform hook")
+sprite_hook_start = main_source.find("class $modify(RenderTrackedSprite, CCSprite)")
+node_hook_start = main_source.find("class $modify(RenderNodeSubtreeTraversal, CCNode)")
+sprite_hook_end = main_source.find("};", sprite_hook_start)
+sprite_hook = main_source[sprite_hook_start:node_hook_start]
+if (sprite_hook.count("void updateTransform() {") != 1
+    or "bool shouldSkipCleanSubtree() {" not in sprite_hook
+    or "bool shouldSkipCleanSubtree() const" in sprite_hook):
+    raise SystemExit("Sprite tracker transform wrapper/accessor must be unique and mutable")
+if "g_cachedSkipCleanSpriteSubtrees\n            && !g_spriteSubtreeFaulted" not in sprite_hook:
+    raise SystemExit("Recursive traversal guard must bypass all runtime cost when the feature is off")
+
 required_gpu_region_probe_tests = (
     "testGpuRegionProbeAttemptGateIsSingleShot",
 )
