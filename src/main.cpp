@@ -5408,11 +5408,9 @@ class $modify(RenderLabelFastPath, CCLabelBMFont) {
         CCLabelBMFont::setString(newString);
     }
 
-    void setString(char const* newString, bool needUpdateLabel) {
-        if (needUpdateLabel && newString) {
-            auto const* current = this->getString();
-            if (current && std::strcmp(current, newString) == 0) return;
-        }
+    void setString(unsigned short* newString, bool needUpdateLabel) {
+        // Wide-character updates cannot be compared safely with the UTF-8 string
+        // returned by getString(); preserve the native implementation.
         CCLabelBMFont::setString(newString, needUpdateLabel);
     }
 };
@@ -5869,7 +5867,9 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processMoveActions() {
-        if (!rendercore::shouldProcessMoveActions(m_moveActionVector.size(), m_moveActionMap.size())) return;
+        if (m_effectManager && !rendercore::shouldProcessMoveActions(
+                m_effectManager->m_moveActionVector.size(),
+                m_effectManager->m_moveActionMap.size())) return;
         if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
             GJBaseGameLayer::processMoveActions();
             return;
@@ -5883,7 +5883,10 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processRotationActions() {
-        if (!rendercore::shouldProcessRotationActions(m_rotationActionVector.size(), m_rotationActionMap.size(), m_rotationActionCenterMap.size())) return;
+        if (m_effectManager && !rendercore::shouldProcessRotationActions(
+                m_effectManager->m_rotationActionVector.size(),
+                m_effectManager->m_rotationActionMap.size(),
+                m_effectManager->m_rotationActionCenterMap.size())) return;
         if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
             GJBaseGameLayer::processRotationActions();
             return;
