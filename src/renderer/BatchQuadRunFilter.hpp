@@ -3,8 +3,50 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cmath>
 
 namespace rendercore {
+
+ // A quad is removable only when its four finite vertices contain at most
+ // two distinct XYZ positions. Every possible triangle then has a repeated
+ // vertex and zero area. This deliberately misses other uncertain degeneracy.
+struct BatchQuadPosition {
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
+};
+
+constexpr bool sameBatchQuadPosition(
+    BatchQuadPosition const& left,
+    BatchQuadPosition const& right
+) noexcept {
+    return left.x == right.x && left.y == right.y && left.z == right.z;
+}
+
+inline bool isDegenerateBatchQuad(
+    BatchQuadPosition const& topLeft,
+    BatchQuadPosition const& bottomLeft,
+    BatchQuadPosition const& topRight,
+    BatchQuadPosition const& bottomRight
+) noexcept {
+    auto const isFinite = [](BatchQuadPosition const& point) {
+        return std::isfinite(point.x) && std::isfinite(point.y)
+            && std::isfinite(point.z);
+    };
+    if (!isFinite(topLeft) || !isFinite(bottomLeft)
+        || !isFinite(topRight) || !isFinite(bottomRight)) {
+        return false;
+    }
+
+    bool const topRightMatchesEarlier =
+        sameBatchQuadPosition(topRight, topLeft)
+        || sameBatchQuadPosition(topRight, bottomLeft);
+    if (!topRightMatchesEarlier) return false;
+
+    return sameBatchQuadPosition(bottomRight, topLeft)
+        || sameBatchQuadPosition(bottomRight, bottomLeft)
+        || sameBatchQuadPosition(bottomRight, topRight);
+}
 
 inline constexpr std::size_t kBatchQuadFilterMaxRuns = 4;
 inline constexpr std::uint32_t kBatchQuadFilterMinTotal = 256;
@@ -22,7 +64,7 @@ struct BatchQuadRunScan {
     bool tooFragmented = false;
 };
 
-// Build contiguous ranges of non-collapsed quads in original atlas order.
+// Build contiguous ranges of non-degenerate quads in original atlas order.
 // The caller supplies a cheap, allocation-free predicate over atlas slots.
 template <class IsCollapsed>
 BatchQuadRunScan buildCollapsedQuadRuns(

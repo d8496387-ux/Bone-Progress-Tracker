@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-22 (America/Bogota) — v0.10.50-beta.1; cached collapsed-quad range filtering in clean batches
+Last updated: 2026-12-22 (America/Bogota) — v0.10.51-beta.1; conservative degenerate-quad filtering in clean batches
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1983,4 +1983,16 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - Durante CAPTURA la optimización de rangos queda desactivada para que el hook de `drawQuads()` mida la ruta completa original.
 - iOS conserva el draw stock porque el binding Geode 6.1.0 / GD 2.2091 mantiene `CCTextureAtlas` fuera de la lista de link para iOS pese a que el archivo de bindings expone direcciones aisladas; no asumir que están habilitadas en el SDK.
 - Tests host: 98 casos, incluidos orden/rangos, ahorro mínimo y fail-open por fragmentación. Build Android/Windows/iOS y universal Geode5/6 pendientes. FPS real requiere A/B.
+
+
+
+## v0.10.51-beta.1 — extensión del filtro de atlas (2026-12-22)
+
+- Revisadas la rama `render` y las ejecuciones CI v0.10.50: Android/Windows compilaron, pero iOS no recibió runner macOS y el paquete universal quedó sin ensamblar. No se reutilizan artefactos incompletos.
+- `BatchQuadRunFilter.hpp` reconoce quads cuyas cuatro posiciones XYZ finitas contienen como máximo dos valores distintos. Esto incluye ancho/alto cero y los cuatro vértices coincidentes; cualquier triángulo formado con esos puntos repite una posición y tiene área cero.
+- El detector es suficiente, no completo: no intenta detectar toda colinealidad ni usa epsilon. Geometría con más posiciones distintas, datos no finitos y casos desconocidos fallan abierto.
+- `main.cpp` integra el predicado dentro de los guards existentes: shader stock, atlas limpio, VBO/EBO/contexto válidos, sin grid/sorting, Máxima potencia, Android/Windows. iOS conserva el método nativo.
+- Seis regresiones host nuevas; suite: 104 pruebas registradas. El validador exige helper, integración y pruebas.
+- Versión sincronizada en `mod.json` y CMake: `v0.10.51-beta.1` / `0.10.51`.
+- CI completa, paquete Geode6, ZIP universal Geode5/6 y A/B en Xiaomi pendientes. No entregar paquetes parciales ni afirmar FPS.
 

@@ -294,3 +294,10 @@ Geode 6.1.0 no expone una dirección hookeable para `CCSprite::setDirty(bool)`; 
 ### Cambios de jerarquía y dirty-recursive
 
 La optimización ya considera `addChild`, `removeChild`, `removeAllChildrenWithCleanup` y `reorderChild`. El enlace `setBatchNode()` no sube por parent porque Cocos lo invoca durante algunos attach antes de establecer el parent; `addChild()` marca el padre tras completar la operación. `CCSprite::updateTransform()` observa `m_bRecursiveDirty` y fuerza el recorrido completo de todos los descendientes en el frame de un cambio recursivo, luego deja que el tracker se limpie nodo por nodo.
+
+
+## v0.10.51-beta.1 — filtro conservador de quads degenerados
+
+El filtro del atlas reconoce ahora, además del quad completamente colapsado, sprites con ancho o alto cero. La condición suficiente es que las cuatro posiciones XYZ sean finitas y contengan como máximo dos posiciones distintas. Por tanto, cualquier triángulo construido con esos vértices repite al menos un punto y tiene área geométrica nula, sin depender de la diagonal usada.
+
+No se intenta detectar toda colinealidad posible ni aplicar tolerancias: los falsos negativos conservan el draw nativo; no se acepta descartar geometría casi degenerada. La integración conserva shader estándar, atlas limpio, allocations/contexto válidos, rangos originales y orden; iOS sigue nativo. Se agregan seis regresiones host. Build y A/B real pendientes, sin prometer FPS.

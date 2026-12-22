@@ -1,3 +1,12 @@
+## v0.10.51-beta.1 — filtro conservador de geometría degenerada
+
+- Amplía el filtro de Máxima potencia: además de quads con los cuatro vértices idénticos, reconoce sprites de ancho o alto cero y otros casos con posiciones repetidas.
+- Solo omite un quad si sus cuatro vértices finitos contienen como máximo dos posiciones XYZ distintas. Cualquier triángulo formado con esos vértices repite un punto y tiene área cero, independientemente de la diagonal.
+- No usa tolerancias ni intenta detectar toda colinealidad. Geometría con tres o cuatro posiciones distintas, datos no finitos, shader custom, atlas dirty, grid/sorting y estados dudosos conservan el draw nativo.
+- Mantiene índices/rangos y orden del atlas; no modifica quads, UV, Z, shader, blending, física ni colisiones. iOS sigue usando el draw nativo.
+- Se agregan seis pruebas host: ancho cero, alto cero, vértices repetidos, geometría que debe conservarse y datos no finitos. Suite: 104 casos.
+- CI y A/B del dispositivo pendientes. No se atribuye una cifra de FPS sin prueba real.
+
 ## v0.10.50-beta.1 — filtrado conservador de quads colapsados
 
 - Máxima potencia ya no ejecuta un draw completo del atlas cuando puede omitir quads que Geometry Dash dejó con sus cuatro vértices en la misma posición.

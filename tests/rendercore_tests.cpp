@@ -1369,6 +1369,56 @@ void testCollapsedQuadRunFilterCanRemoveEntirelyEmptyAtlas() {
     assert(rendercore::shouldFilterCollapsedQuadRuns(512, scan));
 }
 
+
+void testDegenerateQuadFilterDetectsZeroWidthGeometry() {
+    using Position = rendercore::BatchQuadPosition;
+    assert(rendercore::isDegenerateBatchQuad(
+        Position{0.0, 1.0, 0.0}, Position{0.0, 0.0, 0.0},
+        Position{0.0, 1.0, 0.0}, Position{0.0, 0.0, 0.0}
+    ));
+}
+
+void testDegenerateQuadFilterDetectsZeroHeightGeometry() {
+    using Position = rendercore::BatchQuadPosition;
+    assert(rendercore::isDegenerateBatchQuad(
+        Position{0.0, 1.0, 0.0}, Position{0.0, 1.0, 0.0},
+        Position{1.0, 1.0, 0.0}, Position{1.0, 1.0, 0.0}
+    ));
+}
+
+void testDegenerateQuadFilterDetectsThreeCoincidentVertices() {
+    using Position = rendercore::BatchQuadPosition;
+    assert(rendercore::isDegenerateBatchQuad(
+        Position{2.0, 3.0, 0.0}, Position{2.0, 3.0, 0.0},
+        Position{2.0, 3.0, 0.0}, Position{8.0, 9.0, 0.0}
+    ));
+}
+
+void testDegenerateQuadFilterDetectsOppositeDuplicatePairs() {
+    using Position = rendercore::BatchQuadPosition;
+    assert(rendercore::isDegenerateBatchQuad(
+        Position{0.0, 0.0, 0.0}, Position{1.0, 1.0, 0.0},
+        Position{1.0, 1.0, 0.0}, Position{0.0, 0.0, 0.0}
+    ));
+}
+
+void testDegenerateQuadFilterKeepsQuadWhenOnlyOneTriangleIsDegenerate() {
+    using Position = rendercore::BatchQuadPosition;
+    assert(!rendercore::isDegenerateBatchQuad(
+        Position{0.0, 0.0, 0.0}, Position{0.0, 0.0, 0.0},
+        Position{1.0, 0.0, 0.0}, Position{0.0, 1.0, 0.0}
+    ));
+}
+
+void testDegenerateQuadFilterFailsOpenForNonFinitePosition() {
+    using Position = rendercore::BatchQuadPosition;
+    auto const nan = std::numeric_limits<double>::quiet_NaN();
+    assert(!rendercore::isDegenerateBatchQuad(
+        Position{0.0, 0.0, 0.0}, Position{0.0, 0.0, 0.0},
+        Position{1.0, 0.0, 0.0}, Position{nan, 1.0, 0.0}
+    ));
+}
+
 void testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen() {
     using rendercore::shouldUseCleanSubtreeBatchDrawPath;
     assert(shouldUseCleanSubtreeBatchDrawPath(true, false, false, true, false));
@@ -1532,6 +1582,12 @@ int main() {
     testCollapsedQuadRunFilterRequiresMeaningfulSavings();
     testCollapsedQuadRunFilterFailsOpenWhenTooFragmented();
     testCollapsedQuadRunFilterCanRemoveEntirelyEmptyAtlas();
+    testDegenerateQuadFilterDetectsZeroWidthGeometry();
+    testDegenerateQuadFilterDetectsZeroHeightGeometry();
+    testDegenerateQuadFilterDetectsThreeCoincidentVertices();
+    testDegenerateQuadFilterDetectsOppositeDuplicatePairs();
+    testDegenerateQuadFilterKeepsQuadWhenOnlyOneTriangleIsDegenerate();
+    testDegenerateQuadFilterFailsOpenForNonFinitePosition();
     testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen();
     testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen();
     testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf();

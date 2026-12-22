@@ -290,10 +290,13 @@ if ("rendercore::shouldUseCleanSubtreeBatchDrawPath(" not in main_source
 batch_quad_filter = (ROOT / "src/renderer/BatchQuadRunFilter.hpp").read_text(encoding="utf-8")
 if ("constexpr bool shouldFilterCollapsedQuadRuns(" not in batch_quad_filter
     or "buildCollapsedQuadRuns(" not in batch_quad_filter
+    or "struct BatchQuadPosition" not in batch_quad_filter
+    or "inline bool isDegenerateBatchQuad(" not in batch_quad_filter
     or '#include "renderer/BatchQuadRunFilter.hpp"' not in main_source
     or "rendercore::buildCollapsedQuadRuns(" not in main_source
-    or "rendercore::shouldFilterCollapsedQuadRuns(" not in main_source):
-    raise SystemExit("Collapsed atlas quad run filter helper or runtime path is missing")
+    or "rendercore::shouldFilterCollapsedQuadRuns(" not in main_source
+    or "rendercore::isDegenerateBatchQuad(" not in main_source):
+    raise SystemExit("Collapsed/degenerate atlas quad filter helper or runtime path is missing")
 for guard in (
     "!atlas->isDirty()",
     "atlas->m_pBuffersVBO[0] != 0",
@@ -326,6 +329,12 @@ for quad_test in (
     "testCollapsedQuadRunFilterRequiresMeaningfulSavings",
     "testCollapsedQuadRunFilterFailsOpenWhenTooFragmented",
     "testCollapsedQuadRunFilterCanRemoveEntirelyEmptyAtlas",
+    "testDegenerateQuadFilterDetectsZeroWidthGeometry",
+    "testDegenerateQuadFilterDetectsZeroHeightGeometry",
+    "testDegenerateQuadFilterDetectsThreeCoincidentVertices",
+    "testDegenerateQuadFilterDetectsOppositeDuplicatePairs",
+    "testDegenerateQuadFilterKeepsQuadWhenOnlyOneTriangleIsDegenerate",
+    "testDegenerateQuadFilterFailsOpenForNonFinitePosition",
 ):
     if f"{quad_test}();" not in tests_source or f"void {quad_test}(" not in tests_source:
         raise SystemExit(f"Collapsed quad filter regression test missing or unregistered: {quad_test}")

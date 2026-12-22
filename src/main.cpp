@@ -4375,15 +4375,17 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                             auto const& bl = quad.bl.vertices;
                             auto const& tr = quad.tr.vertices;
                             auto const& br = quad.br.vertices;
-                            if (!std::isfinite(tl.x) || !std::isfinite(tl.y) || !std::isfinite(tl.z)
-                                || !std::isfinite(bl.x) || !std::isfinite(bl.y) || !std::isfinite(bl.z)
-                                || !std::isfinite(tr.x) || !std::isfinite(tr.y) || !std::isfinite(tr.z)
-                                || !std::isfinite(br.x) || !std::isfinite(br.y) || !std::isfinite(br.z)) {
-                                return false;
-                            }
-                            return bl.x == tl.x && bl.y == tl.y && bl.z == tl.z
-                                && tr.x == tl.x && tr.y == tl.y && tr.z == tl.z
-                                && br.x == tl.x && br.y == tl.y && br.z == tl.z;
+                            auto const toPosition = [](auto const& vertex) {
+                                return rendercore::BatchQuadPosition{
+                                    static_cast<double>(vertex.x),
+                                    static_cast<double>(vertex.y),
+                                    static_cast<double>(vertex.z)
+                                };
+                            };
+                            return rendercore::isDegenerateBatchQuad(
+                                toPosition(tl), toPosition(bl),
+                                toPosition(tr), toPosition(br)
+                            );
                         },
                         cache.runs
                     );

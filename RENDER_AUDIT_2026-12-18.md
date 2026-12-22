@@ -481,3 +481,12 @@ La primera ejecución Actions `50531667830` se detuvo en la validación porque l
 - Pruebas: dos casos host cubren origen, dimensiones físicas, tamaño lógico, datos inválidos y ruido de coma flotante. La suite pasa de 40 a 42 casos.
 - Invariantes: cada ciclo sigue entrando una vez en `CCDirector::drawScene()`; no se añade actualización manual del scheduler ni se cambia la física. Draw Divide sigue fuera de iOS.
 - Estado: CI y pruebas físicas Android/Windows pendientes. El ajuste sigue apagado por defecto y pide consentimiento para v0.10.26-beta.1.
+
+## Auditoría del filtro conservador de quads degenerados — v0.10.51-beta.1 (2026-12-22)
+
+- El clasificador es una condición suficiente: exige que las cuatro posiciones XYZ sean finitas y contengan como máximo dos posiciones distintas. Cualquier triángulo construido con ellas repite un punto y tiene área geométrica cero, sin depender de la diagonal.
+- Se conservan quads con tres o cuatro posiciones distintas, datos no finitos, atlas dirty, shader no estándar, grid, sorting pendiente o estado no admitido. No se intenta detectar toda colinealidad.
+- No se reescriben `m_pQuads`, índices, UV, VBO/EBO, textura, Z, shader ni blend. Los rangos conservan índices originales y orden.
+- Seis pruebas host nuevas y guards del validador cubren ancho/alto cero, vértices repetidos, geometría que debe conservarse y coordenadas no finitas. Total registrado: 104.
+- Validación de fuente y compilaciones Android ARM64, Windows x64 e iOS ARM64 pendientes del CI del nuevo commit. Las dos ejecuciones anteriores tuvieron jobs iOS cancelados sin runner macOS y no produjeron ZIP universal.
+- Sin A/B real en el dispositivo, no se certifica ganancia FPS ni validación visual final.

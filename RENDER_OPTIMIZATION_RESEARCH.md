@@ -710,3 +710,12 @@ Fuente de diseño: https://github.com/ziyyhhk/MinimumReborn (README, src/renderi
 - Si atlas dirty, índices/VBO no están disponibles, la jerarquía no es segura, grid/sorting está activo, shader difiere, datos no son finitos o la secuencia está fragmentada, Render mantiene un único draw nativo completo.
 - iOS usa la ruta nativa. Ningún resultado de Minimum Reborn para Windows/GD2.2081 se extrapola como benchmark para Android, iOS o GD2.2091.
 
+
+
+## v0.10.51-beta.1 — detector suficiente de geometría degenerada
+
+La documentación oficial de Cocos2d-x 2.2.3 confirma que `CCTextureAtlas::drawNumberOfQuads(n, start)` permite dibujar un tramo desde un offset y exige que `n + start` no supere la capacidad del atlas. El atlas expone `isDirty()` para indicar si su VBO necesita actualización. Fuente: https://docs.cocos2d-x.org/api-ref/cplusplus/V2.2.3/df/d3a/classcocos2d_1_1_c_c_texture_atlas.html.
+
+La optimización añadida no intenta resolver la colinealidad general (un predicado numérico más complejo podría producir falsos positivos). Solo marca un quad cuando sus cuatro posiciones XYZ son finitas y contienen como máximo dos posiciones distintas. Entonces cualquier triángulo que use tres de los cuatro vértices repite una posición y tiene área cero, con independencia de la diagonal. Es una condición suficiente, no necesaria: algunos quads degenerados con tres posiciones únicas permanecen dibujados.
+
+El runtime mantiene el shader stock, atlas limpio, allocations/contexto válidos, límites de rangos y fallback nativo. No modifica índices ni datos de vértices; los tramos conservan el orden original. Se agregan seis tests para ancho/alto cero, posiciones repetidas, geometría que debe conservarse y datos no finitos. La utilidad neta depende de cuántos quads así existan en niveles reales; A/B en Adreno 642L pendiente.
