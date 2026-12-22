@@ -700,7 +700,7 @@ Fuente de diseño: https://github.com/ziyyhhk/MinimumReborn (README, src/renderi
 3. Detecta únicamente quads donde las cuatro posiciones XYZ son finitas y exactamente iguales; los mantiene visibles en cualquier caso dudoso. No aplica frustum culling ni transforms de cámara.
 4. Construye hasta cuatro rangos ascendentes de quads no colapsados. Usa `drawNumberOfQuads(count,start)` para cada rango: los índices nativos y su orden permanecen intactos, al igual que el vertex buffer, UV, colores, textura y blend.
 5. Solo aplica si el batch tiene 256+ quads, 32+ quads colapsados y un porcentaje eliminado creciente según el número de GL draws (25/40/55/70% para uno/dos/tres/cuatro rangos). Si hay más de cuatro rangos o el coste no se amortiza, dibuja el atlas entero.
-6. Cachea el resultado para esa combinación batch/atlas/texture/program/total/capacity mientras `isDirty()==false`; al modificarse el atlas, cambiar de nivel o cambiar el modo se invalida. Captura de rendimiento fuerza draw stock para no contaminar la medición anterior.
+6. Cachea el resultado para batch/atlas/textura/programa/total/capacity/contexto GL/puntero de quads/VBO/EBO mientras `isDirty()==false`; al modificarse el atlas, cambiar cualquier asignación, cambiar de nivel o de modo se invalida. El shader stock se resuelve una vez por nivel (no por batch/frame). Si el contexto EGL/WGL cambia o deja de estar disponible, el filtro se desactiva para el resto del nivel y se mantiene draw nativo. Durante CAPTURA se fuerza draw stock para no contaminar el perfilador.
 
 ### Riesgos y límites
 
