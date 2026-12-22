@@ -13,6 +13,31 @@ inline constexpr int kAstralDivinityLevelId = 58811846;
 inline constexpr std::size_t kMaxGlowOptimizationCount = 64;
 inline constexpr std::size_t kHeavyLevelObjectThreshold = 50000;
 
+enum class DevicePerformanceTier : std::uint8_t { Low, Medium, High };
+
+struct MaximumPowerPreset {
+    double shaderLayerScale = 0.42;
+    std::uint32_t particleCap = 24;
+    std::uint8_t particleUpdateInterval = 3;
+};
+
+constexpr MaximumPowerPreset maximumPowerPreset(DevicePerformanceTier tier) noexcept {
+    switch (tier) {
+        case DevicePerformanceTier::Low: return {0.30, 16, 4};
+        case DevicePerformanceTier::High: return {0.58, 48, 3};
+        case DevicePerformanceTier::Medium:
+        default: return {0.42, 24, 3};
+    }
+}
+
+constexpr bool shouldEnableShaderRenderTargetCap(
+    bool manualEnabled, bool maximumPower, bool automaticDeviceProfile,
+    bool faulted
+) noexcept {
+    return !faulted
+        && (manualEnabled || (maximumPower && automaticDeviceProfile));
+}
+
 inline bool isAstralDivinityLevel(int levelId) noexcept {
     return levelId == kAstralDivinityLevelId;
 }
@@ -28,13 +53,17 @@ inline bool shouldEnableAstralDivinityUltraLdm(
 inline std::size_t effectiveGlowBudget(
     std::size_t configuredLimit,
     std::size_t loadedObjectCount,
-    bool adaptive
+    bool adaptive,
+    bool maximumPower = false
 ) noexcept {
     auto const base = std::min(configuredLimit, kMaxGlowOptimizationCount);
-    if (!adaptive || loadedObjectCount < kHeavyLevelObjectThreshold) {
-        return base;
-    }
-    return std::min(kMaxGlowOptimizationCount, base * 2);
+    auto const densityMultiplier =
+        adaptive && loadedObjectCount >= kHeavyLevelObjectThreshold ? 2u : 1u;
+    auto const powerMultiplier = maximumPower ? 2u : 1u;
+    return std::min(
+        kMaxGlowOptimizationCount,
+        base * densityMultiplier * powerMultiplier
+    );
 }
 
 // Keeps the highest-scoring Capacity entries in a fixed min-heap.
