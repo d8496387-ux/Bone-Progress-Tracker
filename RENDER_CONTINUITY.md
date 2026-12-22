@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-22 (America/Bogota) — v0.10.48-beta.1; CPU subtree skip + aggressive shader/particle/glow presets
+Last updated: 2026-12-22 (America/Bogota) — v0.10.49-beta.1; batch loop skips virtual updateTransform for clean roots
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1962,3 +1962,12 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - Glow: presupuesto base multiplicado por dos en Máxima potencia y por dos adicional si nivel >=50k y adaptive está activo; hard cap 64 y slider 0 sigue apagando el sistema. Solo oculta m_glowSprite; objeto principal/colisiones/triggers permanecen.
 - No se culla geometry, no se reordena, no se toca Z, blending del juego, scheduler, simulación o colisiones. Sí se reduce la densidad visual de partículas/glow y resolución de ShaderLayer.
 - Pruebas host suben a 93; la compilación de Android64/Win64/iOS y universal Geode5/6 de este commit debe aprobar antes de distribuir. La mejora FPS exige A/B real.
+
+## v0.10.49-beta.1 — omitir despacho virtual por raíz en CCSpriteBatchNode (Android/Windows)
+
+- La rutina está en el hook de batch y replica el orden stock: atlas/null/quad check, `CC_NODE_DRAW_SETUP()`, recorrer el array Cocos original en el mismo orden, ejecutar `CCNode::updateTransform()` virtual solo para hijos que no son subárboles limpios verificados, `ccGLBlendFunc(m_blendFunc.src, m_blendFunc.dst)`, un único `atlas->drawQuads()`.
+- `RenderTrackedSprite::canSkipBatchRootUpdate` solo permite omitir raíz si el batch coincide, el tracker está sano/primed, no hay forced traversal, sprite dirty ni recursive dirty y el subárbol completo está limpio.
+- Si array storage es desconocido/inválido, la rutina llama al método stock. Si el tracker falla, el ajuste se apaga y no se usa el loop. En iOS se compila y usa únicamente el método stock porque falta la dirección del binding `CCTextureAtlas::drawQuads()` en 2.2091.
+- La fase de GL reproduce `CC_NODE_DRAW_SETUP()` y la llamada original de blend. No hay ordenación, cambios de quads ni draw adicional.
+- 94 casos host cubren helper/subtree/política. Compilación final pendiente antes de entrega.
+
