@@ -2020,3 +2020,13 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - La condición geométrica no cambia: únicamente cuatro posiciones XYZ finitas con una o dos posiciones distintas pueden omitirse. Tres/cuatro posiciones distintas, NaN e infinito conservan el draw nativo.
 - Dos pruebas host nuevas. Esta mejora reduce trabajo al reconstruir la caché del atlas; no debe presentarse como un aumento de FPS medido.
 - No se copió ni adaptó código, shaders o binarios de Bismuth. Su repositorio incluye una restricción específica a distribuir binarios modificados mediante IA; Render mantiene implementación independiente.
+
+
+## v0.10.53-beta.1 — compactación experimental de índices
+
+- Se añade un toggle independiente, apagado por defecto, para filtrar quads colapsados aunque formen más de cuatro segmentos.
+- La clasificación genera un stream compacto con los seis índices originales por quad superviviente; una sola llamada glDrawElements evita multiplicar las presentaciones GL por rangos.
+- No se edita el array de índices ni el EBO nativo del atlas. El draw usa VBO de vértices original y puntero temporal a índices cliente, restaurando el EBO anterior.
+- Requisitos: Android/Windows, atlas limpio, shader stock, sin grid/sorting, total 256–16383, al menos 32 ocultos y 25% de descarte. El resto ejecuta el draw anterior.
+- CI y prueba visual/rendimiento en Adreno pendiente. No activar por defecto ni prometer FPS hasta tener A/B.
+
