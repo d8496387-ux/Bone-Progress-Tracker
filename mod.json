@@ -7,7 +7,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.52-beta.1",
+  "version": "v0.10.53-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
   "links": {
@@ -254,6 +254,12 @@
     "cull-offscreen-particles": {
       "name": "Culling de particulas fuera de pantalla (experimental)",
       "description": "Omite solo sistemas individuales totalmente fuera de pantalla. El depurador de GRAFICA indica por qué no se descarta cada sistema; compara el ahorro GPU con el coste CPU.",
+      "type": "bool",
+      "default": false
+    },
+    "experimental-compact-atlas-draw": {
+      "name": "Compactación de índices de atlas (experimental)",
+      "description": "Convierte los quads visibles de un atlas fragmentado en una sola lista de índices y una llamada GL. Solo Android/Windows, shader estándar, atlas limpio y hasta 16.383 quads. Puede variar entre drivers; desactívalo si aparecen artefactos o caídas.",
       "type": "bool",
       "default": false
     }
