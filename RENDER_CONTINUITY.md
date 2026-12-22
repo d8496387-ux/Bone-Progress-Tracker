@@ -1,10 +1,18 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-22 (America/Bogota) — v0.10.51-beta.1; conservative degenerate-quad filtering in clean batches
+Last updated: 2026-12-22 (America/Bogota) — v0.10.56-beta.2; Android CCTextureAtlas crash-containment hotfix
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
 > **AVISO OBLIGATORIO:** also read `RENDER_AUDIT_2026-12-18.md` before touching versions, assets, packaging, installation, or testing. A ZIP-valid archive can still contain a Geode-invalid version tag or a corrupt PNG chunk.
+
+
+## Current incident status — v0.10.56-beta.2 (2026-12-22)
+
+- User supplied an Android 13 / arm64-v8a SIGILL crash whose stack terminates inside `cocos2d::CCTextureAtlas::~CCTextureAtlas()`. Treat this as the failing frame, not definitive proof of root cause.
+- Experimental hotfix on `render-v0.10.54-experiment`: removes Render's `CCTextureAtlas` detours and atlas dirty-range cache; suspends custom atlas filtering/compute/partial upload, clean-subtree batch path, and custom Move/Rotate processing. Native Cocos atlas and native Geometry Dash Move/Rotate routines are restored. Particle/glow/ShaderLayer controls remain.
+- New package version: `v0.10.56-beta.2`. This is an isolation build, not a proven fix; Android device retest is mandatory before re-enabling any suspended optimization.
+- Do not merge this experimental hotfix into `render` until the affected Android device is retested. Do not claim the destructor was the root cause without a reproducible A/B.
 
 ## 1. Repository and target environment
 

@@ -1,3 +1,12 @@
+## v0.10.56-beta.2 — hotfix de contención de crash Android
+
+- La traza recibida termina en `CCTextureAtlas::~CCTextureAtlas()`; eso señala el punto del fallo, no demuestra por sí solo qué lo corrompió.
+- Retira el hook de Render sobre `CCTextureAtlas` y sus cachés de seguimiento de atlas. Uploads, destrucción y dibujo del atlas vuelven a las implementaciones nativas.
+- Suspende temporalmente filtrado/compactación/culling GPU de quads, subidas parciales de VBO y el fast path de subárboles batched, incluso en Máxima potencia.
+- Revierte Move/Rotate propio al procesamiento nativo de Geometry Dash; se conserva solo la captura de tiempos.
+- Se mantienen los controles de partículas, glow y ShaderLayer que no dependen del hook de atlas.
+- Esta versión sirve para aislar el cierre; no se declara resuelto hasta repetir la prueba en el dispositivo Android afectado.
+
 ## v0.10.56-beta.1 — custom Move/Rotate scheduling (experimental)
 
 - Adds an opt-in Render-owned Move pass for GD 2.2091. It reproduces dynamic offset rotation and per-axis scaling, processes static and optimized groups in native order, and delegates per-object bookkeeping to the low-level `moveObjects` primitive.

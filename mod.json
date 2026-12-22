@@ -7,9 +7,9 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.56-beta.1",
+  "version": "v0.10.56-beta.2",
   "developer": "Damian",
-  "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
+  "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash. Hotfix de estabilidad: restaura rutas nativas de atlas y Move/Rotate mientras se investiga un cierre en Android.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -110,7 +110,7 @@
     },
     "performance-mode": {
       "name": "Prioridad de rendimiento",
-      "description": "Estabilidad sin caídas conserva la calidad y reduce gradualmente la carga si los FPS caen de forma sostenida. Máxima potencia reduce automáticamente la resolución de ShaderLayer en perfiles automáticos, limita más las partículas, recorta más glow transparente y filtra quads colapsados cuando el atlas está limpio y usa el shader estándar; sacrifica calidad visual.",
+      "description": "Estabilidad sin caídas conserva la calidad y reduce gradualmente la carga si los FPS caen de forma sostenida. Máxima potencia ajusta partículas, ShaderLayer y glow transparente; el filtrado de quads del atlas permanece suspendido temporalmente en beta.2. Puede sacrificar calidad visual.",
       "type": "string",
       "default": "Estabilidad sin caídas",
       "one-of": [
@@ -176,7 +176,7 @@
     },
     "skip-clean-sprite-subtrees": {
       "name": "Saltar subarboles limpios (experimental)",
-      "description": "En Máxima potencia activa la poda de subárboles batched limpios y, en Android/Windows, omite también el despacho virtual del batch para raíces verificadas como limpias. Conserva el orden del array, setup de shader, blending y draw del atlas. iOS mantiene su draw nativo. Ante estado desconocido usa la ruta nativa.",
+      "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
       "type": "bool",
       "default": false
     },
@@ -259,37 +259,37 @@
     },
     "experimental-compact-atlas-draw": {
       "name": "Compactación de índices de atlas (experimental)",
-      "description": "Convierte los quads visibles de un atlas fragmentado en una sola lista de índices y una llamada GL. Solo Android/Windows, shader estándar, atlas limpio y hasta 16.383 quads. Puede variar entre drivers; desactívalo si aparecen artefactos o caídas.",
+      "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
       "type": "bool",
       "default": false
     },
     "experimental-partial-atlas-upload": {
       "name": "Subidas parciales del VBO del atlas (experimental)",
-      "description": "Sube solo el rango contiguo modificado cuando los cambios pasan por updateQuad. Invalida la caché ante inserciones, movimientos, resize o acceso directo a quads. Android/Windows; puede sincronizar con la GPU y debe compararse en A/B. Desactivado por defecto.",
+      "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
       "type": "bool",
       "default": false
     },
     "experimental-screen-quad-culling": {
       "name": "Culling por quad fuera de pantalla (experimental)",
-      "description": "Proyecta los cuatro vértices con la matriz real del batch y omite solo quads completamente fuera del viewport con margen del 2%. Solo shader estándar, atlas limpio y sin grid/ordenación manual. Puede añadir coste CPU; desactivado por defecto.",
+      "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
       "type": "bool",
       "default": false
     },
     "experimental-gpu-quad-culling": {
       "name": "Culling de quads por GPU compute (experimental)",
-      "description": "Evalúa en paralelo los cuatro vértices de cada quad y conserva sus índices originales; los descartados se convierten en triángulos degenerados. Solo GLES 3.1+ / OpenGL 4.3+, shader estándar, atlas limpio y builds sin VAO/triangle-strip. Si no hay soporte, usa culling CPU; desactivado por defecto.",
+      "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
       "type": "bool",
       "default": false
     },
     "aggressive-frustum-culling": {
       "name": "Frustum culling agresivo (GPU + partículas)",
-      "description": "Experimental. Omite quads completamente fuera del viewport mediante compute GPU cuando el driver y el atlas son compatibles, y omite solo el dibujo de sistemas de partículas totalmente fuera de pantalla. Si compute no es compatible, conserva el dibujo nativo; no cambia simulación, físicas, colisiones ni orden Z. Puede no mejorar todos los niveles.",
+      "description": "Mantiene únicamente el culling conservador del dibujo de partículas fuera de pantalla. El culling GPU de quads del atlas está temporalmente suspendido en beta.2 por investigación de estabilidad Android.",
       "type": "bool",
       "default": false
     },
     "experimental-custom-move-rotate": {
       "name": "Procesamiento propio Move/Rotate (GD 2.2091)",
-      "description": "Experimental. Render sustituye los recorridos de alto nivel processMoveActions y processRotationActions en GD 2.2091. Reutiliza moveObjects/claimRotationAction/claimMoveAction/rotateObjects de bajo nivel para conservar hitboxes, secciones y estados de objetos. Rotate solo se procesa aquí cuando no hay Move, Follow ni Transform simultáneos y no usa lock-rotation; los demás casos conservan el procesador nativo. Geode 5/GD 2.2081 mantiene el recorrido nativo. Desactivado por defecto; compara en A/B.",
+      "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
       "type": "bool",
       "default": false
     }

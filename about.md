@@ -1,5 +1,13 @@
 # Render
 
+## v0.10.56-beta.2
+
+- Hotfix de contención: elimina el detour de Render sobre `CCTextureAtlas` y vuelve a uploads/draws/destrucción nativos.
+- Suspende rutas experimentales de filtrado GPU/CPU de atlas y el batch fast path; los ajustes quedan ignorados temporalmente.
+- Move/Rotate usa de nuevo los procesadores nativos de Geometry Dash. La captura de tiempos sigue disponible.
+- Partículas, glow y ShaderLayer permanecen activos.
+- La traza Android apunta al destructor del atlas, pero la causa raíz requiere confirmación en el dispositivo.
+
 ## v0.10.56-beta.1
 
 - Experimental custom Move/Rotate scheduling for GD 2.2091, controlled by `experimental-custom-move-rotate` (off by default).

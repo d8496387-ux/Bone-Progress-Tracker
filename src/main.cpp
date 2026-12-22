@@ -31,7 +31,7 @@
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 #include <Geode/modify/CCSpriteBatchNode.hpp>
 #if !defined(__APPLE__)
-#include <Geode/modify/CCTextureAtlas.hpp>
+#include <Geode/cocos/textures/CCTextureAtlas.h>
 #endif
 #include <Geode/modify/ShaderLayer.hpp>
 #include <Geode/cocos/misc_nodes/CCRenderTexture.h>
@@ -82,11 +82,8 @@
 #include "renderer/DirtySubtreeGate.hpp"
 #include "renderer/CleanBatchSpriteFastPath.hpp"
 #include "renderer/BatchQuadRunFilter.hpp"
-#include "renderer/AtlasDirtyRange.hpp"
 #include "renderer/QuadClipCull.hpp"
 #include "renderer/GpuQuadCull.hpp"
-#include "renderer/ActionListGate.hpp"
-#include "renderer/TriggerActionMath.hpp"
 #include <vector>
 
 using namespace geode::prelude;
@@ -140,7 +137,6 @@ bool g_confirmedDrawDivideEnabled = false;
 #if !defined(__APPLE__)
 bool g_cachedBatchQuadFilter = false;
 bool g_cachedCompactAtlasDraw = false;
-bool g_cachedPartialAtlasUpload = false;
 bool g_cachedScreenQuadCull = false;
 bool g_cachedGpuQuadCull = false;
 constexpr std::size_t kBatchQuadFilterCacheCapacity = 256;
@@ -170,111 +166,6 @@ struct BatchQuadFilterCacheEntry {
     bool enabled = false;
 };
 std::array<BatchQuadFilterCacheEntry, kBatchQuadFilterCacheCapacity> g_batchQuadFilterCache{};
-constexpr std::size_t kAtlasDirtyRangeCacheCapacity = 256;
-struct AtlasDirtyRangeCacheEntry {
-    CCTextureAtlas* atlas = nullptr;
-    rendercore::AtlasDirtyRangeTracker tracker{};
-};
-std::array<AtlasDirtyRangeCacheEntry, kAtlasDirtyRangeCacheCapacity> g_atlasDirtyRangeCache{};
-std::uintptr_t g_batchQuadFilterContextIdentity = 0;
-CCGLProgram* g_batchQuadFilterStockProgram = nullptr;
-bool g_batchQuadFilterContextFaulted = false;
-
-std::uintptr_t currentDrawDivideContextIdentity() noexcept;
-
-rendercore::AtlasBufferIdentity atlasBufferIdentity(
-    CCTextureAtlas* atlas, std::uintptr_t context
-) noexcept {
-    if (!atlas) return {};
-    return {
-        reinterpret_cast<std::uintptr_t>(atlas),
-        reinterpret_cast<std::uintptr_t>(atlas->m_pQuads),
-        context,
-        atlas->getTotalQuads(),
-        atlas->getCapacity(),
-        static_cast<std::uint32_t>(atlas->m_pBuffersVBO[0])
-    };
-}
-
-AtlasDirtyRangeCacheEntry& atlasDirtyRangeEntry(CCTextureAtlas* atlas) noexcept {
-    auto const address = reinterpret_cast<std::uintptr_t>(atlas);
-    auto const index = ((address >> 4u) ^ (address >> 13u) ^ (address >> 21u))
-        % kAtlasDirtyRangeCacheCapacity;
-    auto& entry = g_atlasDirtyRangeCache[index];
-    if (entry.atlas != atlas) {
-        entry = {};
-        entry.atlas = atlas;
-    }
-    return entry;
-}
-
-void invalidateAtlasDirtyRange(CCTextureAtlas* atlas) noexcept {
-    if (!atlas) return;
-    atlasDirtyRangeEntry(atlas).tracker.markStructuralMutation();
-    rendercore::invalidateGpuQuadCullAtlas(atlas);
-}
-
-void markAtlasRawQuadAccess(CCTextureAtlas* atlas) noexcept {
-    if (atlas) atlasDirtyRangeEntry(atlas).tracker.markRawAccess();
-}
-
-void noteAtlasQuadUpdate(CCTextureAtlas* atlas, unsigned int index) noexcept {
-    if (!atlas) return;
-    auto const identity = atlasBufferIdentity(atlas, 0);
-    atlasDirtyRangeEntry(atlas).tracker.noteQuadUpdate(identity, index);
-}
-
-bool uploadTrackedAtlasDirtyRange(CCTextureAtlas* atlas) noexcept {
-#if !CC_TEXTURE_ATLAS_USE_VAO && !CC_TEXTURE_ATLAS_USE_TRIANGLE_STRIP
-    if (!g_cachedPartialAtlasUpload || !PlayLayer::get() || LevelEditorLayer::get()
-        || !atlas || !atlas->isDirty() || !atlas->m_pQuads || atlas->getTotalQuads() == 0
-        || atlas->getTotalQuads() > atlas->getCapacity()
-        || atlas->m_pBuffersVBO[0] == 0) {
-        return false;
-    }
-
-    auto& entry = atlasDirtyRangeEntry(atlas);
-    auto const identity = atlasBufferIdentity(atlas, currentDrawDivideContextIdentity());
-    auto const plan = entry.tracker.planPartialUpload(identity, 75);
-    if (!plan.partial || plan.firstQuad >= identity.totalQuads
-        || plan.quadCount == 0
-        || plan.quadCount > identity.totalQuads - plan.firstQuad) {
-        return false;
-    }
-
-    auto constexpr quadBytes = sizeof(ccV3F_C4B_T2F_Quad);
-    auto const byteOffset = static_cast<std::size_t>(plan.firstQuad) * quadBytes;
-    auto const byteCount = static_cast<std::size_t>(plan.quadCount) * quadBytes;
-    if (byteOffset > static_cast<std::size_t>(std::numeric_limits<GLintptr>::max())
-        || byteCount > static_cast<std::size_t>(std::numeric_limits<GLsizeiptr>::max())) {
-        return false;
-    }
-
-    GLint previousArrayBuffer = 0;
-    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &previousArrayBuffer);
-    glBindBuffer(GL_ARRAY_BUFFER, atlas->m_pBuffersVBO[0]);
-    glBufferSubData(
-        GL_ARRAY_BUFFER,
-        static_cast<GLintptr>(byteOffset),
-        static_cast<GLsizeiptr>(byteCount),
-        atlas->m_pQuads + plan.firstQuad
-    );
-    glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(previousArrayBuffer));
-
-    if (glGetError() != GL_NO_ERROR) {
-        // Leave the atlas dirty so Cocos' native draw performs a full upload.
-        atlas->setDirty(true);
-        return false;
-    }
-    atlas->setDirty(false);
-    entry.tracker.completePartialUpload();
-    return true;
-#else
-    (void)atlas;
-    return false;
-#endif
-}
-
 bool currentBatchClipMvp(std::array<float, 16>& out) noexcept {
     kmMat4 projection{};
     kmMat4 modelView{};
@@ -381,7 +272,6 @@ std::uint32_t g_particleDrawCalls = 0;
 std::uint32_t g_particleUpdatesPerSecond = 0;
 std::uint32_t g_particleDrawsPerSecond = 0;
 bool g_cachedAggressiveFrustumCull = false;
-bool g_cachedCustomMoveRotate = false;
 bool g_cachedCullOffscreenParticles = false;
 constexpr std::uint32_t kParticleCullScanBudgetPerFrame = 8192;
 constexpr std::uint32_t kParticleCullSystemBudgetPerFrame = 256;
@@ -1311,7 +1201,6 @@ void refreshRuntimeSettings() {
     if (!mod) {
         g_cachedParticlesDisabled = g_ultraLowDetailActive;
         g_cachedAggressiveFrustumCull = false;
-        g_cachedCustomMoveRotate = false;
         g_cachedCullOffscreenParticles = false;
         g_emergencyParticleReliefEnabled = false;
         g_cachedLimitParticles = g_ultraLowDetailActive;
@@ -1323,11 +1212,9 @@ void refreshRuntimeSettings() {
 #if !defined(__APPLE__)
         g_cachedBatchQuadFilter = false;
         g_cachedCompactAtlasDraw = false;
-        g_cachedPartialAtlasUpload = false;
         g_cachedScreenQuadCull = false;
         g_cachedGpuQuadCull = false;
         g_batchQuadFilterCache.fill({});
-        g_atlasDirtyRangeCache.fill({});
 #endif
         g_cachedSkipCleanSpriteSubtrees = false;
         g_spriteSubtreePrimePending = false;
@@ -1338,8 +1225,7 @@ void refreshRuntimeSettings() {
         g_ultraLowDetailActive || mod->getSettingValue<bool>("disable-particles");
     g_cachedAggressiveFrustumCull =
         mod->getSettingValue<bool>("aggressive-frustum-culling");
-    g_cachedCustomMoveRotate =
-        mod->getSettingValue<bool>("experimental-custom-move-rotate");
+    (void)mod->getSettingValue<bool>("experimental-custom-move-rotate");
     g_cachedCullOffscreenParticles =
         !g_ultraLowDetailActive
         && (mod->getSettingValue<bool>("cull-offscreen-particles")
@@ -1358,27 +1244,17 @@ void refreshRuntimeSettings() {
     auto const automaticDeviceProfile =
         mod->getSettingValue<std::string>("device-profile") != "Manual";
 #if !defined(__APPLE__)
-    bool const wasBatchQuadFilterEnabled = g_cachedBatchQuadFilter;
-    bool const wasCompactAtlasDrawEnabled = g_cachedCompactAtlasDraw;
-    g_cachedCompactAtlasDraw =
-        mod->getSettingValue<bool>("experimental-compact-atlas-draw")
-        && !g_batchQuadFilterContextFaulted;
-    g_cachedPartialAtlasUpload =
-        mod->getSettingValue<bool>("experimental-partial-atlas-upload");
-    g_cachedGpuQuadCull =
-        mod->getSettingValue<bool>("experimental-gpu-quad-culling")
-        || g_cachedAggressiveFrustumCull;
-    g_cachedScreenQuadCull =
-        mod->getSettingValue<bool>("experimental-screen-quad-culling")
-        || g_cachedGpuQuadCull;
-    g_cachedBatchQuadFilter =
-        (maximumPowerMode || g_cachedCompactAtlasDraw || g_cachedScreenQuadCull
-            || g_cachedGpuQuadCull)
-        && !g_batchQuadFilterContextFaulted;
-    if (!g_cachedBatchQuadFilter || !wasBatchQuadFilterEnabled
-        || wasCompactAtlasDrawEnabled != g_cachedCompactAtlasDraw) {
-        g_batchQuadFilterCache.fill({});
-    }
+    // Crash-containment build: retain native atlas upload/draw paths.
+    // Read persisted values for manifest-key validation, but do not activate custom atlas work.
+    (void)mod->getSettingValue<bool>("experimental-compact-atlas-draw");
+    (void)mod->getSettingValue<bool>("experimental-partial-atlas-upload");
+    (void)mod->getSettingValue<bool>("experimental-gpu-quad-culling");
+    (void)mod->getSettingValue<bool>("experimental-screen-quad-culling");
+    g_cachedCompactAtlasDraw = false;
+    g_cachedGpuQuadCull = false;
+    g_cachedScreenQuadCull = false;
+    g_cachedBatchQuadFilter = false;
+    g_batchQuadFilterCache.fill({});
 #endif
     g_cachedShaderRtEnabled =
         !g_ultraLowDetailActive
@@ -1389,17 +1265,10 @@ void refreshRuntimeSettings() {
             g_shaderRtFaulted
         );
     g_cachedDrawDivideEnabled = mod->getSettingValue<bool>("draw-divide");
-    auto const skipCleanSpriteSubtrees =
-        rendercore::shouldEnableCleanSpriteSubtreeOptimization(
-            mod->getSettingValue<bool>("skip-clean-sprite-subtrees"),
-            maximumPowerMode,
-            g_spriteSubtreeFaulted
-        );
-    if (skipCleanSpriteSubtrees && !g_cachedSkipCleanSpriteSubtrees) {
-        g_spriteSubtreePrimePending = true;
-    }
-    if (!skipCleanSpriteSubtrees) g_spriteSubtreePrimePending = false;
-    g_cachedSkipCleanSpriteSubtrees = skipCleanSpriteSubtrees;
+    // Temporarily retain stock CCNode transform and CCSpriteBatchNode draw traversal.
+    (void)mod->getSettingValue<bool>("skip-clean-sprite-subtrees");
+    g_cachedSkipCleanSpriteSubtrees = false;
+    g_spriteSubtreePrimePending = false;
 
     g_autoPauseOnCriticalLag =
         mod->getSettingValue<bool>("auto-pause-critical-lag");
@@ -4808,140 +4677,6 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
 };
 
 
-#if !defined(__APPLE__)
-class $modify(RenderTextureAtlas, CCTextureAtlas) {
-    bool initWithTexture(CCTexture2D* texture, unsigned int capacity) {
-        auto const result = CCTextureAtlas::initWithTexture(texture, capacity);
-        invalidateAtlasDirtyRange(this);
-        return result;
-    }
-
-    ccV3F_C4B_T2F_Quad* getQuads() {
-        auto* result = CCTextureAtlas::getQuads();
-        markAtlasRawQuadAccess(this);
-        return result;
-    }
-
-    void setQuads(ccV3F_C4B_T2F_Quad* quads) {
-        CCTextureAtlas::setQuads(quads);
-        markAtlasRawQuadAccess(this);
-    }
-
-    void setTexture(CCTexture2D* texture) {
-        CCTextureAtlas::setTexture(texture);
-        invalidateAtlasDirtyRange(this);
-    }
-
-    void updateQuad(ccV3F_C4B_T2F_Quad* quad, unsigned int index) {
-        CCTextureAtlas::updateQuad(quad, index);
-        noteAtlasQuadUpdate(this, index);
-    }
-
-    void insertQuad(ccV3F_C4B_T2F_Quad* quad, unsigned int index) {
-        CCTextureAtlas::insertQuad(quad, index);
-        invalidateAtlasDirtyRange(this);
-    }
-
-    void insertQuads(ccV3F_C4B_T2F_Quad* quads, unsigned int index, unsigned int amount) {
-        CCTextureAtlas::insertQuads(quads, index, amount);
-        invalidateAtlasDirtyRange(this);
-    }
-
-    void insertQuadFromIndex(unsigned int oldIndex, unsigned int newIndex) {
-        CCTextureAtlas::insertQuadFromIndex(oldIndex, newIndex);
-        invalidateAtlasDirtyRange(this);
-    }
-
-    void removeQuadAtIndex(unsigned int index) {
-        CCTextureAtlas::removeQuadAtIndex(index);
-        invalidateAtlasDirtyRange(this);
-    }
-
-    void removeQuadsAtIndex(unsigned int index, unsigned int amount) {
-        CCTextureAtlas::removeQuadsAtIndex(index, amount);
-        invalidateAtlasDirtyRange(this);
-    }
-
-    void removeAllQuads() {
-        CCTextureAtlas::removeAllQuads();
-        invalidateAtlasDirtyRange(this);
-    }
-
-    bool resizeCapacity(unsigned int capacity) {
-        auto const result = CCTextureAtlas::resizeCapacity(capacity);
-        invalidateAtlasDirtyRange(this);
-        return result;
-    }
-
-    void increaseTotalQuadsWith(unsigned int amount) {
-        CCTextureAtlas::increaseTotalQuadsWith(amount);
-        invalidateAtlasDirtyRange(this);
-    }
-
-    void moveQuadsFromIndex(unsigned int oldIndex, unsigned int amount, unsigned int newIndex) {
-        CCTextureAtlas::moveQuadsFromIndex(oldIndex, amount, newIndex);
-        invalidateAtlasDirtyRange(this);
-    }
-
-    void moveQuadsFromIndex(unsigned int index, unsigned int newIndex) {
-        CCTextureAtlas::moveQuadsFromIndex(index, newIndex);
-        invalidateAtlasDirtyRange(this);
-    }
-
-    void fillWithEmptyQuadsFromIndex(unsigned int index, unsigned int amount) {
-        CCTextureAtlas::fillWithEmptyQuadsFromIndex(index, amount);
-        invalidateAtlasDirtyRange(this);
-    }
-
-    void listenBackToForeground(CCObject* object) {
-        CCTextureAtlas::listenBackToForeground(object);
-        invalidateAtlasDirtyRange(this);
-    }
-
-    void drawQuads() {
-        auto const index = static_cast<std::size_t>(g_gpuBatchProbeTarget);
-        bool const selectedForCapture =
-            g_gpuCaptureThisFrame && !g_gpuMeasureWholeSceneThisFrame
-            && g_activeBatchAtlasProbe == this
-            && reinterpret_cast<std::uintptr_t>(this) == reinterpret_cast<std::uintptr_t>(g_gpuBatchProbeAtlas)
-            && !g_batchAtlasProbeAttemptedThisFrame
-            && index < rendercore::kGpuBatchProfileCapacity;
-
-        bool const vboWasDirty = this->isDirty();
-        bool const partialUpload = !selectedForCapture
-            && uploadTrackedAtlasDirtyRange(this);
-
-        if (!selectedForCapture) {
-            CCTextureAtlas::drawQuads();
-            if (vboWasDirty && !this->isDirty()) {
-                atlasDirtyRangeEntry(this).tracker.markFullUpload(
-                    atlasBufferIdentity(this, currentDrawDivideContextIdentity())
-                );
-            }
-            return;
-        }
-
-        g_batchAtlasProbeAttemptedThisFrame = true;
-        auto const atlasStart = std::chrono::steady_clock::now();
-        if (g_batchProbeStart.time_since_epoch().count() != 0) {
-            auto const preAtlasMs = std::chrono::duration<double, std::milli>(atlasStart - g_batchProbeStart).count();
-            g_cpuBatchPreAtlasTimeWindows[index].addMilliseconds(preAtlasMs);
-        }
-        CCTextureAtlas::drawQuads();
-        if (vboWasDirty && !partialUpload && !this->isDirty()) {
-            atlasDirtyRangeEntry(this).tracker.markFullUpload(
-                atlasBufferIdentity(this, currentDrawDivideContextIdentity())
-            );
-        }
-        auto const atlasEnd = std::chrono::steady_clock::now();
-        auto const atlasDrawMs = std::chrono::duration<double, std::milli>(atlasEnd - atlasStart).count();
-        g_cpuAtlasDrawTimeWindows[index].addMilliseconds(atlasDrawMs);
-        if (g_cpuAtlasProbeSamples[index] != std::numeric_limits<std::uint32_t>::max()) ++g_cpuAtlasProbeSamples[index];
-        if (vboWasDirty && g_cpuAtlasDirtySamples[index] != std::numeric_limits<std::uint32_t>::max()) ++g_cpuAtlasDirtySamples[index];
-    }
-};
-#endif
-
 // ShaderLayer compatibility path:
 // setupShader(bool) is not exposed as a stable hook in the 2.2091 bindings, so this
 // hooks the virtual visit() instead. The game's stock setup has already created
@@ -5815,206 +5550,6 @@ class $modify(RenderPlayLayer, PlayLayer) {
         PlayLayer::onExit();
     }};
 
-#if defined(GEODE_COMP_GD_VERSION) && GEODE_COMP_GD_VERSION >= 22091
-constexpr int kRenderMaxTriggerGroupId = 9999;
-
-template <class GroupVector>
-cocos2d::CCArray* ensureTriggerGroupArray(
-    GroupVector& groups, cocos2d::CCDictionary* dictionary, int groupID
-) {
-    if (groupID < 0 || groupID > kRenderMaxTriggerGroupId
-        || static_cast<std::size_t>(groupID) >= groups.size() || !dictionary) return nullptr;
-    auto*& array = groups[static_cast<std::size_t>(groupID)];
-    if (array) return array;
-    auto* created = cocos2d::CCArray::create();
-    if (!created) return nullptr;
-    dictionary->setObject(created, static_cast<unsigned int>(groupID));
-    array = created;
-    return array;
-}
-
-bool customMoveActionsReady(GJBaseGameLayer* layer) {
-    if (!layer || !layer->m_effectManager || !layer->m_staticGroupDict
-        || !layer->m_optimizedGroupDict || layer->m_staticGroups.size() < 10000
-        || layer->m_optimizedGroups.size() < 10000) return false;
-
-    auto* manager = layer->m_effectManager;
-    for (auto const& calc : manager->m_dynamicMoveCalculations) {
-        if (!calc.m_moveNode || !calc.m_gameObject) return false;
-        rendercore::DynamicMoveDelta delta;
-        if (!rendercore::calculateDynamicMoveDelta(
-                calc.m_gameObject->m_rotationXOffset,
-                calc.m_gameObject->m_scaleXOffset,
-                calc.m_gameObject->m_scaleYOffset,
-                calc.m_offset.x, calc.m_offset.y, delta)) return false;
-    }
-    for (auto* node : manager->m_moveActionVector) {
-        if (!node) return false;
-        if (node->m_unk0d0) continue;
-        auto const groupID = std::clamp(node->getTag(), 0, kRenderMaxTriggerGroupId);
-        if (!ensureTriggerGroupArray(
-                layer->m_staticGroups, layer->m_staticGroupDict, groupID)
-            || !ensureTriggerGroupArray(
-                layer->m_optimizedGroups, layer->m_optimizedGroupDict, groupID)) return false;
-    }
-    return true;
-}
-
-// Render owns the high-level Move traversal. The low-level moveObjects helper
-// retains per-object stamps, disabled-object handling, hitbox dirtiness and sections.
-bool processCustomMoveActions(GJBaseGameLayer* layer) {
-    if (!customMoveActionsReady(layer)) return false;
-    auto* manager = layer->m_effectManager;
-
-    for (auto& calc : manager->m_dynamicMoveCalculations) {
-        rendercore::DynamicMoveDelta delta;
-        (void)rendercore::calculateDynamicMoveDelta(
-            calc.m_gameObject->m_rotationXOffset,
-            calc.m_gameObject->m_scaleXOffset,
-            calc.m_gameObject->m_scaleYOffset,
-            calc.m_offset.x, calc.m_offset.y, delta
-        );
-        calc.m_moveNode->m_moveX += delta.x;
-        calc.m_moveNode->m_moveY += delta.y;
-        calc.m_moveNode->m_optimizedMoveX += delta.x;
-        calc.m_moveNode->m_optimizedMoveY += delta.y;
-        calc.m_moveNode->m_unk0d1 = false;
-    }
-    manager->m_dynamicMoveCalculations.clear();
-
-    for (auto* node : manager->m_moveActionVector) {
-        if (node->m_unk0d0) continue;
-        auto const groupID = std::clamp(node->getTag(), 0, kRenderMaxTriggerGroupId);
-        auto* staticGroup = layer->m_staticGroups[static_cast<std::size_t>(groupID)];
-        auto* optimizedGroup = layer->m_optimizedGroups[static_cast<std::size_t>(groupID)];
-        if (staticGroup && rendercore::shouldApplyMoveDelta(
-                node->m_moveX, node->m_moveY, node->m_unk078)) {
-            layer->moveObjects(staticGroup, node->m_moveX, node->m_moveY, false);
-        }
-        if (optimizedGroup && rendercore::shouldApplyMoveDelta(
-                node->m_optimizedMoveX, node->m_optimizedMoveY, node->m_unk078)) {
-            layer->moveObjects(
-                optimizedGroup, node->m_optimizedMoveX, node->m_optimizedMoveY, false
-            );
-        }
-    }
-    return true;
-}
-
-bool customRotationActionsReady(GJBaseGameLayer* layer) {
-    if (!layer || !layer->m_effectManager || !layer->m_objectLayer
-        || !layer->m_areaTransformNode || !layer->m_areaScaleNode
-        || !layer->m_areaSkewNode || !layer->m_areaTransformNode2) return false;
-
-    auto* manager = layer->m_effectManager;
-    // The custom Rotate pass is isolated: no concurrently moving or scaling pivot.
-    if (!rendercore::canProcessIsolatedRotation(
-            manager->m_moveActionVector.empty(), manager->m_moveActionMap.empty(),
-            manager->m_dynamicMoveCalculations.empty(), manager->m_unkMap650.empty(),
-            manager->m_unkMap688.empty(), manager->m_followActionVector.empty(),
-            manager->m_followPlayerActionVector.empty(),
-            manager->m_transformActionVector.empty())) return false;
-
-    if (!layer->m_staticGroupDict || !layer->m_optimizedGroupDict || !layer->m_groupDict
-        || layer->m_staticGroups.size() < 10000
-        || layer->m_optimizedGroups.size() < 10000
-        || layer->m_groups.size() < 10000) return false;
-
-    for (auto const& entry : manager->m_rotationActionCenterMap)
-        for (auto* item : entry.second) if (!item) return false;
-
-    auto const commandIndex = layer->m_gameState.m_commandIndex;
-    for (auto* command : manager->m_rotationActionVector) {
-        if (!command) return false;
-        if (command->m_lockObjectRotation) return false;
-        if (!rendercore::shouldProcessRotationCommand(
-                command->m_stepStamp, commandIndex,
-                command->m_someInterpValue1RelatedFalse)) continue;
-
-        auto const groupID = std::clamp(command->m_targetGroupID, 0, kRenderMaxTriggerGroupId);
-        auto* staticGroup = ensureTriggerGroupArray(
-            layer->m_staticGroups, layer->m_staticGroupDict, groupID);
-        auto* optimizedGroup = ensureTriggerGroupArray(
-            layer->m_optimizedGroups, layer->m_optimizedGroupDict, groupID);
-        if (!staticGroup || !optimizedGroup) return false;
-
-        auto* targetGroup = staticGroup->count() != 0
-            ? ensureTriggerGroupArray(layer->m_groups, layer->m_groupDict, groupID)
-            : optimizedGroup;
-        if (!targetGroup) return false;
-
-        auto const rotation = staticGroup->count() != 0
-            ? command->m_someInterpValue1RelatedOne - command->m_someInterpValue1RelatedZero
-            : command->m_someInterpValue2RelatedOne - command->m_someInterpValue2RelatedZero;
-        if (!std::isfinite(rotation)) return false;
-        if (rotation != 0.0 || command->m_finishRelated) {
-            auto* center = layer->tryGetMainObject(command->m_centerGroupID);
-            if (!center || !std::isfinite(center->m_positionX)
-                || !std::isfinite(center->m_positionY)
-                || !std::isfinite(center->m_positionXOffset)
-                || !std::isfinite(center->m_positionYOffset)) return false;
-        }
-    }
-    return true;
-}
-
-// Render owns command selection/stamping for isolated Rotate frames.
-// claimRotationAction + claimMoveAction supply the active rotation/pivot deltas;
-// rotateObjects retains the engine's low-level object/section bookkeeping.
-bool processCustomRotationActions(GJBaseGameLayer* layer) {
-    if (!customRotationActionsReady(layer)) return false;
-    auto* manager = layer->m_effectManager;
-    auto const commandIndex = layer->m_gameState.m_commandIndex;
-
-    for (auto& entry : manager->m_rotationActionCenterMap) {
-        for (auto* command : entry.second) command->m_stepStamp = commandIndex;
-    }
-
-    for (auto* command : manager->m_rotationActionVector) {
-        if (!rendercore::shouldProcessRotationCommand(
-                command->m_stepStamp, commandIndex,
-                command->m_someInterpValue1RelatedFalse)) continue;
-
-        auto const groupID = std::clamp(command->m_targetGroupID, 0, kRenderMaxTriggerGroupId);
-        auto* staticGroup = layer->m_staticGroups[static_cast<std::size_t>(groupID)];
-        auto* optimizedGroup = layer->m_optimizedGroups[static_cast<std::size_t>(groupID)];
-        auto const ignoreStaticGroups = staticGroup->count() == 0;
-        auto* targetGroup = ignoreStaticGroups
-            ? optimizedGroup
-            : layer->m_groups[static_cast<std::size_t>(groupID)];
-
-        auto rotation = static_cast<float>(ignoreStaticGroups
-            ? command->m_someInterpValue2RelatedOne - command->m_someInterpValue2RelatedZero
-            : command->m_someInterpValue1RelatedOne - command->m_someInterpValue1RelatedZero);
-        auto offset = static_cast<float>(command->m_rotationOffset);
-        auto const finished = command->m_finishRelated;
-        if (rotation == 0.f && !finished) continue;
-
-        command->m_someInterpValue1RelatedFalse = true;
-        layer->claimRotationAction(
-            command->m_targetGroupID, command->m_centerGroupID,
-            rotation, offset, ignoreStaticGroups, false
-        );
-        auto* centerObject = layer->tryGetMainObject(command->m_centerGroupID);
-        if (!centerObject) return true; // Never replay a command after it has been claimed.
-
-        cocos2d::CCPoint center(
-            static_cast<float>(centerObject->m_positionX - centerObject->m_positionXOffset),
-            static_cast<float>(centerObject->m_positionY - centerObject->m_positionYOffset)
-        );
-        auto const moveOffset = layer->claimMoveAction(
-            command->m_centerGroupID, ignoreStaticGroups
-        );
-        if (targetGroup && targetGroup->count() != 0) {
-            layer->rotateObjects(
-                targetGroup, rotation, center, moveOffset, finished, false
-            );
-        }
-    }
-    return true;
-}
-#endif
-
 class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     void preUpdateVisibility(float dt) {
         if (g_visibilityBreakdownDepth == 0) {
@@ -6080,26 +5615,6 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processMoveActions() {
-#if defined(GEODE_COMP_GD_VERSION) && GEODE_COMP_GD_VERSION >= 22091
-        auto const customCapture =
-            g_performanceCaptureEnabled && !g_performanceGraphVisible;
-        auto const customStarted = customCapture
-            ? std::chrono::steady_clock::now()
-            : std::chrono::steady_clock::time_point{};
-        if (g_cachedCustomMoveRotate && processCustomMoveActions(this)) {
-            if (customCapture) {
-                auto const elapsedMs = std::chrono::duration<double, std::milli>(
-                    std::chrono::steady_clock::now() - customStarted
-                ).count();
-                g_moveActionsWindow.addMilliseconds(elapsedMs);
-            }
-            return;
-        }
-        if (m_effectManager && !rendercore::shouldProcessMoveActions(
-                m_effectManager->m_moveActionVector.size(),
-                m_effectManager->m_moveActionMap.size()
-                    + m_effectManager->m_dynamicMoveCalculations.size())) return;
-#endif
         if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
             GJBaseGameLayer::processMoveActions();
             return;
@@ -6113,26 +5628,6 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processRotationActions() {
-#if defined(GEODE_COMP_GD_VERSION) && GEODE_COMP_GD_VERSION >= 22091
-        auto const customCapture =
-            g_performanceCaptureEnabled && !g_performanceGraphVisible;
-        auto const customStarted = customCapture
-            ? std::chrono::steady_clock::now()
-            : std::chrono::steady_clock::time_point{};
-        if (g_cachedCustomMoveRotate && processCustomRotationActions(this)) {
-            if (customCapture) {
-                auto const elapsedMs = std::chrono::duration<double, std::milli>(
-                    std::chrono::steady_clock::now() - customStarted
-                ).count();
-                g_rotationActionsWindow.addMilliseconds(elapsedMs);
-            }
-            return;
-        }
-        if (m_effectManager && !rendercore::shouldProcessRotationActions(
-                m_effectManager->m_rotationActionVector.size(),
-                m_effectManager->m_rotationActionMap.size(),
-                m_effectManager->m_rotationActionCenterMap.size())) return;
-#endif
         if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
             GJBaseGameLayer::processRotationActions();
             return;
