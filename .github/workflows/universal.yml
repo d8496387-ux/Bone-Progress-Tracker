@@ -2,7 +2,7 @@ name: Build Render Universal (Geode 5 + Geode 6)
 
 on:
   push:
-    branches: [render, render-v0.10.53-experiment, render-v0.10.54-experiment]
+    branches: [render, render-v0.10.53-experiment, render-v0.10.54-experiment, render-v0.10.57-object-analysis]
   workflow_dispatch:
 
 permissions:
@@ -73,6 +73,10 @@ jobs:
             tests/rendercore_tests.cpp src/renderer/RenderCore.cpp src/renderer/RenderCapabilities.cpp \
             -o /tmp/rendercore-tests
           /tmp/rendercore-tests
+
+      - name: Test read-only Geometry Dash level analyzer
+        shell: bash
+        run: python3 -m unittest discover -s tools -p 'test_analyze_gdlvl.py' -v
 
       - name: Validate both staged compatibility manifests
         shell: bash
