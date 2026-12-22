@@ -306,3 +306,9 @@ No se intenta detectar toda colinealidad posible ni aplicar tolerancias: los fal
 ## v0.10.52-beta.1 — reducir coste del filtro de atlas
 
 Se optimiza el predicado CPU de geometría degenerada. La ruta común de quads normales detecta una tercera posición XYZ distinta y sale inmediatamente, sin construir arrays temporales ni ejecutar el bucle de posiciones únicas. El criterio de descarte sigue limitado a cuatro posiciones finitas con como máximo dos posiciones distintas; no se amplía a tolerancias ni colinealidad aproximada. Dos regresiones host protegen el nuevo orden de comparaciones. Es una optimización del coste de reconstrucción de caché, no una promesa de FPS.
+
+
+## v0.10.53-beta.1 — compactación experimental de índices
+
+La nueva ruta opcional transforma el conjunto de quads supervivientes en un único stream de índices preservando su orden nativo. Se evita el límite de cuatro rangos y se envía un solo draw. La geometría, atlas, EBO original, blending y orden Z no se alteran. El toggle empieza desactivado; la compatibilidad real del puntero de índices cliente y el coste CPU/driver requieren pruebas en hardware. Prioridad posterior: dirty-range uploads con invalidación ante cualquier mutación estructural.
+
