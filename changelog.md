@@ -1,3 +1,13 @@
+## v0.10.50-beta.1 — filtrado conservador de quads colapsados
+
+- Máxima potencia ya no ejecuta un draw completo del atlas cuando puede omitir quads que Geometry Dash dejó con sus cuatro vértices en la misma posición.
+- Solo se usa con shader estándar `PositionTextureColor`, atlas limpio (`isDirty=false`), VBO/EBO nativos presentes, sin grid ni ordenación pendiente.
+- Escanea una vez por generación de geometría y guarda hasta cuatro rangos contiguos. Reutiliza la caché mientras el atlas y el shader no cambien.
+- Dibuja los rangos con `CCTextureAtlas::drawNumberOfQuads`, conservando los índices originales y el orden del atlas. El blending y el shader del batch permanecen nativos.
+- Exige al menos 256 quads, 32 colapsados y una reducción mínima de 25–70% según el número de rangos para amortizar las llamadas extra.
+- Atlas dirty, shader diferente, geometría no finita, grid, sorting pendiente, demasiados rangos o captura activa: draw nativo completo. iOS mantiene su ruta de batch nativa.
+- Suite host: 98 casos. Ganancia FPS real pendiente de A/B en dispositivo; no se atribuye una cifra sin esa prueba.
+
 ## v0.10.49-beta.1 — batch fast path sin despacho virtual para subárboles limpios
 
 - En Android/Windows Máxima potencia, Render reproduce el orden de la rutina de dibujo stock: comprobación de atlas, `CC_NODE_DRAW_SETUP()`, recorrido del array de hijos sin reordenar, blend nativo y un solo `drawQuads()`.
