@@ -301,3 +301,8 @@ La optimización ya considera `addChild`, `removeChild`, `removeAllChildrenWithC
 El filtro del atlas reconoce ahora, además del quad completamente colapsado, sprites con ancho o alto cero. La condición suficiente es que las cuatro posiciones XYZ sean finitas y contengan como máximo dos posiciones distintas. Por tanto, cualquier triángulo construido con esos vértices repite al menos un punto y tiene área geométrica nula, sin depender de la diagonal usada.
 
 No se intenta detectar toda colinealidad posible ni aplicar tolerancias: los falsos negativos conservan el draw nativo; no se acepta descartar geometría casi degenerada. La integración conserva shader estándar, atlas limpio, allocations/contexto válidos, rangos originales y orden; iOS sigue nativo. Se agregan seis regresiones host. Build y A/B real pendientes, sin prometer FPS.
+
+
+## v0.10.52-beta.1 — reducir coste del filtro de atlas
+
+Se optimiza el predicado CPU de geometría degenerada. La ruta común de quads normales detecta una tercera posición XYZ distinta y sale inmediatamente, sin construir arrays temporales ni ejecutar el bucle de posiciones únicas. El criterio de descarte sigue limitado a cuatro posiciones finitas con como máximo dos posiciones distintas; no se amplía a tolerancias ni colinealidad aproximada. Dos regresiones host protegen el nuevo orden de comparaciones. Es una optimización del coste de reconstrucción de caché, no una promesa de FPS.
