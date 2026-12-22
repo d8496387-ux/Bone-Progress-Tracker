@@ -279,7 +279,7 @@ if ("testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen();" not in tests_so
     or "void testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen(" not in tests_source):
     raise SystemExit("Batch-level clean subtree draw gate test is missing or unregistered")
 if ("rendercore::shouldUseCleanSubtreeBatchDrawPath(" not in main_source
-    or "#if !defined(__APPLE__)\n    void drawWithCleanSubtreeFastPath()" not in main_source
+    or "#if !defined(__APPLE__)\n    bool drawWithCleanSubtreeFastPath()" not in main_source
     or "this->drawWithCleanSubtreeFastPath();" not in main_source
     or "CC_NODE_DRAW_SETUP();" not in main_source
     or "ccGLBlendFunc(blend.src, blend.dst);" not in main_source
@@ -290,7 +290,7 @@ if ("rendercore::shouldUseCleanSubtreeBatchDrawPath(" not in main_source
 
 if ("constexpr bool shouldUseCleanSubtreeBatchDrawPath(" not in clean_batch_fast_path
     or "rendercore::shouldUseCleanSubtreeBatchDrawPath(" not in main_source
-    or "void drawWithCleanSubtreeFastPath()" not in main_source
+    or "bool drawWithCleanSubtreeFastPath()" not in main_source
     or "this->drawWithCleanSubtreeFastPath();" not in main_source
     or "CC_NODE_DRAW_SETUP();" not in main_source
     or "ccGLBlendFunc(blend.src, blend.dst);" not in main_source
