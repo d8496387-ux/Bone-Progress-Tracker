@@ -4079,7 +4079,7 @@ public:
 
     void updateTransform() {
 #if !defined(CC_SPRITE_DEBUG_DRAW) || CC_SPRITE_DEBUG_DRAW == 0
-        // A clean leaf has no quad work and no descendants to recurse into.
+        // A tracked-clean subtree has no pending quad or transform updates.
         // Keep debug-draw builds on the native path.
         bool const subtreeTrackedClean =
             g_cachedSkipCleanSpriteSubtrees
@@ -4212,26 +4212,23 @@ class $modify(RenderNodeSubtreeTraversal, CCNode) {
 // Reproduce the stock Cocos draw sequence while skipping only the per-root
 // virtual updateTransform dispatch for tracker-verified clean subtrees.
 static void drawBatchWithCleanSubtreeFastPath(CCSpriteBatchNode* batch) {
-    CC_PROFILER_START("CCSpriteBatchNode - draw");
-
     auto* atlas = batch ? batch->getTextureAtlas() : nullptr;
-    if (!atlas || atlas->getTotalQuads() == 0) {
+    auto* children = batch ? batch->getChildren() : nullptr;
+    if (!atlas || (children && (!children->data
+        || (children->data->num > 0 && !children->data->arr)))) {
+        if (batch) batch->CCSpriteBatchNode::draw();
+        return;
+    }
+
+    CC_PROFILER_START("CCSpriteBatchNode - draw");
+    if (atlas->getTotalQuads() == 0) {
         return;
     }
 
     // This is the exact stock setup macro used by CCSpriteBatchNode::draw.
     CC_NODE_DRAW_SETUP();
 
-    auto* children = batch->getChildren();
     if (children) {
-        // The stock batch owns a CCArray of sprites. If its storage is not in a
-        // valid state, abandon the custom loop and let the original method run.
-        if (!children->data
-            || (children->data->num > 0 && !children->data->arr)) {
-            batch->CCSpriteBatchNode::draw();
-            return;
-        }
-
         auto** objects = children->data->arr;
         auto const count = children->data->num;
         for (unsigned int i = 0; i < count; ++i) {
@@ -4243,7 +4240,7 @@ static void drawBatchWithCleanSubtreeFastPath(CCSpriteBatchNode* batch) {
         }
     }
 
-    auto const blend = batch->getBlendFunc();
+    auto const blend = batch->m_blendFunc;
     ccGLBlendFunc(blend.src, blend.dst);
     atlas->drawQuads();
 
