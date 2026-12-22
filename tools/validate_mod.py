@@ -126,9 +126,11 @@ if ("void resetPerformanceCaptureData()" not in main_source
     raise SystemExit("A new capture session must clear the previous measurement window")
 if ("if (!g_performanceCaptureEnabled || g_performanceGraphVisible)" not in main_source
     or "g_visibilityMs = 0.0;" not in main_source
-    or "g_moveActionsMs = 0.0;" not in main_source
-    or "g_rotationActionsMs = 0.0;" not in main_source):
-    raise SystemExit("Per-frame phase timers must avoid clock reads outside a hidden capture session")
+    or "g_moveActionsWindow.discard();" not in main_source
+    or "g_rotationActionsWindow.discard();" not in main_source
+    or "g_moveActionsWindow.addMilliseconds(elapsedMs);" not in main_source
+    or "g_rotationActionsWindow.addMilliseconds(elapsedMs);" not in main_source):
+    raise SystemExit("Per-frame phase timers must aggregate only during hidden capture and reset each window")
 if not re.search(
     r"#if defined\(__ANDROID__\)\s+if \(!g_glesCapabilities\.ready && now >= g_nextGlesProbe\)",
     main_source,
