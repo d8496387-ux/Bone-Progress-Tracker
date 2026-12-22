@@ -2038,3 +2038,13 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - Culling espacial: toma KM_GL_PROJECTION y KM_GL_MODELVIEW después de CC_NODE_DRAW_SETUP y del updateTransform de hijos; combina projection × modelview. Los quads solo se eliminan si sus cuatro puntos proyectados tienen w positivo/finito y su bounding XY queda completamente fuera de NDC con margen 0.02. El MVP se incluye en la clave de caché; al mover la cámara se recalcula. Casos dudosos conservan el draw.
 - Nuevas opciones independientes, apagadas por defecto: experimental-partial-atlas-upload y experimental-screen-quad-culling. Total: 120 pruebas host. Compilación/visual A/B de v0.10.54 pendiente.
 - Compute GPU aún no queda implementado en esta versión; requiere un contexto GL 4.3/GLES 3.1 real y una ruta de buffer/índices paralela compatible con los drivers disponibles.
+
+
+
+## v0.10.54-beta.1 — compute GPU por quad (experimental)
+
+- `GpuQuadCull.cpp` resuelve los entry points en runtime mediante `eglGetProcAddress` / `wglGetProcAddress`; no enlaza funciones GL 4.3/GLES 3.1 estáticamente. Comprueba versión real del contexto (ES >=3.1 o desktop >=4.3), set completo de funciones, contexto actual, shader stock, atlas limpio, 256–16383 quads, VBO/EBO presentes y compilación sin VAO/triangle-strip.
+- Buffer SSBO de vértices: comparte el VBO original en solo lectura; SSBO de índices fuente: empaqueta tres uint32 por quad desde `m_pIndices`; SSBO/EBO de salida: tres uint32 por quad. Un invocation procesa un quad, proyecta sus cuatro vértices con la MVP del batch y rechaza solo si todo el bounding XY queda fuera del NDC con 2% de margen o ambos triángulos tienen área ~0. No finitos o w<=0 => conservar.
+- Cada quad conserva su slot fijo: sobreviviente copia sus 6 índices originales; descartado escribe seis índices iguales al primer índice (dos triángulos degenerados). Esto mantiene el orden atlas/Z y no requiere prefix-sum, atomic append ni readback CPU. Compute dispatch es seguido por `GL_SHADER_STORAGE_BARRIER_BIT | GL_ELEMENT_ARRAY_BARRIER_BIT`; el stock shader se restaura antes de `glDrawElements`.
+- El input/output SSBO se conserva en caché de 8 atlas y se invalida en mutaciones estructurales y cambio de contexto. Cualquier fallo de gating/compilación/almacenamiento => devuelve Unavailable para que el caller use el filtro CPU (o el draw original). iOS no usa compute GPU y mantiene rutas previas.
+- Toggle independiente `experimental-gpu-quad-culling`, false por defecto; su activación también habilita el culling CPU screen-space como fallback. Tests host: 126, incluyendo los umbrales GLES3.1 / GL4.3, perfiles inferiores, falta de entry points, VAO y triangle-strip. Build de esta revisión pendiente.
