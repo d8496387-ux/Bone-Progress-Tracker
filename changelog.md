@@ -1,3 +1,12 @@
+## v0.10.49-beta.1 — batch fast path sin despacho virtual para subárboles limpios
+
+- En Android/Windows Máxima potencia, Render reproduce el orden de la rutina de dibujo stock: comprobación de atlas, `CC_NODE_DRAW_SETUP()`, recorrido del array de hijos sin reordenar, blend nativo y un solo `drawQuads()`.
+- Para raíces batched cuyo subárbol está verificado limpio, omite por completo el despacho virtual `updateTransform()`. Ramas dirty, no verificadas, en priming o con tracker fallido ejecutan la llamada normal.
+- El loop personalizado usa el array Cocos original y no mueve nodos ni quads. Si el almacenamiento del array es inválido, vuelve al método stock.
+- iOS conserva `CCSpriteBatchNode::draw()` nativo porque el binding de `CCTextureAtlas::drawQuads()` de GD 2.2091 no expone dirección llamable en esa plataforma.
+- El atlas se dibuja una sola vez; se preservan shader setup, blending y orden. No cambia Z, geometría, físicas ni colisiones.
+- Suite host: 94 casos. Build completo y A/B de dispositivo pendientes; no se atribuyen FPS sin medir el juego real.
+
 ## v0.10.48-beta.1 — optimización de CPU, partículas y overdraw
 
 - En Máxima potencia, el fast path salta la llamada completa `updateTransform()` de subárboles batched verificados como limpios, no solo el trabajo de hojas.
