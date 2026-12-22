@@ -131,6 +131,7 @@ bool g_confirmedDrawDivideEnabled = false;
 bool g_cachedBatchQuadFilter = false;
 bool g_cachedCompactAtlasDraw = false;
 constexpr std::size_t kBatchQuadFilterCacheCapacity = 256;
+constexpr std::size_t kCompactAtlasIndexCacheCapacity = 8;
 struct BatchQuadFilterCacheEntry {
     CCSpriteBatchNode* batch = nullptr;
     CCTextureAtlas* atlas = nullptr;
@@ -148,6 +149,7 @@ struct BatchQuadFilterCacheEntry {
     std::array<rendercore::BatchQuadRun, rendercore::kBatchQuadFilterMaxRuns> runs{};
     std::uintptr_t indexDataIdentity = 0;
     std::vector<GLushort> compactIndices;
+    bool compactAttempted = false;
     bool compactIndicesBuilt = false;
     bool valid = false;
     bool enabled = false;
@@ -4412,7 +4414,7 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                     && cache.vertexVbo == atlas->m_pBuffersVBO[0]
                     && cache.indexVbo == atlas->m_pBuffersVBO[1]
                     && cache.indexDataIdentity == reinterpret_cast<std::uintptr_t>(atlas->m_pIndices)
-                    && cache.compactIndicesBuilt == (g_cachedCompactAtlasDraw && total <= rendercore::kCompactAtlasMaxQuads && atlas->m_pIndices != nullptr);
+                    && cache.compactAttempted == (g_cachedCompactAtlasDraw && total <= rendercore::kCompactAtlasMaxQuads && atlas->m_pIndices != nullptr);
 
                 if (!cacheMatches) {
                     cache = {};
@@ -4429,9 +4431,21 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                     cache.indexDataIdentity = reinterpret_cast<std::uintptr_t>(atlas->m_pIndices);
                     cache.valid = true;
 
-                    if (g_cachedCompactAtlasDraw
+                    bool const compactEligible =
+                        g_cachedCompactAtlasDraw
                         && total <= rendercore::kCompactAtlasMaxQuads
-                        && atlas->m_pIndices) {
+                        && atlas->m_pIndices;
+                    std::size_t compactCacheEntries = 0;
+                    if (compactEligible) {
+                        for (auto const& entry : g_batchQuadFilterCache) {
+                            if (!entry.compactIndices.empty()) ++compactCacheEntries;
+                        }
+                        cache.compactAttempted = true;
+                    }
+
+                    if (compactEligible
+                        && compactCacheEntries < kCompactAtlasIndexCacheCapacity) {
+                        cache.compactIndicesBuilt = true;
                         auto const scan = rendercore::buildCollapsedQuadIndices(
                             total,
                             [atlas](std::uint32_t index) {
@@ -4463,6 +4477,9 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                         cache.enabled = rendercore::shouldUseCompactAtlasIndices(
                             total, scan, cache.compactIndices.size()
                         );
+                        if (!cache.enabled && !cache.compactIndices.empty()) {
+                            std::vector<GLushort>().swap(cache.compactIndices);
+                        }
                     }
                     else {
                     auto const scan = rendercore::buildCollapsedQuadRuns(
