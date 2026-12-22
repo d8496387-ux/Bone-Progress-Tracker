@@ -1,0 +1,1877 @@
+#include "RenderCore.hpp"
+#include "RenderCapabilities.hpp"
+#include "PerformanceExtremes.hpp"
+#include "MobileRenderOptimizations.hpp"
+#include "DrawDivideFrameGate.hpp"
+#include "DrawDivideSnapshotGeometry.hpp"
+#include "DisplaySyncPlanner.hpp"
+#include "GpuTimeWindow.hpp"
+#include "CpuPhaseWindow.hpp"
+#include "GpuBatchProfile.hpp"
+#include "GpuBatchMetadata.hpp"
+#include "VisibilityBreakdown.hpp"
+#include "ParticleCull.hpp"
+#include "ParticleCullDiagnostics.hpp"
+#include "DirtySubtreeGate.hpp"
+#include "CleanBatchSpriteFastPath.hpp"
+#include "BatchQuadRunFilter.hpp"
+#include "AtlasDirtyRange.hpp"
+#include "QuadClipCull.hpp"
+#include "GpuComputeGate.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <iterator>
+#include <limits>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+using rendercore::BatchPlanner;
+using rendercore::NativeBatchInput;
+using rendercore::RenderStateKey;
+
+namespace {
+RenderStateKey safeState() {
+    RenderStateKey state{};
+    state.parentIdentity = 1;
+    state.shaderProgramIdentity = 2;
+    state.cameraState = {
+        0.f, 0.f, 207.5f,
+        0.f, 0.f, 0.f,
+        0.f, 1.f, 0.f
+    };
+    state.cameraStateKnown = true;
+    state.transform = {1.f, 0.f, 0.f, 1.f, 0.f, 0.f};
+    state.mergeable = true;
+    return state;
+}
+
+NativeBatchInput batch(
+    std::int32_t z, std::uint32_t texture, std::uint16_t src,
+    std::uint16_t dst, std::uint32_t quads, RenderStateKey state
+) {
+    return NativeBatchInput{z, texture, src, dst, quads, state};
+}
+
+void testCompatibleAdjacentBatchesMerge() {
+    BatchPlanner p;
+    auto state = safeState();
+    assert(p.append(batch(0, 10, 1, 771, 12, state)));
+    assert(p.append(batch(0, 20, 1, 771, 8, state)));
+    assert(p.inputBatchCount() == 2);
+    assert(p.ranges().size() == 1);
+    assert(p.ranges()[0].textureCount == 2);
+    assert(p.ranges()[0].nativeBatchCount == 2);
+    assert(p.ranges()[0].quadCount == 20);
+    assert(p.mergeSavings() == 1);
+}
+
+void testTransformProgramAndParentBarriers() {
+    auto base = safeState();
+    auto changed = base;
+    changed.transform[4] = 0.25f;
+    BatchPlanner transform;
+    assert(transform.append(batch(0, 1, 1, 771, 1, base)));
+    assert(transform.append(batch(0, 2, 1, 771, 1, changed)));
+    assert(transform.ranges().size() == 2);
+    assert(transform.blockerCount(rendercore::MergeBlocker::Transform) == 1);
+
+    changed = base;
+    changed.shaderProgramIdentity = 90;
+    BatchPlanner program;
+    assert(program.append(batch(0, 1, 1, 771, 1, base)));
+    assert(program.append(batch(0, 2, 1, 771, 1, changed)));
+    assert(program.ranges().size() == 2);
+    assert(program.blockerCount(rendercore::MergeBlocker::Shader) == 1);
+
+    changed = base;
+    changed.parentIdentity = 91;
+    BatchPlanner parent;
+    assert(parent.append(batch(0, 1, 1, 771, 1, base)));
+    assert(parent.append(batch(0, 2, 1, 771, 1, changed)));
+    assert(parent.ranges().size() == 2);
+    assert(parent.blockerCount(rendercore::MergeBlocker::Parent) == 1);
+}
+
+void testCameraStateAndGridBarriers() {
+    auto base = safeState();
+    auto changed = base;
+    // Separate camera objects with identical parameters are equivalent.
+    BatchPlanner equivalentCameras;
+    assert(equivalentCameras.append(batch(0, 1, 1, 771, 1, base)));
+    assert(equivalentCameras.append(batch(0, 2, 1, 771, 1, changed)));
+    assert(equivalentCameras.ranges().size() == 1);
+    assert(equivalentCameras.blockerCount(rendercore::MergeBlocker::Camera) == 0);
+
+    changed.cameraState[0] = 0.25f;
+    BatchPlanner differentCameras;
+    assert(differentCameras.append(batch(0, 1, 1, 771, 1, base)));
+    assert(differentCameras.append(batch(0, 2, 1, 771, 1, changed)));
+    assert(differentCameras.ranges().size() == 2);
+    assert(differentCameras.blockerCount(rendercore::MergeBlocker::Camera) == 1);
+
+    changed = base;
+    changed.cameraStateKnown = false;
+    BatchPlanner unknownCamera;
+    assert(unknownCamera.append(batch(0, 1, 1, 771, 1, base)));
+    assert(unknownCamera.append(batch(0, 2, 1, 771, 1, changed)));
+    assert(unknownCamera.ranges().size() == 2);
+    assert(unknownCamera.blockerCount(rendercore::MergeBlocker::Camera) == 1);
+
+    changed = base;
+    changed.gridIdentity = 93;
+    changed.mergeable = false;
+    BatchPlanner grid;
+    assert(grid.append(batch(0, 1, 1, 771, 1, changed)));
+    assert(grid.append(batch(0, 2, 1, 771, 1, changed)));
+    assert(grid.ranges().size() == 2);
+    assert(grid.blockerCount(rendercore::MergeBlocker::Grid) == 1);
+}
+
+void testSignedZAndBlendAreExact() {
+    BatchPlanner p;
+    auto state = safeState();
+    assert(p.append(batch(-1, 1, 1, 771, 1, state)));
+    assert(p.append(batch(0, 2, 1, 771, 1, state)));
+    assert(p.append(batch(0, 3, 2, 771, 1, state)));
+    assert(p.ranges().size() == 3);
+    assert(p.blockerCount(rendercore::MergeBlocker::ZOrder) == 1);
+    assert(p.blockerCount(rendercore::MergeBlocker::Blend) == 1);
+    assert(p.ranges()[0].zOrder == -1);
+    assert(p.ranges()[1].zOrder == 0);
+    assert(p.ranges()[2].blendSrc == 2);
+}
+
+void testUnknownStateFailsClosed() {
+    BatchPlanner p;
+    auto state = safeState();
+    state.mergeable = false;
+    assert(p.append(batch(0, 1, 1, 771, 1, state)));
+    assert(p.append(batch(0, 2, 1, 771, 1, state)));
+    assert(p.ranges().size() == 2);
+    assert(p.mergeSavings() == 0);
+    assert(p.blockerCount(rendercore::MergeBlocker::UnknownState) == 1);
+}
+
+void testSixTextureBoundary() {
+    BatchPlanner p;
+    auto state = safeState();
+    for (std::uint32_t i = 1; i <= 7; ++i) {
+        assert(p.append(batch(0, i, 1, 771, 1, state)));
+    }
+    assert(p.ranges().size() == 2);
+    assert(p.ranges()[0].textureCount == rendercore::kMaxTexturesPerRange);
+    assert(p.ranges()[0].nativeBatchCount == 6);
+    assert(p.ranges()[1].firstNativeBatch == 6);
+    assert(p.mergeSavings() == 5);
+    assert(p.blockerCount(rendercore::MergeBlocker::TextureLimit) == 1);
+}
+
+void testAbaOrderIsPreserved() {
+    BatchPlanner p;
+    auto a = safeState();
+    auto b = a;
+    b.vertexZ = 1.f;
+    assert(p.append(batch(0, 10, 1, 771, 1, a)));
+    assert(p.append(batch(0, 20, 1, 771, 1, b)));
+    assert(p.append(batch(0, 30, 1, 771, 1, a)));
+    assert(p.ranges().size() == 3);
+    assert(p.ranges()[0].firstNativeBatch == 0);
+    assert(p.ranges()[1].firstNativeBatch == 1);
+    assert(p.ranges()[2].firstNativeBatch == 2);
+    assert(p.ranges()[0].textures[0] == 10);
+    assert(p.ranges()[1].textures[0] == 20);
+    assert(p.ranges()[2].textures[0] == 30);
+}
+
+void testInvalidInputsAreRejected() {
+    BatchPlanner p;
+    auto state = safeState();
+    assert(!p.append(batch(0, 0, 1, 771, 4, state)));
+    assert(!p.append(batch(0, 10, 1, 771, 0, state)));
+    assert(p.inputBatchCount() == 0);
+    assert(p.rejectedBatchCount() == 2);
+    assert(p.ranges().empty());
+}
+
+void testQuadTotalsUse64Bits() {
+    BatchPlanner p;
+    auto state = safeState();
+    assert(p.append(batch(0, 1, 1, 771, 0xfffffff0u, state)));
+    assert(p.append(batch(0, 2, 1, 771, 0x30u, state)));
+    assert(p.ranges().size() == 1);
+    assert(p.ranges()[0].quadCount == 0x100000020ull);
+    assert(p.inputQuadCount() == 0x100000020ull);
+}
+
+void testGlesCapabilityProbeIsAndroidOnly() {
+#if !defined(__ANDROID__)
+    static_assert(!rendercore::kGlesCapabilityProbeSupported);
+    auto const capabilities = rendercore::queryCurrentGlesCapabilities();
+    assert(!capabilities.ready);
+    assert(capabilities.version.empty());
+    assert(std::string_view(rendercore::kGlesCapabilityStatusText).find("solo en Android") != std::string_view::npos);
+#endif
+}
+
+void testExtensionParsingUsesWholeTokens() {
+    std::string_view extensions =
+        "GL_OES_element_index_uint GL_OES_vertex_array_object GL_EXT_disjoint_timer_query GL_EXT_other";
+    assert(rendercore::hasExtensionToken(
+        extensions, "GL_OES_element_index_uint"
+    ));
+    assert(rendercore::hasExtensionToken(
+        extensions, "GL_OES_vertex_array_object"
+    ));
+    assert(rendercore::hasExtensionToken(
+        extensions, "GL_EXT_disjoint_timer_query"
+    ));
+    assert(!rendercore::hasExtensionToken(
+        extensions, "GL_OES_element_index"
+    ));
+    assert(!rendercore::hasExtensionToken(
+        extensions, "GL_EXT_other_suffix"
+    ));
+    assert(!rendercore::hasExtensionToken(extensions, ""));
+    assert(!rendercore::hasExtensionToken(
+        extensions, "GL_EXT_other GL_X"
+    ));
+}
+
+void testBatchOrderTraceSummarizesZAndParents() {
+    rendercore::BatchOrderTrace trace;
+    trace.append(0, 0, 100, 0.f);
+    trace.append(3, 2, 100, 0.f);
+    trace.append(5, 2, 200, 1.f);
+    trace.append(9, -1, 200, 0.f);
+    trace.append(11, -1, 200, std::numeric_limits<float>::quiet_NaN());
+
+    auto const& d = trace.diagnostics();
+    assert(d.batchCount == 5);
+    assert(d.sequenceCount == 5);
+    assert(d.distinctZOrderCount == 3);
+    assert(d.zOrderTransitions == 2);
+    assert(d.parentTransitions == 1);
+    assert(d.distinctParentCount == 2);
+    assert(d.nonZeroVertexZCount == 1);
+    assert(d.invalidVertexZCount == 1);
+    assert(!d.zOrderNondecreasing);
+    assert(!d.sequenceTruncated);
+    assert(d.sequence[0].sourceIndex == 0);
+    assert(d.sequence[1].sourceIndex == 3);
+    assert(d.sequence[2].sourceIndex == 5);
+    assert(d.sequence[3].sourceIndex == 9);
+    assert(d.sequence[4].sourceIndex == 11);
+    assert(d.sequence[0].parentGroup == 0);
+    assert(d.sequence[2].parentGroup == 1);
+    assert(d.sequence[2].vertexZ == 1.f);
+}
+
+void testBatchOrderTraceTruncatesOnlyDisplayedSequence() {
+    rendercore::BatchOrderTrace trace;
+    for (std::uint32_t i = 0; i < 20; ++i) {
+        trace.append(i, static_cast<std::int32_t>(i % 3), 100, 0.f);
+    }
+    auto const& d = trace.diagnostics();
+    assert(d.batchCount == 20);
+    assert(d.sequenceCount == rendercore::kOrderTraceSequenceCapacity);
+    assert(d.sequenceTruncated);
+    assert(d.distinctZOrderCount == 3);
+    assert(d.distinctParentCount == 1);
+    assert(d.zOrderTransitions > 0);
+}
+
+void testBatchOrderTraceSignalsUniqueCapacity() {
+    rendercore::BatchOrderTrace trace;
+    for (std::uint32_t i = 0; i < 70; ++i) {
+        trace.append(
+            i,
+            static_cast<std::int32_t>(i),
+            static_cast<std::uintptr_t>(i + 1),
+            0.f
+        );
+    }
+    auto const& d = trace.diagnostics();
+    assert(d.batchCount == 70);
+    assert(d.distinctZOrderCount == rendercore::kOrderTraceUniqueCapacity);
+    assert(d.distinctParentCount == rendercore::kOrderTraceUniqueCapacity);
+    assert(d.uniqueCountsTruncated);
+    assert(d.sequenceTruncated);
+    assert(d.zOrderTransitions == 69);
+    assert(d.parentTransitions == 69);
+}
+
+void testClearResetsCounters() {
+    BatchPlanner p;
+    assert(!p.append(batch(0, 0, 1, 771, 1, safeState())));
+    p.clear();
+    assert(p.inputBatchCount() == 0);
+    assert(p.rejectedBatchCount() == 0);
+    assert(p.inputQuadCount() == 0);
+    assert(p.ranges().empty());
+}
+
+struct FpsSampleForTest {
+    double fps = 0.0;
+    bool paused = false;
+};
+
+void testFpsExtremesKeepFirstTiesAndIgnoreNonFinite() {
+    auto const nan = std::numeric_limits<double>::quiet_NaN();
+    std::array<FpsSampleForTest, 6> samples{{
+        {60.0}, {24.0}, {83.0}, {nan}, {24.0}, {90.0}
+    }};
+    auto const result = rendercore::findFpsExtremeIndices(
+        samples.size(),
+        [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; },
+        [](FpsSampleForTest const& sample) { return !sample.paused; }
+    );
+    assert(result.found);
+    assert(result.minimumIndex == 1);
+    assert(result.maximumIndex == 5);
+}
+
+void testFpsExtremesHandleEmptyAndInvalidWindows() {
+    std::array<FpsSampleForTest, 2> samples{{
+        {std::numeric_limits<double>::quiet_NaN()},
+        {std::numeric_limits<double>::infinity()}
+    }};
+    auto const empty = rendercore::findFpsExtremeIndices(
+        0, [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; },
+        [](FpsSampleForTest const& sample) { return !sample.paused; }
+    );
+    auto const invalid = rendercore::findFpsExtremeIndices(
+        samples.size(),
+        [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; },
+        [](FpsSampleForTest const& sample) { return !sample.paused; }
+    );
+    assert(!empty.found);
+    assert(!invalid.found);
+}
+
+
+void testFpsExtremesExcludePausedSamples() {
+    std::array<FpsSampleForTest, 5> samples{{
+        {93.1, true}, {42.0, false}, {120.0, true}, {58.5, false}, {0.8, true}
+    }};
+    auto const result = rendercore::findFpsExtremeIndices(
+        samples.size(),
+        [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; },
+        [](FpsSampleForTest const& sample) { return !sample.paused; }
+    );
+    assert(result.found);
+    assert(result.minimumIndex == 1);
+    assert(result.maximumIndex == 3);
+    assert(result.eligibleCount == 2);
+}
+
+void testFpsExtremesHaveNoResultWhenAllSamplesArePaused() {
+    std::array<FpsSampleForTest, 2> samples{{
+        {93.1, true}, {90.0, true}
+    }};
+    auto const result = rendercore::findFpsExtremeIndices(
+        samples.size(),
+        [&](std::size_t i) -> FpsSampleForTest const& { return samples[i]; },
+        [](FpsSampleForTest const& sample) { return !sample.paused; }
+    );
+    assert(!result.found);
+    assert(result.eligibleCount == 0);
+}
+
+
+void testTopScoreSelectorKeepsTwentyLargestAndStableTies() {
+    rendercore::TopScoreSelector<int, 20> selector;
+    for (int value = 0; value < 30; ++value) {
+        selector.insert(value, static_cast<double>(value));
+    }
+    assert(selector.size() == 20);
+    selector.sortDescending();
+    assert(selector.at(0).value == 29);
+    assert(selector.at(19).value == 10);
+
+    rendercore::TopScoreSelector<int, 3> tied;
+    assert(tied.insert(1, 5.0));
+    assert(tied.insert(2, 5.0));
+    assert(tied.insert(3, 5.0));
+    assert(!tied.insert(4, 5.0));
+    tied.sortDescending();
+    assert(tied.at(0).value == 1);
+    assert(tied.at(2).value == 3);
+}
+
+void testTopScoreSelectorRejectsInvalidScoresAndOrdersLargestFirst() {
+    rendercore::TopScoreSelector<int, 4> selector;
+    assert(!selector.insert(1, 0.0));
+    assert(!selector.insert(2, -1.0));
+    assert(!selector.insert(3, std::numeric_limits<double>::quiet_NaN()));
+    assert(selector.insert(4, 12.0));
+    assert(selector.insert(5, 30.0));
+    assert(selector.insert(6, 22.0));
+    selector.sortDescending();
+    assert(selector.at(0).value == 5);
+    assert(selector.at(1).value == 6);
+    assert(selector.at(2).value == 4);
+}
+
+void testTopScoreSelectorMatchesStableReferenceForLargeInput() {
+    constexpr std::size_t kCapacity = 64;
+    rendercore::TopScoreSelector<int, kCapacity> selector;
+    std::vector<std::pair<int, double>> reference;
+    reference.reserve(5000);
+
+    for (int value = 0; value < 5000; ++value) {
+        auto const score = static_cast<double>((value * 73) % 997 + 1);
+        selector.insert(value, score);
+        reference.emplace_back(value, score);
+    }
+
+    std::stable_sort(
+        reference.begin(), reference.end(),
+        [](auto const& left, auto const& right) {
+            return left.second > right.second;
+        }
+    );
+    reference.resize(kCapacity);
+    selector.sortDescending();
+
+    assert(selector.size() == kCapacity);
+    for (std::size_t i = 0; i < kCapacity; ++i) {
+        assert(selector.at(i).value == reference[i].first);
+        assert(selector.at(i).score == reference[i].second);
+    }
+}
+
+
+void testGpuTimeWindowAveragesCompletedSamples() {
+    rendercore::GpuTimeWindow window;
+    assert(window.addNanoseconds(4'000'000));
+    assert(window.addNanoseconds(6'000'000));
+    auto const result = window.consume();
+    assert(result.sampleCount == 2);
+    assert(std::abs(result.averageMilliseconds - 5.0) < 1.0e-9);
+}
+void testGpuTimeWindowRejectsInvalidSamples() {
+    rendercore::GpuTimeWindow window;
+    assert(!window.addNanoseconds(0));
+    assert(!window.addNanoseconds(
+        rendercore::GpuTimeWindow::kMaximumFrameNanoseconds + 1));
+    auto const result = window.consume();
+    assert(result.sampleCount == 0);
+    assert(result.averageMilliseconds == 0.0);
+}
+void testGpuTimeWindowConsumeStartsANewInterval() {
+    rendercore::GpuTimeWindow window;
+    assert(window.addNanoseconds(7'500'000));
+    auto const first = window.consume();
+    auto const second = window.consume();
+    assert(first.sampleCount == 1);
+    assert(std::abs(first.averageMilliseconds - 7.5) < 1.0e-9);
+    assert(second.sampleCount == 0);
+    assert(second.averageMilliseconds == 0.0);
+    assert(window.addNanoseconds(2'000'000));
+    auto const third = window.consume();
+    assert(third.sampleCount == 1);
+    assert(std::abs(third.averageMilliseconds - 2.0) < 1.0e-9);
+}
+
+void testDrawDividePacerTargetsNinetyHzFromTwoHundredFortyHz() {
+    rendercore::DrawDividePacer pacer;
+    std::size_t rendered = 0;
+    for (int i = 0; i < 240; ++i) {
+        if (pacer.shouldRender(1.0 / 240.0, 90.0)) {
+            ++rendered;
+        }
+    }
+    assert(rendered >= 89);
+    assert(rendered <= 91);
+}
+
+void testDrawDividePacerUsesPerLoopElapsedTimeWithJitter() {
+    rendercore::DrawDividePacer pacer;
+    std::size_t rendered = 0;
+    double totalElapsed = 0.0;
+
+    // 225 loop calls with alternating 300 Hz / 180 Hz intervals total
+    // approximately one second. The target follows elapsed time, not call count.
+    for (int i = 0; i < 225; ++i) {
+        auto const delta = (i % 2 == 0) ? (1.0 / 300.0) : (1.0 / 180.0);
+        totalElapsed += delta;
+        if (pacer.shouldRender(delta, 90.0)) {
+            ++rendered;
+        }
+    }
+
+    assert(totalElapsed > 0.99 && totalElapsed < 1.01);
+    assert(rendered >= 89);
+    assert(rendered <= 91);
+}
+
+void testDrawDividePacerStartsWithFullFrameAndReanchorsOnRefreshChange() {
+    rendercore::DrawDividePacer pacer;
+
+    // Even when the game loop is much faster than the display, the first
+    // director call after activation must complete a native draw.
+    assert(pacer.shouldRender(1.0 / 360.0, 90.0));
+    assert(!pacer.shouldRender(1.0 / 360.0, 90.0));
+
+    // A meaningful display-rate change begins with another complete frame.
+    assert(pacer.shouldRender(1.0 / 360.0, 120.0));
+    assert(!pacer.shouldRender(1.0 / 360.0, 120.0));
+
+    // Explicit resets (for input/pause transitions) have the same guarantee.
+    pacer.reset();
+    assert(pacer.shouldRender(1.0 / 360.0, 120.0));
+}
+
+void testDrawDividePacerFailsOpenForInvalidInputs() {
+    rendercore::DrawDividePacer pacer;
+    auto const nan = std::numeric_limits<double>::quiet_NaN();
+    auto const infinity = std::numeric_limits<double>::infinity();
+
+    assert(pacer.shouldRender(nan, 90.0));
+    assert(pacer.shouldRender(infinity, 90.0));
+    assert(pacer.shouldRender(1.0 / 90.0, nan));
+    assert(pacer.shouldRender(1.0 / 90.0, infinity));
+    assert(pacer.shouldRender(0.0, 90.0));
+    assert(pacer.shouldRender(-1.0 / 90.0, 90.0));
+    assert(pacer.shouldRender(1.0 / 90.0, 20.0));
+    assert(pacer.shouldRender(1.0 / 90.0, 1001.0));
+    assert(pacer.shouldRender(1.0 / 400.0, 400.0));
+}
+
+void testDisplaySyncPlannerAlignsAcrossDisplayRates(){
+    using rendercore::DisplaySyncPlanner; using rendercore::DrawDivideProfile;
+    constexpr std::array<double,17> rates{30,48,50,60,72,75,90,120,144,165,240,360,400,480,500,540,1000};
+    for(auto hz:rates){DisplaySyncPlanner p;auto plan=p.update(0.0,hz,DrawDivideProfile::Adaptive);
+        assert(plan.valid&&plan.targetHz>=20.0&&plan.targetHz<=60.0&&plan.targetHz<=hz&&plan.refreshAligned&&plan.refreshDivisor>=1);}
+}
+void testDisplaySyncPlannerAdaptiveGovernorStepsDownInSync(){
+    rendercore::DisplaySyncPlanner p; using rendercore::DrawDivideProfile;
+    auto plan=p.update(0.0,90.0,DrawDivideProfile::Adaptive); assert(plan.targetHz==45.0&&plan.refreshDivisor==2);
+    plan=p.update(35.0,90.0,DrawDivideProfile::Adaptive); assert(plan.targetHz==45.0);
+    plan=p.update(35.0,90.0,DrawDivideProfile::Adaptive); assert(plan.targetHz==30.0&&plan.refreshDivisor==3&&p.reductionLevel()==1);
+    for(int i=0;i<12;++i){plan=p.update(60.0,90.0,DrawDivideProfile::Adaptive);assert(plan.targetHz==30.0);}
+}
+void testDisplaySyncPlannerManualProfilesClampAndFlagCadence(){
+    rendercore::DisplaySyncPlanner p; using rendercore::DrawDivideProfile;
+    auto plan=p.update(0.0,90.0,DrawDivideProfile::NativeRefresh); assert(plan.valid&&plan.targetHz==90.0&&plan.refreshAligned);
+    plan=p.update(0.0,90.0,DrawDivideProfile::Fixed60); assert(plan.valid&&plan.targetHz==60.0&&!plan.refreshAligned);
+    plan=p.update(0.0,90.0,DrawDivideProfile::Fixed45); assert(plan.valid&&plan.targetHz==45.0&&plan.refreshAligned);
+    plan=p.update(0.0,75.0,DrawDivideProfile::Fixed45); assert(plan.valid&&plan.targetHz==45.0&&!plan.refreshAligned);
+    plan=p.update(0.0,75.0,DrawDivideProfile::Custom,60.0); assert(plan.valid&&plan.targetHz==60.0&&!plan.refreshAligned);
+    plan=p.update(0.0,75.0,DrawDivideProfile::Custom,90.0); assert(plan.valid&&plan.targetHz==75.0&&plan.clampedToDisplay);
+}
+
+void testDisplaySyncPlannerSupportsNinetyThroughFourEightyFixedProfiles() {
+    using rendercore::DisplaySyncPlanner;
+    using rendercore::DrawDivideProfile;
+    DisplaySyncPlanner planner;
+    auto plan = planner.update(0.0, 480.0, DrawDivideProfile::Fixed90);
+    assert(plan.valid && plan.targetHz == 90.0 && !plan.clampedToDisplay);
+    plan = planner.update(0.0, 480.0, DrawDivideProfile::Fixed120);
+    assert(plan.valid && plan.targetHz == 120.0 && plan.refreshAligned);
+    plan = planner.update(0.0, 480.0, DrawDivideProfile::Fixed240);
+    assert(plan.valid && plan.targetHz == 240.0 && plan.refreshAligned);
+    plan = planner.update(0.0, 480.0, DrawDivideProfile::Fixed360);
+    assert(plan.valid && plan.targetHz == 360.0 && !plan.refreshAligned);
+    plan = planner.update(0.0, 480.0, DrawDivideProfile::Fixed480);
+    assert(plan.valid && plan.targetHz == 480.0 && plan.refreshAligned);
+}
+
+void testDisplaySyncPlannerClampsHighFixedProfilesToPhysicalRefresh() {
+    using rendercore::DisplaySyncPlanner;
+    using rendercore::DrawDivideProfile;
+    DisplaySyncPlanner planner;
+    auto plan = planner.update(0.0, 60.0, DrawDivideProfile::Fixed90);
+    assert(plan.valid && plan.targetHz == 60.0 && plan.clampedToDisplay);
+    plan = planner.update(0.0, 90.0, DrawDivideProfile::Fixed120);
+    assert(plan.valid && plan.targetHz == 90.0 && plan.clampedToDisplay);
+    plan = planner.update(0.0, 120.0, DrawDivideProfile::Fixed240);
+    assert(plan.valid && plan.targetHz == 120.0 && plan.clampedToDisplay);
+    plan = planner.update(0.0, 240.0, DrawDivideProfile::Fixed360);
+    assert(plan.valid && plan.targetHz == 240.0 && plan.clampedToDisplay);
+    plan = planner.update(0.0, 360.0, DrawDivideProfile::Fixed480);
+    assert(plan.valid && plan.targetHz == 360.0 && plan.clampedToDisplay);
+}
+
+void testDisplaySyncPlannerRejectsUnsupportedRatesAndTargets(){
+    rendercore::DisplaySyncPlanner p; using rendercore::DrawDivideProfile;
+    assert(!p.update(0.0,29.9,DrawDivideProfile::Adaptive).valid);
+    assert(!p.update(0.0,1001.0,DrawDivideProfile::Adaptive).valid);
+    assert(!p.update(0.0,90.0,DrawDivideProfile::Custom,19.9).valid);
+    assert(!p.update(0.0,90.0,DrawDivideProfile::Custom,1001.0).valid);
+}
+
+void testDrawDividePacerCanTargetFortyFiveFramesFromTwoFortyCalls() {
+    rendercore::DrawDividePacer pacer;
+    std::size_t rendered = 0;
+    for (int i = 0; i < 240; ++i) {
+        if (pacer.shouldRender(1.0 / 240.0, 90.0, 45.0)) ++rendered;
+    }
+    assert(rendered >= 44);
+    assert(rendered <= 46);
+    assert(pacer.shouldRender(1.0 / 240.0, 90.0, 30.0));
+}
+
+rendercore::DrawDivideFrameContext makeEligibleDrawDivideContext() {
+    rendercore::DrawDivideFrameContext context{};
+    context.enabled = true;
+    context.inGameplay = true;
+    context.cachedSceneReady = true;
+    context.sceneSupportsReplay = true;
+    context.sceneVisible = true;
+    context.directorFrame = 200;
+    context.elapsedSeconds = 1.0 / 240.0;
+    context.refreshHz = 90.0;
+    context.targetHz = 45.0;
+    return context;
+}
+
+void testDrawDivideFrameGateRequiresWarmupAndCachedScene() {
+    rendercore::DrawDivideFrameGate gate;
+    auto context = makeEligibleDrawDivideContext();
+    context.directorFrame = 149;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.directorFrame = 150;
+    context.cachedSceneReady = false;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.cachedSceneReady = true;
+    assert(!gate.shouldReplayCachedScene(context)); // first eligible frame anchors
+    context.sceneVisible = false;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.sceneVisible = true;
+    assert(!gate.shouldReplayCachedScene(context));
+}
+
+void testDrawDivideFrameGateFailsOpenOutsideSafeGameplayStates() {
+    rendercore::DrawDivideFrameGate gate;
+    auto context = makeEligibleDrawDivideContext();
+    assert(!gate.shouldReplayCachedScene(context)); // first frame is complete
+    context.paused = true;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.paused = false;
+    context.sceneTransitionPending = true;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.sceneTransitionPending = false;
+    context.interactionCooldown = true;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.interactionCooldown = false;
+    context.forceFullDraw = true;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.forceFullDraw = false;
+    context.sceneSupportsReplay = false;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.sceneSupportsReplay = true;
+    context.sceneVisible = false;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.sceneVisible = true;
+    context.inGameplay = false;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.inGameplay = true;
+    context.enabled = false;
+    assert(!gate.shouldReplayCachedScene(context));
+}
+
+void testDrawDivideFrameGateReplaysAtFortyFiveHzFromTwoFortyHzLoop() {
+    rendercore::DrawDivideFrameGate gate;
+    auto context = makeEligibleDrawDivideContext();
+    std::size_t drawn = 0;
+    std::size_t replayed = 0;
+    for (int i = 0; i < 240; ++i) {
+        context.directorFrame = static_cast<unsigned int>(200 + i);
+        if (gate.shouldReplayCachedScene(context)) ++replayed;
+        else ++drawn;
+    }
+    assert(drawn >= 44 && drawn <= 46);
+    assert(replayed >= 194 && replayed <= 196);
+    assert(drawn + replayed == 240);
+}
+
+void testDrawDivideFrameGateHandlesThirtySevenPointFiveHzOnSixtyHzLoop() {
+    rendercore::DrawDivideFrameGate gate;
+    auto context = makeEligibleDrawDivideContext();
+    context.refreshHz = 75.0;
+    context.targetHz = 37.5;
+    context.elapsedSeconds = 1.0 / 60.0;
+    std::size_t drawn = 0;
+    std::size_t replayed = 0;
+    for (int i = 0; i < 600; ++i) {
+        context.directorFrame = static_cast<unsigned int>(200 + i);
+        if (gate.shouldReplayCachedScene(context)) ++replayed;
+        else ++drawn;
+    }
+    assert(drawn >= 370 && drawn <= 380);
+    assert(replayed + drawn == 600);
+}
+
+void testDrawDivideFrameGateReanchorsAfterInputAndHitch() {
+    rendercore::DrawDivideFrameGate gate;
+    auto context = makeEligibleDrawDivideContext();
+    assert(!gate.shouldReplayCachedScene(context));
+    bool replayed = false;
+    for (int i = 0; i < 8 && !replayed; ++i) {
+        replayed = gate.shouldReplayCachedScene(context);
+    }
+    assert(replayed);
+
+    context.forceFullDraw = true;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.forceFullDraw = false;
+    assert(!gate.shouldReplayCachedScene(context));
+    replayed = false;
+    for (int i = 0; i < 8 && !replayed; ++i) {
+        replayed = gate.shouldReplayCachedScene(context);
+    }
+    assert(replayed);
+
+    context.elapsedSeconds = 0.2;
+    assert(!gate.shouldReplayCachedScene(context)); // hitch forces a complete draw
+    context.elapsedSeconds = 1.0 / 240.0;
+    bool replayedAfterHitch = false;
+    for (int i = 0; i < 8 && !replayedAfterHitch; ++i) {
+        replayedAfterHitch = gate.shouldReplayCachedScene(context);
+    }
+    assert(replayedAfterHitch); // replay resumes after the target interval accrues
+}
+
+void testDrawDivideFrameGateFailsOpenForInvalidPacingValues() {
+    rendercore::DrawDivideFrameGate gate;
+    auto context = makeEligibleDrawDivideContext();
+    assert(!gate.shouldReplayCachedScene(context));
+    context.elapsedSeconds = 0.0;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.elapsedSeconds = -1.0;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.elapsedSeconds = 1.0 / 240.0;
+    context.refreshHz = 0.0;
+    assert(!gate.shouldReplayCachedScene(context));
+    context.refreshHz = 90.0;
+    context.targetHz = 1001.0;
+    assert(!gate.shouldReplayCachedScene(context));
+}
+
+void testDrawDividePacerAcceptsOneThousandFpsCustomTarget() {
+    rendercore::DrawDividePacer pacer;
+    assert(pacer.shouldRender(1.0 / 1000.0, 1000.0, 1000.0));
+    assert(pacer.shouldRender(1.0 / 1000.0, 1000.0, 1000.0));
+}
+
+void testAstralDivinityProfileMatchesOnlyItsOfficialLevelId() {
+    using rendercore::shouldEnableAstralDivinityUltraLdm;
+    assert(shouldEnableAstralDivinityUltraLdm(58811846, true));
+    assert(!shouldEnableAstralDivinityUltraLdm(58811846, false));
+    assert(!shouldEnableAstralDivinityUltraLdm(58811847, true));
+    assert(!shouldEnableAstralDivinityUltraLdm(0, true));
+}
+
+void testAdaptiveGlowBudgetScalesOnlyDenseLevelsAndStaysBounded() {
+    using rendercore::effectiveGlowBudget;
+    assert(effectiveGlowBudget(20, 49999, true) == 20);
+    assert(effectiveGlowBudget(20, 50000, true) == 40);
+    assert(effectiveGlowBudget(20, 150000, false) == 20);
+    assert(effectiveGlowBudget(40, 150000, true) == 64);
+    assert(effectiveGlowBudget(100, 150000, true) == 64);
+    assert(effectiveGlowBudget(0, 150000, true) == 0);
+    assert(effectiveGlowBudget(20, 49999, true, true) == 40);
+    assert(effectiveGlowBudget(20, 50000, true, true) == 64);
+    assert(effectiveGlowBudget(0, 150000, true, true) == 0);
+}
+
+void testMaximumPowerPresetsReduceParticleAndShaderWork() {
+    using rendercore::DevicePerformanceTier;
+    using rendercore::maximumPowerPreset;
+    auto const low = maximumPowerPreset(DevicePerformanceTier::Low);
+    auto const medium = maximumPowerPreset(DevicePerformanceTier::Medium);
+    auto const high = maximumPowerPreset(DevicePerformanceTier::High);
+    assert(low.shaderLayerScale == 0.30 && low.particleCap == 16 && low.particleUpdateInterval == 4);
+    assert(medium.shaderLayerScale == 0.42 && medium.particleCap == 24 && medium.particleUpdateInterval == 3);
+    assert(high.shaderLayerScale == 0.58 && high.particleCap == 48 && high.particleUpdateInterval == 3);
+    assert(rendercore::shouldEnableShaderRenderTargetCap(false, true, true, false));
+    assert(!rendercore::shouldEnableShaderRenderTargetCap(false, true, false, false));
+    assert(!rendercore::shouldEnableShaderRenderTargetCap(false, false, true, false));
+    assert(rendercore::shouldEnableShaderRenderTargetCap(true, false, false, false));
+    assert(!rendercore::shouldEnableShaderRenderTargetCap(true, true, true, true));
+}
+
+void testDrawDivideSnapshotGeometryTracksViewportAndLogicalWindow() {
+    using rendercore::DrawDivideSnapshotGeometry;
+    using rendercore::sameDrawDivideSnapshotGeometry;
+    DrawDivideSnapshotGeometry const original{0, 0, 1080, 2400, 360.f, 800.f};
+    assert(rendercore::isValidDrawDivideSnapshotGeometry(original));
+    assert(sameDrawDivideSnapshotGeometry(original, original));
+    auto shiftedX = original; shiftedX.viewportX = 12;
+    assert(!sameDrawDivideSnapshotGeometry(original, shiftedX));
+    auto shiftedY = original; shiftedY.viewportY = 8;
+    assert(!sameDrawDivideSnapshotGeometry(original, shiftedY));
+    auto resizedViewport = original; resizedViewport.viewportWidth = 2400; resizedViewport.viewportHeight = 1080;
+    assert(!sameDrawDivideSnapshotGeometry(original, resizedViewport));
+    auto resizedLogicalWindow = original; resizedLogicalWindow.logicalWidth = 400.f; resizedLogicalWindow.logicalHeight = 900.f;
+    assert(!sameDrawDivideSnapshotGeometry(original, resizedLogicalWindow));
+}
+
+void testDrawDivideSnapshotGeometryRejectsInvalidValuesAndAllowsFloatNoise() {
+    using rendercore::DrawDivideSnapshotGeometry;
+    using rendercore::isValidDrawDivideSnapshotGeometry;
+    using rendercore::sameDrawDivideSnapshotGeometry;
+    DrawDivideSnapshotGeometry const original{-4, 2, 1920, 1080, 640.f, 360.f};
+    auto rounded = original; rounded.logicalWidth += 0.005f; rounded.logicalHeight -= 0.005f;
+    assert(sameDrawDivideSnapshotGeometry(original, rounded));
+    auto changedBeyondTolerance = original; changedBeyondTolerance.logicalWidth += 0.02f;
+    assert(!sameDrawDivideSnapshotGeometry(original, changedBeyondTolerance));
+    auto invalidPixels = original; invalidPixels.viewportWidth = 0;
+    assert(!isValidDrawDivideSnapshotGeometry(invalidPixels));
+    auto invalidLogicalSize = original; invalidLogicalSize.logicalHeight = 0.f;
+    assert(!isValidDrawDivideSnapshotGeometry(invalidLogicalSize));
+    auto nonFiniteLogicalSize = original; nonFiniteLogicalSize.logicalWidth = std::numeric_limits<float>::infinity();
+    assert(!isValidDrawDivideSnapshotGeometry(nonFiniteLogicalSize));
+}
+void testDrawDividePacerFailsOpenAndResetsAfterHitch() {
+    rendercore::DrawDividePacer pacer;
+    assert(pacer.shouldRender(1.0 / 60.0, 90.0));
+    assert(!pacer.shouldRender(1.0 / 360.0, 90.0));
+    assert(pacer.shouldRender(0.2, 90.0));
+    assert(pacer.shouldRender(1.0 / 60.0, 0.0));
+}
+
+void testCpuPhaseWindowAveragesAndTracksPeak() {
+    rendercore::CpuPhaseWindow window;
+    assert(window.addMilliseconds(1.0));
+    assert(window.addMilliseconds(3.0));
+    auto const result = window.consume();
+    assert(result.sampleCount == 2);
+    assert(std::abs(result.averageMilliseconds - 2.0) < 0.0001);
+    assert(std::abs(result.peakMilliseconds - 3.0) < 0.0001);
+}
+
+void testCpuPhaseWindowRejectsInvalidSamples() {
+    rendercore::CpuPhaseWindow window;
+    assert(!window.addMilliseconds(0.0));
+    assert(!window.addMilliseconds(-1.0));
+    assert(!window.addMilliseconds(std::numeric_limits<double>::quiet_NaN()));
+    assert(!window.addMilliseconds(std::numeric_limits<double>::infinity()));
+    assert(window.addMilliseconds(2.0));
+    auto const result = window.consume();
+    assert(result.sampleCount == 1);
+    assert(std::abs(result.averageMilliseconds - 2.0) < 0.0001);
+}
+
+void testCpuPhaseWindowConsumeStartsANewInterval() {
+    rendercore::CpuPhaseWindow window;
+    assert(window.addMilliseconds(4.0));
+    auto const first = window.consume();
+    assert(first.sampleCount == 1);
+    auto const empty = window.consume();
+    assert(empty.sampleCount == 0);
+    assert(empty.averageMilliseconds == 0.0);
+    assert(empty.peakMilliseconds == 0.0);
+    assert(window.addMilliseconds(6.0));
+    auto const second = window.consume();
+    assert(second.sampleCount == 1);
+    assert(std::abs(second.averageMilliseconds - 6.0) < 0.0001);
+}
+
+
+void testGpuRegionProbeAttemptGateIsSingleShot() {
+    using rendercore::shouldAttemptGpuRegionProbe;
+    assert(shouldAttemptGpuRegionProbe(true, false, false));
+    assert(!shouldAttemptGpuRegionProbe(false, false, false));
+    assert(!shouldAttemptGpuRegionProbe(true, true, false));
+    assert(!shouldAttemptGpuRegionProbe(true, false, true));
+
+    for (bool capture : {false, true}) {
+        for (bool sceneWide : {false, true}) {
+            for (bool attempted : {false, true}) {
+                auto const expected = capture && !sceneWide && !attempted;
+                assert(shouldAttemptGpuRegionProbe(capture, sceneWide, attempted) == expected);
+            }
+        }
+    }
+}
+
+void testGpuBatchProbeRotatesStableIndices() {
+    using rendercore::gpuBatchProbeIndex;
+    using rendercore::isGpuBatchProbeIndex;
+    assert(gpuBatchProbeIndex(0, 3) == 0);
+    assert(gpuBatchProbeIndex(1, 3) == 1);
+    assert(gpuBatchProbeIndex(2, 3) == 2);
+    assert(gpuBatchProbeIndex(3, 3) == 0);
+    assert(gpuBatchProbeIndex(4, 3) == 1);
+    assert(isGpuBatchProbeIndex(1, 1, 3));
+    assert(!isGpuBatchProbeIndex(0, 1, 3));
+}
+
+void testGpuBatchProbeCoversOneHundredTwelveStableIndices() {
+    using rendercore::gpuBatchProbeIndex;
+    using rendercore::isGpuBatchProbeIndex;
+    using rendercore::kGpuBatchProfileCapacity;
+    assert(kGpuBatchProfileCapacity == 112);
+    assert(gpuBatchProbeIndex(0, 112) == 0);
+    assert(gpuBatchProbeIndex(7, 112) == 7);
+    assert(gpuBatchProbeIndex(8, 112) == 8);
+    assert(gpuBatchProbeIndex(111, 112) == 111);
+    assert(gpuBatchProbeIndex(112, 112) == 0);
+    assert(gpuBatchProbeIndex(113, 112) == 1);
+    assert(isGpuBatchProbeIndex(111, 111, 112));
+    assert(!isGpuBatchProbeIndex(112, 0, 112));
+}
+
+void testGpuBatchProbeSequenceAdvancesOnlyOnEligibleFrames() {
+    using rendercore::gpuBatchProbeIndex;
+    std::uint64_t batchSequence = 0;
+    std::array<std::size_t, 7> selected{};
+    std::size_t selectedCount = 0;
+    // Scene-wide sample frame zero is excluded; the first eligible frame
+    // still selects B0 because it owns an independent sequence.
+    for (std::uint64_t frame = 0; frame < 8; ++frame) {
+        if ((frame % 8u) == 0u) continue;
+        selected[selectedCount++] = gpuBatchProbeIndex(batchSequence++, 112);
+    }
+    assert(selectedCount == selected.size());
+    for (std::size_t i = 0; i < selected.size(); ++i) {
+        assert(selected[i] == i);
+    }
+}
+
+void testGpuBatchProbeRejectsEmptyAndOutOfRangeTargets() {
+    using rendercore::gpuBatchProbeIndex;
+    using rendercore::isGpuBatchProbeIndex;
+    using rendercore::kNoGpuBatchProfileIndex;
+    assert(gpuBatchProbeIndex(0, 0) == kNoGpuBatchProfileIndex);
+    assert(!isGpuBatchProbeIndex(0, kNoGpuBatchProfileIndex, 0));
+    assert(!isGpuBatchProbeIndex(3, 0, 3));
+    assert(!isGpuBatchProbeIndex(0, 3, 3));
+}
+
+
+void testGpuBatchMetadataRecognizesStableSnapshots() {
+    rendercore::GpuBatchMetadata const empty{};
+    assert(rendercore::sameGpuBatchWorkload(empty, empty));
+
+    rendercore::GpuBatchMetadata snapshot{};
+    snapshot.nodeIdentity = 0x1234u;
+    snapshot.quadCount = 120;
+    snapshot.atlasCapacity = 256;
+    snapshot.childCount = 4;
+    snapshot.descendantCount = 83;
+    snapshot.textureName = 7;
+    snapshot.textureWidthPixels = 1024;
+    snapshot.textureHeightPixels = 512;
+    snapshot.visible = true;
+    snapshot.hasAtlas = true;
+    snapshot.hasTexture = true;
+    assert(rendercore::sameGpuBatchWorkload(snapshot, snapshot));
+}
+
+void testGpuBatchMetadataSeparatesDifferentNodesAndWorkloads() {
+    rendercore::GpuBatchMetadata base{};
+    base.nodeIdentity = 0x1234u;
+    base.quadCount = 120;
+    base.atlasCapacity = 256;
+    base.childCount = 4;
+    base.descendantCount = 83;
+    base.textureName = 7;
+    base.textureWidthPixels = 1024;
+    base.textureHeightPixels = 512;
+    base.visible = true;
+    base.hasAtlas = true;
+    base.hasTexture = true;
+
+    auto changed = base;
+    changed.nodeIdentity++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.quadCount++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.atlasCapacity++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.childCount++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.descendantCount++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.textureName++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.textureWidthPixels++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.textureHeightPixels++;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.visible = false;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.hasAtlas = false;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+    changed = base;
+    changed.hasTexture = false;
+    assert(!rendercore::sameGpuBatchWorkload(base, changed));
+}
+
+void testGpuBatchMetadataDefaultsDoNotAliasRealBatch() {
+    rendercore::GpuBatchMetadata const empty{};
+    auto populated = empty;
+    populated.nodeIdentity = 0x1u;
+    assert(!rendercore::sameGpuBatchWorkload(empty, populated));
+}
+
+void testVisibilityRemainderSubtractsMeasuredPhases() {
+    auto const other = rendercore::visibilityRemainderMilliseconds(
+        9.0, 3.0, 1.0, 2.0, 1.0
+    );
+    assert(std::abs(other - 2.0) < 0.0001);
+}
+
+void testVisibilityRemainderIgnoresInvalidPhaseTimes() {
+    auto const other = rendercore::visibilityRemainderMilliseconds(
+        10.0, 2.0, -1.0,
+        std::numeric_limits<double>::quiet_NaN(),
+        3.0
+    );
+    assert(std::abs(other - 5.0) < 0.0001);
+}
+
+void testVisibilityRemainderNeverReturnsNegativeOrNonFinite() {
+    using limits = std::numeric_limits<double>;
+    assert(rendercore::visibilityRemainderMilliseconds(
+        4.0, 3.0, 2.0, 1.0, 1.0
+    ) == 0.0);
+    assert(rendercore::visibilityRemainderMilliseconds(
+        0.0, 0.0, 0.0, 0.0, 0.0
+    ) == 0.0);
+    assert(rendercore::visibilityRemainderMilliseconds(
+        limits::quiet_NaN(), 0.0, 0.0, 0.0, 0.0
+    ) == 0.0);
+    assert(rendercore::visibilityRemainderMilliseconds(
+        limits::infinity(), 0.0, 0.0, 0.0, 0.0
+    ) == 0.0);
+}
+
+
+void testParticleCullViewportProbeSchedule() {
+    using rendercore::shouldProbeParticleCullViewport;
+    assert(!shouldProbeParticleCullViewport(0));
+    assert(shouldProbeParticleCullViewport(1));
+    assert(!shouldProbeParticleCullViewport(2));
+    assert(!shouldProbeParticleCullViewport(3));
+    assert(shouldProbeParticleCullViewport(4));
+    assert(!shouldProbeParticleCullViewport(5));
+    assert(!shouldProbeParticleCullViewport(7));
+    assert(shouldProbeParticleCullViewport(8));
+    assert(shouldProbeParticleCullViewport(12));
+    assert(shouldProbeParticleCullViewport(112));
+}
+
+void testParticleCullAffineBoundsMatchFourCornerOracle() {
+    using rendercore::ParticleCullBounds;
+    using rendercore::ParticleCullBasis;
+    using rendercore::ParticleCullPositionMode;
+    using rendercore::ParticleCullViewport;
+
+    struct ParticlePoint {
+        double x;
+        double y;
+        double size;
+    };
+    constexpr std::array<ParticlePoint, 4> particles{{
+        {-80.0, 25.0, 12.0},
+        {-15.0, -40.0, 20.0},
+        {38.0, 65.0, 8.0},
+        {62.0, -10.0, 15.0}
+    }};
+
+    double left = std::numeric_limits<double>::infinity();
+    double right = -std::numeric_limits<double>::infinity();
+    double bottom = std::numeric_limits<double>::infinity();
+    double top = -std::numeric_limits<double>::infinity();
+    ParticleCullBounds bounds;
+    for (auto const& particle : particles) {
+        auto const pad = std::abs(particle.size) * 0.7072;
+        left = std::min(left, particle.x - pad);
+        right = std::max(right, particle.x + pad);
+        bottom = std::min(bottom, particle.y - pad);
+        top = std::max(top, particle.y + pad);
+        assert(bounds.include(
+            particle.x, particle.y, 0.0, 0.0, particle.size,
+            ParticleCullPositionMode::Grouped, 0.0, 0.0
+        ));
+    }
+
+    // Exercise identity, rotation, reflection, non-uniform scale and shear.
+    constexpr std::array<ParticleCullBasis, 8> transforms{{
+        {0.0, 0.0, 1.0, 0.0, 0.0, 1.0},
+        {20.0, -10.0, 0.0, 1.0, -1.0, 0.0},
+        {-30.0, 15.0, 0.7071067811865476, 0.7071067811865476,
+            -0.7071067811865476, 0.7071067811865476},
+        {11.0, 7.0, -1.25, 0.0, 0.0, 0.75},
+        {-5.0, -17.0, 1.5, 0.25, -0.4, 0.8},
+        {35.0, 21.0, 0.5, -1.0, 0.75, 0.25},
+        {-42.0, 8.0, -0.6, -0.8, 1.1, -0.3},
+        {6.0, -26.0, 2.0, 0.0, 1.25, 0.5}
+    }};
+
+    ParticleCullViewport const viewport{-35.0, -30.0, 55.0, 50.0, true};
+    constexpr double margin = 1.75;
+    for (auto const& basis : transforms) {
+        double const cornerX[4] = {
+            basis.originX + left * basis.xAxisX + bottom * basis.yAxisX,
+            basis.originX + right * basis.xAxisX + bottom * basis.yAxisX,
+            basis.originX + left * basis.xAxisX + top * basis.yAxisX,
+            basis.originX + right * basis.xAxisX + top * basis.yAxisX
+        };
+        double const cornerY[4] = {
+            basis.originY + left * basis.xAxisY + bottom * basis.yAxisY,
+            basis.originY + right * basis.xAxisY + bottom * basis.yAxisY,
+            basis.originY + left * basis.xAxisY + top * basis.yAxisY,
+            basis.originY + right * basis.xAxisY + top * basis.yAxisY
+        };
+        auto const oldLeft = *std::min_element(std::begin(cornerX), std::end(cornerX));
+        auto const oldRight = *std::max_element(std::begin(cornerX), std::end(cornerX));
+        auto const oldBottom = *std::min_element(std::begin(cornerY), std::end(cornerY));
+        auto const oldTop = *std::max_element(std::begin(cornerY), std::end(cornerY));
+        bool const oracleIntersects = !(
+            oldRight < viewport.left - margin
+            || oldLeft > viewport.right + margin
+            || oldTop < viewport.bottom - margin
+            || oldBottom > viewport.top + margin
+        );
+        bool const oracleOutside = !oracleIntersects;
+
+        assert(bounds.intersectsViewport(basis, viewport, margin) == oracleIntersects);
+        assert(bounds.completelyOutside(basis, viewport, margin) == oracleOutside);
+    }
+}
+
+void testParticleCullStrideNeverMissesIntersectingParticles() {
+    using rendercore::ParticleCullBasis;
+    using rendercore::ParticleCullBounds;
+    using rendercore::ParticleCullPositionMode;
+    using rendercore::ParticleCullViewport;
+    using rendercore::shouldProbeParticleCullViewport;
+
+    ParticleCullBasis const basis{};
+    ParticleCullViewport const viewport{0.0, 0.0, 100.0, 100.0, true};
+
+    // Put one visible particle at every possible position in a 32-particle
+    // sequence. The stride must never let the final culling decision skip it.
+    for (std::uint32_t visibleIndex = 0; visibleIndex < 32; ++visibleIndex) {
+        ParticleCullBounds bounds;
+        bool earlyVisible = false;
+        for (std::uint32_t i = 0; i < 32; ++i) {
+            double const x = i == visibleIndex ? 50.0 : -500.0;
+            assert(bounds.include(
+                x, 50.0, 0.0, 0.0, 4.0,
+                ParticleCullPositionMode::Grouped, 0.0, 0.0
+            ));
+            auto const scanned = i + 1;
+            if (shouldProbeParticleCullViewport(scanned)
+                && bounds.intersectsViewport(basis, viewport, 0.0)) {
+                earlyVisible = true;
+                break;
+            }
+        }
+        assert(earlyVisible || !bounds.completelyOutside(basis, viewport, 0.0));
+    }
+
+    // A fully offscreen system is still rejected; only its expensive viewport
+    // transform checks are sampled less frequently.
+    ParticleCullBounds offscreen;
+    std::uint32_t probes = 0;
+    for (std::uint32_t i = 1; i <= 32; ++i) {
+        assert(offscreen.include(
+            -500.0, 50.0, 0.0, 0.0, 4.0,
+            ParticleCullPositionMode::Grouped, 0.0, 0.0
+        ));
+        if (shouldProbeParticleCullViewport(i)) {
+            ++probes;
+            assert(!offscreen.intersectsViewport(basis, viewport, 0.0));
+        }
+    }
+    assert(probes == 9);
+    assert(offscreen.completelyOutside(basis, viewport, 0.0));
+}
+
+void testParticleCullAffineBoundsHandlesLargeCancellationConservatively() {
+    rendercore::ParticleCullBounds bounds;
+    using mode = rendercore::ParticleCullPositionMode;
+    assert(bounds.include(1.0e12, 1.0e12, 0.0, 0.0, 64.0, mode::Grouped, 0.0, 0.0));
+    assert(bounds.include(1.0e12 + 128.0, 1.0e12 - 96.0, 0.0, 0.0, 32.0, mode::Grouped, 0.0, 0.0));
+
+    rendercore::ParticleCullBasis const basis{
+        -1.0e12, -1.0e12, 1.0000000000000002, 0.0, 0.0, 1.0
+    };
+    // The viewport starts exactly at the lower edge from the four-corner
+    // reference calculation. Outward error padding must keep this visible.
+    rendercore::ParticleCullViewport const viewport{
+        -45.260498046875, -118.63037109375,
+        150.630615234375, 45.2607421875, true
+    };
+    assert(bounds.intersectsViewport(basis, viewport, 0.0));
+    assert(!bounds.completelyOutside(basis, viewport, 0.0));
+}
+
+void testParticleCullBoundsGroupedParticlesFullyOffscreen(){
+ rendercore::ParticleCullBounds b;assert(b.include(-400,50,0,0,12,rendercore::ParticleCullPositionMode::Grouped,0,0));
+ rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(b.completelyOutside(a,v,0));
+}
+void testParticleCullBoundsKeepsIntersectingParticles(){
+ rendercore::ParticleCullBounds b;assert(b.include(-6,50,0,0,12,rendercore::ParticleCullPositionMode::Grouped,0,0));
+ rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(!b.completelyOutside(a,v,0));
+}
+void testParticleCullBoundsRebasesRelativeParticles(){
+ rendercore::ParticleCullBounds b;assert(b.include(80,50,80,50,4,rendercore::ParticleCullPositionMode::Relative,260,50));
+ rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(b.completelyOutside(a,v,0));
+}
+void testParticleCullBoundsRebasesFreeParticles(){
+ rendercore::ParticleCullBounds b;assert(b.include(80,50,80,50,4,rendercore::ParticleCullPositionMode::Free,300,50));
+ rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(b.completelyOutside(a,v,0));
+}
+void testParticleCullBoundsProtectsRotatedQuadCorners(){
+ rendercore::ParticleCullBounds b;assert(b.include(-6.8,50,0,0,10,rendercore::ParticleCullPositionMode::Grouped,0,0));
+ rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(!b.completelyOutside(a,v,0));
+}
+void testParticleCullBoundsFailsOpenForInvalidDataAndTransforms(){
+ rendercore::ParticleCullBounds bad;assert(!bad.include(std::numeric_limits<double>::quiet_NaN(),0,0,0,8,rendercore::ParticleCullPositionMode::Grouped,0,0));
+ rendercore::ParticleCullBasis a{};rendercore::ParticleCullViewport v{0,0,100,100,true};assert(!bad.completelyOutside(a,v,0));
+ rendercore::ParticleCullBounds good;assert(good.include(-400,50,0,0,8,rendercore::ParticleCullPositionMode::Grouped,0,0));
+ a.xAxisX=std::numeric_limits<double>::infinity();assert(!good.completelyOutside(a,v,0));
+ a={};v.valid=false;assert(!good.completelyOutside(a,v,0));
+}
+
+void testParticleCullBoundsCanStopAtFirstViewportIntersection() {
+    rendercore::ParticleCullBounds bounds;
+    assert(bounds.include(45, 50, 0, 0, 12, rendercore::ParticleCullPositionMode::Grouped, 0, 0));
+    rendercore::ParticleCullBasis const basis{};
+    rendercore::ParticleCullViewport const viewport{0, 0, 100, 100, true};
+    assert(bounds.intersectsViewport(basis, viewport, 0));
+    assert(!bounds.completelyOutside(basis, viewport, 0));
+}
+void testDirtySubtreeGateSkipsOnlyVerifiedCleanBatchedNodes() {
+    rendercore::DirtySubtreeState state;
+    assert(!state.shouldSkip(false,true,false));
+    assert(!state.shouldSkip(true,false,false));
+    assert(!state.shouldSkip(true,true,true));
+    assert(!state.shouldSkip(true,true,false));
+    state.beginTraversal();
+    assert(state.shouldSkip(true,true,false));
+}
+void testDirtySubtreeStatePropagatesNewlyDirtyBranchesOnce() {
+    rendercore::DirtySubtreeState child, parent;
+    assert(child.markDirty());
+    assert(parent.markDirty());
+    assert(!child.markDirty());
+    assert(!parent.markDirty());
+}
+void testDirtySubtreeStateResetsPropagationAfterTraversal() {
+    rendercore::DirtySubtreeState state;
+    assert(state.markDirty());
+    state.beginTraversal();
+    assert(!state.dirty && !state.ancestorsMarked);
+    assert(state.markDirty());
+    assert(state.dirty && state.ancestorsMarked);
+}
+void testDirtySubtreeStateReprimesAfterParentChange() {
+    rendercore::DirtySubtreeState state;
+    assert(state.markDirty());
+    state.beginTraversal();
+    state.resetForPrime();
+    assert(state.dirty && !state.ancestorsMarked);
+    assert(state.markDirty());
+}
+
+void testCleanSubtreeOptimizationEnablesForMaximumPowerMode() {
+    assert(rendercore::shouldEnableCleanSpriteSubtreeOptimization(false, true, false));
+}
+
+void testCleanSubtreeOptimizationCanBeEnabledManually() {
+    assert(rendercore::shouldEnableCleanSpriteSubtreeOptimization(true, false, false));
+}
+
+void testCleanSubtreeOptimizationStaysOffInStabilityByDefault() {
+    assert(!rendercore::shouldEnableCleanSpriteSubtreeOptimization(false, false, false));
+}
+
+void testCleanSubtreeOptimizationFailsOpenAfterTrackerFault() {
+    assert(!rendercore::shouldEnableCleanSpriteSubtreeOptimization(true, true, true));
+}
+
+void testCollapsedQuadRunFilterPreservesAtlasOrder() {
+    std::array<rendercore::BatchQuadRun, rendercore::kBatchQuadFilterMaxRuns> runs{};
+    std::array<bool, 8> collapsed{{false, false, true, true, false, false, true, false}};
+    auto const scan = rendercore::buildCollapsedQuadRuns(
+        static_cast<std::uint32_t>(collapsed.size()),
+        [&collapsed](std::uint32_t index) { return collapsed[index]; },
+        runs
+    );
+    assert(!scan.tooFragmented);
+    assert(scan.visible == 5);
+    assert(scan.hidden == 3);
+    assert(scan.runCount == 3);
+    assert(runs[0].start == 0 && runs[0].count == 2);
+    assert(runs[1].start == 4 && runs[1].count == 2);
+    assert(runs[2].start == 7 && runs[2].count == 1);
+}
+
+void testCollapsedQuadRunFilterRequiresMeaningfulSavings() {
+    std::array<rendercore::BatchQuadRun, rendercore::kBatchQuadFilterMaxRuns> runs{};
+    auto const enough = rendercore::buildCollapsedQuadRuns(
+        256, [](std::uint32_t index) { return index < 64; }, runs
+    );
+    assert(rendercore::shouldFilterCollapsedQuadRuns(256, enough));
+    auto const tooFew = rendercore::buildCollapsedQuadRuns(
+        256, [](std::uint32_t index) { return index < 31; }, runs
+    );
+    assert(!rendercore::shouldFilterCollapsedQuadRuns(256, tooFew));
+    auto const tooSmall = rendercore::buildCollapsedQuadRuns(
+        128, [](std::uint32_t index) { return index < 64; }, runs
+    );
+    assert(!rendercore::shouldFilterCollapsedQuadRuns(128, tooSmall));
+
+    auto const twoRunsEnough = rendercore::buildCollapsedQuadRuns(
+        256,
+        [](std::uint32_t index) { return index < 80 || (index >= 180 && index < 240); },
+        runs
+    );
+    assert(twoRunsEnough.runCount == 2 && twoRunsEnough.hidden == 140);
+    assert(rendercore::shouldFilterCollapsedQuadRuns(256, twoRunsEnough));
+
+    auto const twoRunsTooFew = rendercore::buildCollapsedQuadRuns(
+        256,
+        [](std::uint32_t index) { return index < 40 || (index >= 160 && index < 190); },
+        runs
+    );
+    assert(twoRunsTooFew.runCount == 2 && twoRunsTooFew.hidden == 70);
+    assert(!rendercore::shouldFilterCollapsedQuadRuns(256, twoRunsTooFew));
+}
+
+void testCollapsedQuadRunFilterFailsOpenWhenTooFragmented() {
+    std::array<rendercore::BatchQuadRun, rendercore::kBatchQuadFilterMaxRuns> runs{};
+    auto const scan = rendercore::buildCollapsedQuadRuns(
+        512, [](std::uint32_t index) { return (index & 1u) != 0; }, runs
+    );
+    assert(scan.tooFragmented);
+    assert(!rendercore::shouldFilterCollapsedQuadRuns(512, scan));
+}
+
+void testCollapsedQuadRunFilterCanRemoveEntirelyEmptyAtlas() {
+    std::array<rendercore::BatchQuadRun, rendercore::kBatchQuadFilterMaxRuns> runs{};
+    auto const scan = rendercore::buildCollapsedQuadRuns(
+        512, [](std::uint32_t) { return true; }, runs
+    );
+    assert(!scan.tooFragmented);
+    assert(scan.visible == 0 && scan.hidden == 512);
+    assert(scan.runCount == 0);
+    assert(rendercore::shouldFilterCollapsedQuadRuns(512, scan));
+}
+
+
+void testDegenerateQuadFilterDetectsZeroWidthGeometry() {
+    using Position = rendercore::BatchQuadPosition;
+    assert(rendercore::isDegenerateBatchQuad(
+        Position{0.0, 1.0, 0.0}, Position{0.0, 0.0, 0.0},
+        Position{0.0, 1.0, 0.0}, Position{0.0, 0.0, 0.0}
+    ));
+}
+
+void testDegenerateQuadFilterDetectsZeroHeightGeometry() {
+    using Position = rendercore::BatchQuadPosition;
+    assert(rendercore::isDegenerateBatchQuad(
+        Position{0.0, 1.0, 0.0}, Position{0.0, 1.0, 0.0},
+        Position{1.0, 1.0, 0.0}, Position{1.0, 1.0, 0.0}
+    ));
+}
+
+void testDegenerateQuadFilterDetectsThreeCoincidentVertices() {
+    using Position = rendercore::BatchQuadPosition;
+    assert(rendercore::isDegenerateBatchQuad(
+        Position{2.0, 3.0, 0.0}, Position{2.0, 3.0, 0.0},
+        Position{2.0, 3.0, 0.0}, Position{8.0, 9.0, 0.0}
+    ));
+}
+
+void testDegenerateQuadFilterDetectsOppositeDuplicatePairs() {
+    using Position = rendercore::BatchQuadPosition;
+    assert(rendercore::isDegenerateBatchQuad(
+        Position{0.0, 0.0, 0.0}, Position{1.0, 1.0, 0.0},
+        Position{1.0, 1.0, 0.0}, Position{0.0, 0.0, 0.0}
+    ));
+}
+
+void testDegenerateQuadFilterKeepsQuadWhenOnlyOneTriangleIsDegenerate() {
+    using Position = rendercore::BatchQuadPosition;
+    assert(!rendercore::isDegenerateBatchQuad(
+        Position{0.0, 0.0, 0.0}, Position{0.0, 0.0, 0.0},
+        Position{1.0, 0.0, 0.0}, Position{0.0, 1.0, 0.0}
+    ));
+}
+
+void testDegenerateQuadFilterFailsOpenForNonFinitePosition() {
+    using Position = rendercore::BatchQuadPosition;
+    auto const nan = std::numeric_limits<double>::quiet_NaN();
+    assert(!rendercore::isDegenerateBatchQuad(
+        Position{0.0, 0.0, 0.0}, Position{0.0, 0.0, 0.0},
+        Position{1.0, 0.0, 0.0}, Position{nan, 1.0, 0.0}
+    ));
+}
+
+
+void testDegenerateQuadFastClassifierFindsAlternateAtLastVertex() {
+    using Position = rendercore::BatchQuadPosition;
+    assert(rendercore::isDegenerateBatchQuad(
+        Position{1.0, 2.0, 0.0}, Position{1.0, 2.0, 0.0},
+        Position{1.0, 2.0, 0.0}, Position{4.0, 5.0, 0.0}
+    ));
+}
+
+void testDegenerateQuadFastClassifierRejectsThirdUniquePosition() {
+    using Position = rendercore::BatchQuadPosition;
+    assert(!rendercore::isDegenerateBatchQuad(
+        Position{0.0, 0.0, 0.0}, Position{1.0, 0.0, 0.0},
+        Position{0.0, 1.0, 0.0}, Position{0.0, 0.0, 0.0}
+    ));
+}
+
+
+void testCompactAtlasIndicesPreserveAtlasOrderAcrossFragmentedQuads() {
+    std::vector<std::uint16_t> indices;
+    auto const scan = rendercore::buildCollapsedQuadIndices(
+        8,
+        [](std::uint32_t q) { return (q & 1u) == 0; },
+        [](std::uint32_t q, std::uint32_t element) {
+            static constexpr std::uint16_t pattern[6] = {0, 1, 2, 3, 2, 1};
+            return static_cast<std::uint16_t>(q * 4u + pattern[element]);
+        },
+        indices
+    );
+    assert(scan.visible == 4 && scan.hidden == 4);
+    assert(indices.size() == 24);
+    for (std::uint32_t kept = 0; kept < 4; ++kept) {
+        std::uint32_t const sourceQuad = kept * 2u + 1u;
+        std::uint16_t const base = static_cast<std::uint16_t>(sourceQuad * 4u);
+        std::size_t const offset = static_cast<std::size_t>(kept) * 6u;
+        assert(indices[offset + 0] == base + 0);
+        assert(indices[offset + 1] == base + 1);
+        assert(indices[offset + 2] == base + 2);
+        assert(indices[offset + 3] == base + 3);
+        assert(indices[offset + 4] == base + 2);
+        assert(indices[offset + 5] == base + 1);
+    }
+    assert(rendercore::shouldUseCompactAtlasIndices(8, scan, indices.size()) == false);
+}
+
+void testCompactAtlasIndicesRequireMeaningfulRemovalAndLargeBatch() {
+    std::vector<std::uint16_t> indices;
+    auto const small = rendercore::buildCollapsedQuadIndices(
+        255, [](std::uint32_t q) { return q < 64; },
+        [](std::uint32_t q, std::uint32_t e) { return static_cast<std::uint16_t>(q * 4u + e); },
+        indices
+    );
+    assert(!rendercore::shouldUseCompactAtlasIndices(255, small, indices.size()));
+
+    auto const lowSavings = rendercore::buildCollapsedQuadIndices(
+        512, [](std::uint32_t q) { return q < 100; },
+        [](std::uint32_t q, std::uint32_t e) { return static_cast<std::uint16_t>(q * 4u + e); },
+        indices
+    );
+    assert(!rendercore::shouldUseCompactAtlasIndices(512, lowSavings, indices.size()));
+
+    auto const enough = rendercore::buildCollapsedQuadIndices(
+        512, [](std::uint32_t q) { return q < 160; },
+        [](std::uint32_t q, std::uint32_t e) { return static_cast<std::uint16_t>(q * 4u + e); },
+        indices
+    );
+    assert(rendercore::shouldUseCompactAtlasIndices(512, enough, indices.size()));
+}
+
+void testCompactAtlasIndicesCanSkipFullyCollapsedBatch() {
+    std::vector<std::uint16_t> indices;
+    auto const scan = rendercore::buildCollapsedQuadIndices(
+        512, [](std::uint32_t) { return true; },
+        [](std::uint32_t q, std::uint32_t e) { return static_cast<std::uint16_t>(q * 4u + e); },
+        indices
+    );
+    assert(scan.visible == 0 && scan.hidden == 512);
+    assert(indices.empty());
+    assert(rendercore::shouldUseCompactAtlasIndices(512, scan, indices.size()));
+}
+
+
+void testAtlasDirtyRangeTracksSingleQuadUpdate() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 512, 1024, 7};
+    tracker.markFullUpload(identity);
+    assert(tracker.synchronized());
+    assert(tracker.noteQuadUpdate(identity, 19));
+    auto const plan = tracker.planPartialUpload(identity);
+    assert(plan.partial && plan.firstQuad == 19 && plan.quadCount == 1);
+    tracker.completePartialUpload();
+    assert(!tracker.hasPendingRange());
+}
+
+void testAtlasDirtyRangeMergesMultipleQuadUpdates() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 512, 1024, 7};
+    tracker.markFullUpload(identity);
+    assert(tracker.noteQuadUpdate(identity, 120));
+    assert(tracker.noteQuadUpdate(identity, 124));
+    assert(tracker.noteQuadUpdate(identity, 121));
+    auto const plan = tracker.planPartialUpload(identity);
+    assert(plan.partial && plan.firstQuad == 120 && plan.quadCount == 5);
+}
+
+void testAtlasDirtyRangeRejectsWideSpan() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 100, 128, 7};
+    tracker.markFullUpload(identity);
+    assert(tracker.noteQuadUpdate(identity, 0));
+    assert(tracker.noteQuadUpdate(identity, 80));
+    assert(!tracker.planPartialUpload(identity).partial);
+}
+
+void testAtlasDirtyRangeInvalidatesAfterStructuralMutation() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 512, 1024, 7};
+    tracker.markFullUpload(identity);
+    tracker.noteQuadUpdate(identity, 5);
+    tracker.markStructuralMutation();
+    assert(!tracker.synchronized());
+    assert(!tracker.planPartialUpload(identity).partial);
+    tracker.markFullUpload(identity);
+    assert(tracker.synchronized());
+}
+
+void testAtlasDirtyRangeInvalidatesWhenStorageIdentityChanges() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 512, 1024, 7};
+    tracker.markFullUpload(identity);
+    auto changed = identity;
+    changed.quadData = 20;
+    assert(!tracker.noteQuadUpdate(changed, 5));
+    assert(!tracker.planPartialUpload(changed).partial);
+}
+
+void testAtlasDirtyRangeRequiresSameGlContext() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 512, 1024, 7};
+    tracker.markFullUpload(identity);
+    tracker.noteQuadUpdate(identity, 5);
+    auto changed = identity;
+    changed.context = 99;
+    assert(!tracker.planPartialUpload(changed).partial);
+}
+
+void testAtlasDirtyRangeRawPointerAccessPermanentlyDisablesPartialUpload() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 512, 1024, 7};
+    tracker.markFullUpload(identity);
+    tracker.markRawAccess();
+    tracker.markFullUpload(identity);
+    assert(tracker.rawAccessUnsafe());
+    assert(!tracker.synchronized());
+    assert(!tracker.noteQuadUpdate(identity, 5));
+    assert(!tracker.planPartialUpload(identity).partial);
+}
+
+void testAtlasDirtyRangeRejectsOutOfBoundsUpdate() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 32, 64, 7};
+    tracker.markFullUpload(identity);
+    assert(!tracker.noteQuadUpdate(identity, 32));
+    assert(!tracker.planPartialUpload(identity).partial);
+}
+
+void testQuadClipCullingRejectsAllFourOutsideSides() {
+    using P = rendercore::QuadClipPosition;
+    auto quad = [](double left, double bottom, double right, double top) {
+        return std::array<P, 4>{{
+            {left, top, 1.0}, {left, bottom, 1.0},
+            {right, top, 1.0}, {right, bottom, 1.0}
+        }};
+    };
+    assert(rendercore::isQuadFullyOutsideClip(quad(-2.0, -0.2, -1.5, 0.2)));
+    assert(rendercore::isQuadFullyOutsideClip(quad(1.5, -0.2, 2.0, 0.2)));
+    assert(rendercore::isQuadFullyOutsideClip(quad(-0.2, 1.5, 0.2, 2.0)));
+    assert(rendercore::isQuadFullyOutsideClip(quad(-0.2, -2.0, 0.2, -1.5)));
+}
+
+void testQuadClipCullingKeepsIntersectingAndMarginGeometry() {
+    using P = rendercore::QuadClipPosition;
+    std::array<P, 4> crossing{{{-1.2, 0.2, 1}, {-1.2, -0.2, 1}, {-0.8, 0.2, 1}, {-0.8, -0.2, 1}}};
+    std::array<P, 4> withinMargin{{{-1.015, 0.2, 1}, {-1.015, -0.2, 1}, {-1.01, 0.2, 1}, {-1.01, -0.2, 1}}};
+    assert(!rendercore::isQuadFullyOutsideClip(crossing));
+    assert(!rendercore::isQuadFullyOutsideClip(withinMargin));
+}
+
+void testQuadClipCullingFailsOpenForNonFiniteAndBehindEyeVertices() {
+    using P = rendercore::QuadClipPosition;
+    std::array<P, 4> outside{{{3, 0, 1}, {3, 0.2, 1}, {4, 0, 1}, {4, 0.2, 1}}};
+    auto invalid = outside;
+    invalid[2].x = std::numeric_limits<double>::quiet_NaN();
+    auto behind = outside;
+    behind[3].w = -1.0;
+    assert(!rendercore::isQuadFullyOutsideClip(invalid));
+    assert(!rendercore::isQuadFullyOutsideClip(behind));
+}
+
+
+
+void testGpuComputeGateAcceptsGles31WhenFunctionsArePresent() {
+    auto const result = rendercore::evaluateGpuComputeSupport(
+        "OpenGL ES 3.1 V@123", true, false, true, false, false
+    );
+    assert(result.supported && result.major == 3 && result.minor == 1);
+}
+
+void testGpuComputeGateRejectsGles30() {
+    auto const result = rendercore::evaluateGpuComputeSupport(
+        "OpenGL ES 3.0 V@123", true, false, true, false, false
+    );
+    assert(!result.supported);
+}
+
+void testGpuComputeGateAcceptsDesktop43() {
+    auto const result = rendercore::evaluateGpuComputeSupport(
+        "4.3.0 Vendor", false, true, true, false, false
+    );
+    assert(result.supported && result.major == 4 && result.minor == 3);
+}
+
+void testGpuComputeGateRejectsDesktop42() {
+    auto const result = rendercore::evaluateGpuComputeSupport(
+        "4.2.0 Vendor", false, true, true, false, false
+    );
+    assert(!result.supported);
+}
+
+void testGpuComputeGateRejectsMissingFunctionsAndUnsupportedPlatform() {
+    assert(!rendercore::evaluateGpuComputeSupport(
+        "OpenGL ES 3.2", true, false, false, false, false
+    ).supported);
+    assert(!rendercore::evaluateGpuComputeSupport(
+        "4.6", false, false, true, false, false
+    ).supported);
+}
+
+void testGpuComputeGateRejectsVaoAndTriangleStripBuilds() {
+    assert(!rendercore::evaluateGpuComputeSupport(
+        "OpenGL ES 3.1", true, false, true, true, false
+    ).supported);
+    assert(!rendercore::evaluateGpuComputeSupport(
+        "4.6", false, true, true, false, true
+    ).supported);
+}
+
+void testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen() {
+    using rendercore::shouldUseCleanSubtreeBatchDrawPath;
+    assert(shouldUseCleanSubtreeBatchDrawPath(true, false, false, true, false));
+    assert(!shouldUseCleanSubtreeBatchDrawPath(false, false, false, true, false));
+    assert(!shouldUseCleanSubtreeBatchDrawPath(true, true, false, true, false));
+    assert(!shouldUseCleanSubtreeBatchDrawPath(true, false, true, true, false));
+    assert(!shouldUseCleanSubtreeBatchDrawPath(true, false, false, false, false));
+    assert(!shouldUseCleanSubtreeBatchDrawPath(true, false, false, true, true));
+}
+
+void testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen() {
+    using rendercore::shouldSkipCleanBatchSubtreeTransform;
+    assert(shouldSkipCleanBatchSubtreeTransform(true, true, true, false, false, false, false));
+    assert(!shouldSkipCleanBatchSubtreeTransform(false, true, true, false, false, false, false));
+    assert(!shouldSkipCleanBatchSubtreeTransform(true, false, true, false, false, false, false));
+    assert(!shouldSkipCleanBatchSubtreeTransform(true, true, false, false, false, false, false));
+    assert(!shouldSkipCleanBatchSubtreeTransform(true, true, true, true, false, false, false));
+    assert(!shouldSkipCleanBatchSubtreeTransform(true, true, true, false, true, false, false));
+    assert(!shouldSkipCleanBatchSubtreeTransform(true, true, true, false, false, true, false));
+    assert(!shouldSkipCleanBatchSubtreeTransform(true, true, true, false, false, false, true));
+}
+
+void testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, false, false, false, false, false) == true);
+}
+
+void testCleanBatchLeafFastPathStaysNativeWhenDisabled() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(false, true, true, false, false, false, false, false) == false);
+}
+
+void testCleanBatchLeafFastPathRequiresCleanSubtreeTracker() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, false, true, false, false, false, false, false) == false);
+}
+
+void testCleanBatchLeafFastPathRequiresBatchMembership() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, false, false, false, false, false, false) == false);
+}
+
+void testCleanBatchLeafFastPathDoesNotSkipDuringPriming() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, true, false, false, false, false) == false);
+}
+
+void testCleanBatchLeafFastPathDoesNotSkipForcedTraversal() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, false, true, false, false, false) == false);
+}
+
+void testCleanBatchLeafFastPathDoesNotSkipDirtySprite() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, false, false, true, false, false) == false);
+}
+
+void testCleanBatchLeafFastPathDoesNotSkipRecursiveDirtySprite() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, false, false, false, true, false) == false);
+}
+
+void testCleanBatchLeafFastPathDoesNotSkipSpriteWithChildren() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, false, false, false, false, true) == false);
+}
+
+void testParticleCullDiagnosticsIdentifiesDominantReason() {
+    rendercore::ParticleCullDiagnostics diagnostics;
+    diagnostics.record(rendercore::ParticleCullReason::Culled);
+    diagnostics.record(rendercore::ParticleCullReason::Batched);
+    diagnostics.record(rendercore::ParticleCullReason::Batched);
+    diagnostics.record(rendercore::ParticleCullReason::VisibleEarlyExit);
+    assert(diagnostics.total() == 4);
+    assert(diagnostics.dominantReason() == rendercore::ParticleCullReason::Batched);
+    assert(diagnostics.dominantCount() == 2);
+    assert(std::string_view(rendercore::particleCullReasonName(diagnostics.dominantReason())) == "BATCHED");
+    diagnostics.reset();
+    assert(diagnostics.total() == 0);
+    assert(diagnostics.dominantReason() == rendercore::ParticleCullReason::Count);
+}
+
+} // namespace
+
+int main() {
+
+    testCompatibleAdjacentBatchesMerge();
+    testTransformProgramAndParentBarriers();
+    testCameraStateAndGridBarriers();
+    testSignedZAndBlendAreExact();
+    testUnknownStateFailsClosed();
+    testSixTextureBoundary();
+    testAbaOrderIsPreserved();
+    testInvalidInputsAreRejected();
+    testQuadTotalsUse64Bits();
+    testExtensionParsingUsesWholeTokens();
+    testGlesCapabilityProbeIsAndroidOnly();
+    testBatchOrderTraceSummarizesZAndParents();
+    testBatchOrderTraceTruncatesOnlyDisplayedSequence();
+    testBatchOrderTraceSignalsUniqueCapacity();
+    testClearResetsCounters();
+    testFpsExtremesKeepFirstTiesAndIgnoreNonFinite();
+    testFpsExtremesHandleEmptyAndInvalidWindows();
+    testFpsExtremesExcludePausedSamples();
+    testFpsExtremesHaveNoResultWhenAllSamplesArePaused();
+    testTopScoreSelectorKeepsTwentyLargestAndStableTies();
+    testTopScoreSelectorRejectsInvalidScoresAndOrdersLargestFirst();
+    testTopScoreSelectorMatchesStableReferenceForLargeInput();
+    testGpuTimeWindowAveragesCompletedSamples();
+    testGpuTimeWindowRejectsInvalidSamples();
+    testGpuTimeWindowConsumeStartsANewInterval();
+    testDrawDividePacerTargetsNinetyHzFromTwoHundredFortyHz();
+    testDrawDividePacerUsesPerLoopElapsedTimeWithJitter();
+    testDrawDividePacerFailsOpenAndResetsAfterHitch();
+    testDrawDividePacerStartsWithFullFrameAndReanchorsOnRefreshChange();
+    testDrawDividePacerFailsOpenForInvalidInputs();
+    testAstralDivinityProfileMatchesOnlyItsOfficialLevelId();
+    testMaximumPowerPresetsReduceParticleAndShaderWork();
+    testAdaptiveGlowBudgetScalesOnlyDenseLevelsAndStaysBounded();
+    testDisplaySyncPlannerAlignsAcrossDisplayRates();
+    testDisplaySyncPlannerAdaptiveGovernorStepsDownInSync();
+    testDisplaySyncPlannerManualProfilesClampAndFlagCadence();
+    testDisplaySyncPlannerSupportsNinetyThroughFourEightyFixedProfiles();
+    testDisplaySyncPlannerClampsHighFixedProfilesToPhysicalRefresh();
+    testDisplaySyncPlannerRejectsUnsupportedRatesAndTargets();
+    testDrawDividePacerCanTargetFortyFiveFramesFromTwoFortyCalls();
+    testDrawDivideFrameGateRequiresWarmupAndCachedScene();
+    testDrawDivideFrameGateFailsOpenOutsideSafeGameplayStates();
+    testDrawDivideFrameGateReplaysAtFortyFiveHzFromTwoFortyHzLoop();
+    testDrawDivideFrameGateHandlesThirtySevenPointFiveHzOnSixtyHzLoop();
+    testDrawDivideFrameGateReanchorsAfterInputAndHitch();
+    testDrawDivideFrameGateFailsOpenForInvalidPacingValues();
+    testDrawDivideSnapshotGeometryTracksViewportAndLogicalWindow();
+    testDrawDivideSnapshotGeometryRejectsInvalidValuesAndAllowsFloatNoise();
+    testDrawDividePacerAcceptsOneThousandFpsCustomTarget();
+    testCpuPhaseWindowAveragesAndTracksPeak();
+    testCpuPhaseWindowRejectsInvalidSamples();
+    testCpuPhaseWindowConsumeStartsANewInterval();
+    testGpuRegionProbeAttemptGateIsSingleShot();
+    testGpuBatchProbeRotatesStableIndices();
+    testGpuBatchProbeCoversOneHundredTwelveStableIndices();
+    testGpuBatchProbeSequenceAdvancesOnlyOnEligibleFrames();
+    testGpuBatchProbeRejectsEmptyAndOutOfRangeTargets();
+    testGpuBatchMetadataRecognizesStableSnapshots();
+    testGpuBatchMetadataSeparatesDifferentNodesAndWorkloads();
+    testGpuBatchMetadataDefaultsDoNotAliasRealBatch();
+    testVisibilityRemainderSubtractsMeasuredPhases();
+    testVisibilityRemainderIgnoresInvalidPhaseTimes();
+    testVisibilityRemainderNeverReturnsNegativeOrNonFinite();
+    testParticleCullViewportProbeSchedule();
+    testParticleCullAffineBoundsHandlesLargeCancellationConservatively();
+    testParticleCullStrideNeverMissesIntersectingParticles();
+    testParticleCullAffineBoundsMatchFourCornerOracle();
+    testParticleCullBoundsGroupedParticlesFullyOffscreen();
+    testParticleCullBoundsKeepsIntersectingParticles();
+    testParticleCullBoundsRebasesRelativeParticles();
+    testParticleCullBoundsRebasesFreeParticles();
+    testParticleCullBoundsProtectsRotatedQuadCorners();
+    testParticleCullBoundsFailsOpenForInvalidDataAndTransforms();
+    testParticleCullBoundsCanStopAtFirstViewportIntersection();
+    testDirtySubtreeGateSkipsOnlyVerifiedCleanBatchedNodes();
+    testDirtySubtreeStatePropagatesNewlyDirtyBranchesOnce();
+    testDirtySubtreeStateResetsPropagationAfterTraversal();
+    testDirtySubtreeStateReprimesAfterParentChange();
+    testCleanSubtreeOptimizationEnablesForMaximumPowerMode();
+    testCleanSubtreeOptimizationCanBeEnabledManually();
+    testCleanSubtreeOptimizationStaysOffInStabilityByDefault();
+    testCleanSubtreeOptimizationFailsOpenAfterTrackerFault();
+    testCollapsedQuadRunFilterPreservesAtlasOrder();
+    testCollapsedQuadRunFilterRequiresMeaningfulSavings();
+    testCollapsedQuadRunFilterFailsOpenWhenTooFragmented();
+    testCollapsedQuadRunFilterCanRemoveEntirelyEmptyAtlas();
+    testDegenerateQuadFilterDetectsZeroWidthGeometry();
+    testDegenerateQuadFilterDetectsZeroHeightGeometry();
+    testDegenerateQuadFilterDetectsThreeCoincidentVertices();
+    testDegenerateQuadFilterDetectsOppositeDuplicatePairs();
+    testDegenerateQuadFilterKeepsQuadWhenOnlyOneTriangleIsDegenerate();
+    testDegenerateQuadFilterFailsOpenForNonFinitePosition();
+    testDegenerateQuadFastClassifierFindsAlternateAtLastVertex();
+    testDegenerateQuadFastClassifierRejectsThirdUniquePosition();
+    testCompactAtlasIndicesPreserveAtlasOrderAcrossFragmentedQuads();
+    testCompactAtlasIndicesRequireMeaningfulRemovalAndLargeBatch();
+    testCompactAtlasIndicesCanSkipFullyCollapsedBatch();
+    testAtlasDirtyRangeTracksSingleQuadUpdate();
+    testAtlasDirtyRangeMergesMultipleQuadUpdates();
+    testAtlasDirtyRangeRejectsWideSpan();
+    testAtlasDirtyRangeInvalidatesAfterStructuralMutation();
+    testAtlasDirtyRangeInvalidatesWhenStorageIdentityChanges();
+    testAtlasDirtyRangeRequiresSameGlContext();
+    testAtlasDirtyRangeRawPointerAccessPermanentlyDisablesPartialUpload();
+    testAtlasDirtyRangeRejectsOutOfBoundsUpdate();
+    testQuadClipCullingRejectsAllFourOutsideSides();
+    testQuadClipCullingKeepsIntersectingAndMarginGeometry();
+    testQuadClipCullingFailsOpenForNonFiniteAndBehindEyeVertices();
+    testGpuComputeGateAcceptsGles31WhenFunctionsArePresent();
+    testGpuComputeGateRejectsGles30();
+    testGpuComputeGateAcceptsDesktop43();
+    testGpuComputeGateRejectsDesktop42();
+    testGpuComputeGateRejectsMissingFunctionsAndUnsupportedPlatform();
+    testGpuComputeGateRejectsVaoAndTriangleStripBuilds();
+    testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen();
+    testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen();
+    testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf();
+    testCleanBatchLeafFastPathStaysNativeWhenDisabled();
+    testCleanBatchLeafFastPathRequiresCleanSubtreeTracker();
+    testCleanBatchLeafFastPathRequiresBatchMembership();
+    testCleanBatchLeafFastPathDoesNotSkipDuringPriming();
+    testCleanBatchLeafFastPathDoesNotSkipForcedTraversal();
+    testCleanBatchLeafFastPathDoesNotSkipDirtySprite();
+    testCleanBatchLeafFastPathDoesNotSkipRecursiveDirtySprite();
+    testCleanBatchLeafFastPathDoesNotSkipSpriteWithChildren();
+    testParticleCullDiagnosticsIdentifiesDominantReason();
+    std::cout << "Render platform-neutral tests passed (126 cases).\n";
+    return 0;
+}
