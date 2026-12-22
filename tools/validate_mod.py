@@ -275,6 +275,19 @@ if ("testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen();" not in t
     or "void testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen(" not in tests_source):
     raise SystemExit("Clean batch subtree fast-path regression test is missing or unregistered")
 
+if ("testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen();" not in tests_source
+    or "void testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen(" not in tests_source):
+    raise SystemExit("Batch-level clean subtree draw gate test is missing or unregistered")
+if ("rendercore::shouldUseCleanSubtreeBatchDrawPath(" not in main_source
+    or "#if !defined(__APPLE__)\n    void drawWithCleanSubtreeFastPath()" not in main_source
+    or "this->drawWithCleanSubtreeFastPath();" not in main_source
+    or "CC_NODE_DRAW_SETUP();" not in main_source
+    or "ccGLBlendFunc(blend.src, blend.dst);" not in main_source
+    or "atlas->drawQuads();" not in main_source
+    or "CCSpriteBatchNode::draw();" not in main_source):
+    raise SystemExit("Batch-level fast path must preserve the stock shader/blend/atlas sequence and iOS fallback")
+
+
 if ("constexpr bool shouldUseCleanSubtreeBatchDrawPath(" not in clean_batch_fast_path
     or "rendercore::shouldUseCleanSubtreeBatchDrawPath(" not in main_source
     or "drawBatchWithCleanSubtreeFastPath(this);" not in main_source
