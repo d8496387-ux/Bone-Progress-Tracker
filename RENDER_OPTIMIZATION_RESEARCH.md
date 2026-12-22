@@ -677,3 +677,36 @@ Fuentes:
 - Cocos2d-x 2.2.6 CCSpriteBatchNode.cpp: https://github.com/cocos2d/cocos2d-x/blob/cocos2d-x-2.2.6/cocos2dx/sprite_nodes/CCSpriteBatchNode.cpp
 
 Riesgos/limitaciones: el cuerpo upstream 2.2.6 sirve como referencia, pero el binario 2.2091 de Geometry Dash no fue inspeccionado directamente. Por eso la optimización permanece ligada al tracker validado, solo en gameplay Android/Windows, con fallback y sin cambios de estado/orden. No hay ganancia FPS atribuida todavía.
+
+## 2026-12-22 — Minimum Reborn per-quad filter: portación conservadora por rangos nativos
+
+### Referente investigado
+
+Minimum Reborn documenta que los objetos de Geometry Dash residen en `CCSpriteBatchNode` y que, cuando un objeto se oculta, el juego puede colapsar sus cuatro posiciones del quad. Su filtro por quad crea una lista de índices compacta, descarta quads colapsados y conserva el orden del atlas. La versión publicada que se revisó se identifica como Windows/GD 2.2081/Geode 5.11.2; no se copian offsets, hooks ni backend de ese proyecto. El repositorio declara MIT y la presente implementación es independiente, usando APIs Cocos/Geode públicas.
+
+Fuente de diseño: https://github.com/ziyyhhk/MinimumReborn (README, src/rendering.cpp, SHADER_CULLING.md, LICENSE).
+
+### Verificación de APIs
+
+- Geode 6.1.0 `CCTextureAtlas.h` expone `m_pQuads`, `m_pBuffersVBO[0..1]`, `m_bDirty`, `getTotalQuads()`, `getCapacity()`, `getTexture()`, `drawNumberOfQuads(n,start)`.
+- `drawNumberOfQuads(n,start)` dibuja un rango del atlas original; la documentación Cocos especifica `n + start <= capacity`. La ruta de subida dirty del método tiene restricciones para rangos parciales, por lo que Render exige `isDirty()==false` y no intenta usarlo para subir buffers.
+- Geode 6.1.0 `CCShaderCache.h` y `CCGLProgram.h` exponen `programForKey(kCCShader_PositionTextureColor)`. La comparación de puntero obliga al shader vertex estándar de posición/texture/color; los shader custom fallan abiertos.
+- `CCTextureAtlas` aparece con `[[link(win, android)]]` en el binding 2.2091. A pesar de direcciones iOS aisladas en algunos métodos, la clase no se considera hookable desde el SDK y el custom batch path sigue excluido de iOS.
+
+### Implementación Render v0.10.50-beta.1
+
+1. Primero ejecuta el update de sprites del batch en el orden nativo (o salta raíces de subárboles limpios con el tracker existente).
+2. Después solo considera filtrar si el atlas está limpio, tiene CPU quads y VBO/EBO, no hay grid/sorting pendiente y el shader del nodo coincide con el shader estándar cached.
+3. Detecta únicamente quads donde las cuatro posiciones XYZ son finitas y exactamente iguales; los mantiene visibles en cualquier caso dudoso. No aplica frustum culling ni transforms de cámara.
+4. Construye hasta cuatro rangos ascendentes de quads no colapsados. Usa `drawNumberOfQuads(count,start)` para cada rango: los índices nativos y su orden permanecen intactos, al igual que el vertex buffer, UV, colores, textura y blend.
+5. Solo aplica si el batch tiene 256+ quads, 32+ quads colapsados y un porcentaje eliminado creciente según el número de GL draws (25/40/55/70% para uno/dos/tres/cuatro rangos). Si hay más de cuatro rangos o el coste no se amortiza, dibuja el atlas entero.
+6. Cachea el resultado para esa combinación batch/atlas/texture/program/total/capacity mientras `isDirty()==false`; al modificarse el atlas, cambiar de nivel o cambiar el modo se invalida. Captura de rendimiento fuerza draw stock para no contaminar la medición anterior.
+
+### Riesgos y límites
+
+- No existe benchmark publicado del nuevo filtro per-quad en la release inspeccionada de Minimum Reborn; el README distingue medidas antiguas y afirma que algunas medidas más recientes siguen sin cuantificar. No tratar sus benchmarks como prueba de esta mejora.
+- La ruta de rangos usa 1–4 draws nativos en vez de un único draw. El filtro exige suficiente geometría eliminada para compensarlo, pero el beneficio neto necesita A/B en hardware real.
+- El filtro no toca quads bajo shaders vertex custom; no reduce overdraw de quads visibles; solo elimina geometría que ya es degenerada/colapsada.
+- Si atlas dirty, índices/VBO no están disponibles, la jerarquía no es segura, grid/sorting está activo, shader difiere, datos no son finitos o la secuencia está fragmentada, Render mantiene un único draw nativo completo.
+- iOS usa la ruta nativa. Ningún resultado de Minimum Reborn para Windows/GD2.2081 se extrapola como benchmark para Android, iOS o GD2.2091.
+
