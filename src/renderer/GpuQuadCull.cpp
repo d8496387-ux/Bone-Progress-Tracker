@@ -57,10 +57,10 @@ constexpr GLenum kElementArrayBuffer = 0x8893;
 #endif
 
 using CreateShaderFn = GLuint (RENDER_GL_CALL *)(GLenum);
-using ShaderSourceFn = void (RENDER_GL_CALL *)(GLuint, GLsizei, GLchar const* const*, GLint const*);
+using ShaderSourceFn = void (RENDER_GL_CALL *)(GLuint, GLsizei, char const* const*, GLint const*);
 using CompileShaderFn = void (RENDER_GL_CALL *)(GLuint);
 using GetShaderivFn = void (RENDER_GL_CALL *)(GLuint, GLenum, GLint*);
-using GetShaderInfoLogFn = void (RENDER_GL_CALL *)(GLuint, GLsizei, GLsizei*, GLchar*);
+using GetShaderInfoLogFn = void (RENDER_GL_CALL *)(GLuint, GLsizei, GLsizei*, char*);
 using DeleteShaderFn = void (RENDER_GL_CALL *)(GLuint);
 using CreateProgramFn = GLuint (RENDER_GL_CALL *)();
 using AttachShaderFn = void (RENDER_GL_CALL *)(GLuint, GLuint);
@@ -68,7 +68,7 @@ using LinkProgramFn = void (RENDER_GL_CALL *)(GLuint);
 using GetProgramivFn = void (RENDER_GL_CALL *)(GLuint, GLenum, GLint*);
 using GetProgramInfoLogFn = void (RENDER_GL_CALL *)(GLuint, GLsizei, GLsizei*, GLchar*);
 using DeleteProgramFn = void (RENDER_GL_CALL *)(GLuint);
-using GetUniformLocationFn = GLint (RENDER_GL_CALL *)(GLuint, GLchar const*);
+using GetUniformLocationFn = GLint (RENDER_GL_CALL *)(GLuint, char const*);
 using UseProgramFn = void (RENDER_GL_CALL *)(GLuint);
 using UniformMatrix4fvFn = void (RENDER_GL_CALL *)(GLint, GLsizei, GLboolean, GLfloat const*);
 using Uniform1uiFn = void (RENDER_GL_CALL *)(GLint, GLuint);
@@ -173,6 +173,8 @@ void resetForDeadContext() noexcept {
     g_totalLocation = -1;
     g_shaderFailed = false;
     g_atlasBuffers.fill({});
+    g_functionsLoaded = false;
+    g_gl = {};
     g_context = 0;
 }
 
@@ -215,9 +217,11 @@ bool runtimeVersionSupportsCompute() noexcept {
 #if defined(__ANDROID__)
     auto const marker = version.find("OpenGL ES ");
     if (marker == std::string_view::npos) return false;
-    auto const gate = evaluateGpuComputeSupport(version, true, false, true, false, false);
+    auto const gate = evaluateGpuComputeSupport(version, true, false, true,
+        CC_TEXTURE_ATLAS_USE_VAO != 0, CC_TEXTURE_ATLAS_USE_TRIANGLE_STRIP != 0);
 #else
-    auto const gate = evaluateGpuComputeSupport(version, false, true, true, false, false);
+    auto const gate = evaluateGpuComputeSupport(version, false, true, true,
+        CC_TEXTURE_ATLAS_USE_VAO != 0, CC_TEXTURE_ATLAS_USE_TRIANGLE_STRIP != 0);
 #endif
     return gate.supported;
 }
@@ -450,7 +454,7 @@ AtlasGpuBuffers* buffersForAtlas(CCTextureAtlas* atlas) noexcept {
         auto const second = atlas->m_pIndices[i * 2u + 1u];
         auto const firstVertex = static_cast<std::uint32_t>(first);
         auto const secondVertex = static_cast<std::uint32_t>(second);
-        if (firstVertex >= slot.capacity * 4u || secondVertex >= slot.capacity * 4u) {
+        if (firstVertex >= slot.totalQuads * 4u || secondVertex >= slot.totalQuads * 4u) {
             slot = {};
             return nullptr;
         }
@@ -485,6 +489,10 @@ bool drawWithOutputIndices(
         return false;
     }
 
+    // The compute program was bound directly. Restore the batch shader before
+    // defining attributes and issuing the stock vertex/fragment pipeline draw.
+    g_gl.useProgram(stockProgram->getProgram());
+
     GLint previousArrayBuffer = 0;
     GLint previousElementBuffer = 0;
     glGetIntegerv(kGlArrayBufferBinding, &previousArrayBuffer);
@@ -517,8 +525,6 @@ bool drawWithOutputIndices(
     g_gl.bindBuffer(kElementArrayBuffer, static_cast<GLuint>(previousElementBuffer));
     g_gl.bindBuffer(kArrayBuffer, static_cast<GLuint>(previousArrayBuffer));
 
-    // CC_NODE_DRAW_SETUP bound this stock program before the compute program was used.
-    stockProgram->use();
     CC_INCREMENT_GL_DRAWS(1);
     return true;
 }
@@ -534,6 +540,7 @@ bool trySubmitGpuQuadCull(
     std::uintptr_t contextIdentity
 ) noexcept {
 #if defined(__ANDROID__) || defined(_WIN32)
+#if !CC_TEXTURE_ATLAS_USE_VAO && !CC_TEXTURE_ATLAS_USE_TRIANGLE_STRIP
     if (!atlas || !stockProgram || !atlas->m_pQuads || !atlas->m_pIndices
         || contextIdentity == 0 || currentContext() != contextIdentity
         || atlas->isDirty() || atlas->getTotalQuads() < 256
