@@ -4211,6 +4211,8 @@ class $modify(RenderNodeSubtreeTraversal, CCNode) {
 
 // Reproduce the stock Cocos draw sequence while skipping only the per-root
 // virtual updateTransform dispatch for tracker-verified clean subtrees.
+// The 2.2091 iOS binding has no callable drawQuads address, so iOS stays native.
+#if !defined(__APPLE__)
 static void drawBatchWithCleanSubtreeFastPath(CCSpriteBatchNode* batch) {
     auto* atlas = batch ? batch->getTextureAtlas() : nullptr;
     auto* children = batch ? batch->getChildren() : nullptr;
@@ -4246,6 +4248,7 @@ static void drawBatchWithCleanSubtreeFastPath(CCSpriteBatchNode* batch) {
 
     CC_PROFILER_STOP("CCSpriteBatchNode - draw");
 }
+#endif
 
 // Sample at most one batch per capture frame, keyed by its original
 // index in PlayLayer::m_batchNodes. The atlas draw remains exactly once.
@@ -4273,6 +4276,7 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
             g_batchProbeStart = cpuDrawStart;
 #endif
         }
+#if !defined(__APPLE__)
         bool const useCleanSubtreeBatchPath =
             rendercore::shouldUseCleanSubtreeBatchDrawPath(
                 g_cachedSkipCleanSpriteSubtrees,
@@ -4287,6 +4291,9 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
         else {
             CCSpriteBatchNode::draw();
         }
+#else
+        CCSpriteBatchNode::draw();
+#endif
         if (selectedForCapture) {
             auto const cpuDrawEnd = std::chrono::steady_clock::now();
             auto const elapsedMs = std::chrono::duration<double, std::milli>(cpuDrawEnd - cpuDrawStart).count();
