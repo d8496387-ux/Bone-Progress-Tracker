@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-22 (America/Bogota) — v0.10.47-beta.1; clean batched subtree CPU pruning enabled in Maximum Performance
+Last updated: 2026-12-22 (America/Bogota) — v0.10.48-beta.1; CPU subtree skip + aggressive shader/particle/glow presets
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1953,3 +1953,12 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - El tracker conserva priming y dirty propagation. Los frames recursivamente dirty fuerzan el recorrido completo; sprites o jerarquías desconocidos desactivan la poda y usan la ruta nativa.
 - La optimización elimina trabajo CPU de recorrido/transform no-op en escenas estáticas; no reduce fill-rate ni overdraw. No modifica orden Z, shader, blend, atlas, física o colisiones.
 - La versión 0.10.47-beta.1 debe compilar Android ARM64, Windows x64, iOS ARM64 y ZIP universal Geode 5/6 antes de entregar artefactos. La ganancia FPS real requiere A/B en dispositivo y no está cuantificada.
+
+## v0.10.48-beta.1 — conjunto de optimizaciones activas en Máxima potencia
+
+- El fast path de CCSprite ahora omite la llamada completa `CCSprite::updateTransform()` cuando el tracker confirma subárbol batched limpio. Guards: batch válido, no priming, no recorrido forzado, sprite no dirty, no recursive-dirty y tracker sano. El hook CCNode se conserva como fallback.
+- Perfiles máximos automáticos: baja `ShaderLayer=0.30, partículas=16, intervalo=4`; media `0.42, 24, 3`; alta `0.58, 48, 3`. Los intervalos siguen acumulando dt; perfil Manual conserva valores configurados.
+- ShaderLayer auto-cap solo en Máxima potencia + perfil automático. Si se activa manualmente, sigue disponible en Estabilidad. El renderer conserva verificación del tamaño, respaldo temporal del RT original y restauración/fault latch si falla.
+- Glow: presupuesto base multiplicado por dos en Máxima potencia y por dos adicional si nivel >=50k y adaptive está activo; hard cap 64 y slider 0 sigue apagando el sistema. Solo oculta m_glowSprite; objeto principal/colisiones/triggers permanecen.
+- No se culla geometry, no se reordena, no se toca Z, blending del juego, scheduler, simulación o colisiones. Sí se reduce la densidad visual de partículas/glow y resolución de ShaderLayer.
+- Pruebas host suben a 93; la compilación de Android64/Win64/iOS y universal Geode5/6 de este commit debe aprobar antes de distribuir. La mejora FPS exige A/B real.
