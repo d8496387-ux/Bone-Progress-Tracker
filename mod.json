@@ -7,7 +7,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.54-beta.1",
+  "version": "v0.10.55-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
   "links": {
@@ -278,6 +278,12 @@
     "experimental-gpu-quad-culling": {
       "name": "Culling de quads por GPU compute (experimental)",
       "description": "Evalúa en paralelo los cuatro vértices de cada quad y conserva sus índices originales; los descartados se convierten en triángulos degenerados. Solo GLES 3.1+ / OpenGL 4.3+, shader estándar, atlas limpio y builds sin VAO/triangle-strip. Si no hay soporte, usa culling CPU; desactivado por defecto.",
+      "type": "bool",
+      "default": false
+    },
+    "aggressive-frustum-culling": {
+      "name": "Frustum culling agresivo (GPU + partículas)",
+      "description": "Experimental. Omite quads completamente fuera del viewport mediante compute GPU cuando el driver y el atlas son compatibles, y omite solo el dibujo de sistemas de partículas totalmente fuera de pantalla. Si compute no es compatible, conserva el dibujo nativo; no cambia simulación, físicas, colisiones ni orden Z. Puede no mejorar todos los niveles.",
       "type": "bool",
       "default": false
     }

@@ -1,5 +1,13 @@
 # RenderCore — hoja de ruta del renderer propio
 
+## v0.10.55-beta.1 — extensiones conservadoras
+
+- El modo agresivo opt-in combina el compute culling existente con el culling conservador de partículas. La ruta compute está limitada por capacidades GL, atlas limpio, shader estándar y formato del batch; en cualquier condición incierta se restaura el draw nativo.
+- Los hooks Move/Rotate comparan tamaños de los contenedores de acciones y retornan únicamente cuando no existe ningún comando activo. No se altera la transformación de objetos que sí reciben triggers.
+- El HUD FPS/dispositivo propio usa `geode::Label`; las labels BMFont del juego conservan su clase y su implementación nativa, con early return únicamente para texto idéntico.
+- No se añade todavía un transform renderer GPU para grupos Rotate ni un FBO de resolución global. Ambos requieren validar la actualización de objetos/grupos y la composición de toda la escena; el recorte existente solo afecta ShaderLayer.
+- Se mantienen desactivados por defecto los nuevos filtros experimentales hasta completar A/B visual y de FPS.
+
 ## Estado de referencia
 
 La ruta de dibujo nativa de Geometry Dash continúa siendo la única que dibuja el nivel. RenderCore es código propio, independiente del renderer nativo, pero todavía calcula planes sombra y consulta capacidades del contexto; no sustituye llamadas GLES ni vuelve a enviar geometría.

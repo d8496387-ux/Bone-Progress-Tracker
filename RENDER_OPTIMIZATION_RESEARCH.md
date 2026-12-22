@@ -1,5 +1,14 @@
 # Hallazgos de redes y desarrolladores — 2026-12-21
 
+## Implementación acotada v0.10.55-beta.1 — 2026-12-22
+
+- Frustum: modo experimental opt-in que reutiliza el compute culling por quad existente y el culling conservador de dibujo de partículas. El compute solo se intenta en GLES 3.1+/OpenGL 4.3 compatible, atlas limpio, shader estándar y layouts sin VAO/triangle-strip. En modo agresivo no se añade otro escaneo CPU de quads si compute falla: se recupera el draw nativo.
+- Partículas: el culling omite únicamente el draw de sistemas totalmente fuera de pantalla dentro del presupuesto existente; la simulación/update sigue ejecutándose. Es un filtro visual, no una desactivación de lógica.
+- Rotate/Move: los bindings 2.2091 exponen vectores y mapas de acciones. Render evita entrar a las rutinas nativas solamente cuando todos esos contenedores están vacíos. No sustituye el cálculo de grupos activos por GPU.
+- Labels: Geode `Label` se usa únicamente en el HUD propio de Render que actualiza FPS/dispositivo. BMFont mantiene la ruta nativa; se omiten asignaciones de texto exactamente iguales. No se cambia el tipo/vtable de labels del nivel.
+- Resolución: sigue limitada a targets intermedios de ShaderLayer. Un FBO global de escena necesita controlar composición, stencil/depth, blending, shaders, resize y superposición de UI; no se añade sin un diseño y prueba visual separados.
+- Las nuevas opciones siguen opt-in. No hay resultados de rendimiento real aún; cualquier ganancia requiere A/B en el mismo dispositivo y sección de nivel.
+
 ## Bismuth: señal experimental
 
 Las publicaciones públicas de @ilias_hdz (octubre de 2026) muestran una prueba artificial con 32.770 cuadrados pequeños, usando culling y rotación en GPU, y publican una comparación de 75 a 800 FPS que luego llegó a 1.560 FPS tras retirar depuración. No son resultados transferibles a niveles normales ni a Android. El mismo autor reconoció que leer los resultados del culling desde GPU a CPU era un error. En una sección real con muchas acciones de movimiento dijo que aún quedaba lógica nativa de RobTop; en otra publicación describió una prueba que rotaba 19.500 objetos por frame y mostró 340–520 FPS en su entorno. Todo ello sirve para elegir qué medir, no para prometer FPS.

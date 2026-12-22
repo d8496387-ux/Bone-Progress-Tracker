@@ -1,5 +1,15 @@
 # Render
 
+## v0.10.55-beta.1
+
+- Adds an experimental aggressive frustum-culling mode: Android/Windows tries the existing GPU compute quad test and enables conservative offscreen-particle draw culling. Unsupported compute paths fall back to native drawing; particle simulation is preserved.
+- Skips native Move/Rotate action processing only when all corresponding 2.2091 action containers are empty. Active triggers continue through the game's native functions.
+- Uses Geode's optimized `geode::Label` for Render's frequently refreshed FPS/device HUD and skips exact duplicate `CCLabelBMFont::setString` updates.
+- Caches the GL compute-version capability result per context, avoiding repeated GL_VERSION parsing on every batch.
+- Existing ShaderLayer render-target scaling and particle quality controls remain available. This is not a whole-scene dynamic-resolution compositor; UI remains at native resolution.
+- GPU rotation of active trigger groups and a global dynamic-resolution FBO are not included: both require a separate renderer/pass design to preserve group transforms, Z, shaders, UI, and object state.
+- Four new host regression tests; 130 total. Hardware A/B remains pending.
+
 ## v0.10.54-beta.1
 
 - Experimental partial VBO upload: sends only the contiguous dirty quad range when all changes are tracked through updateQuad and the previous VBO is known complete.

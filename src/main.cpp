@@ -25,6 +25,8 @@
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/CCDirector.hpp>
 #include <Geode/modify/CCNode.hpp>
+#include <Geode/modify/CCLabelBMFont.hpp>
+#include <Geode/ui/Label.hpp>
 #include <Geode/modify/CCSprite.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 #include <Geode/modify/CCSpriteBatchNode.hpp>
@@ -83,13 +85,14 @@
 #include "renderer/AtlasDirtyRange.hpp"
 #include "renderer/QuadClipCull.hpp"
 #include "renderer/GpuQuadCull.hpp"
+#include "renderer/ActionListGate.hpp"
 #include <vector>
 
 using namespace geode::prelude;
 
 namespace {
 
-CCLabelBMFont* g_fpsLabel = nullptr;
+geode::Label* g_fpsLabel = nullptr;
 bool g_fpsSampleReady = false;
 std::uint64_t g_lastDirectorFrame = 0;
 std::chrono::steady_clock::time_point g_lastFpsSample{};
@@ -115,7 +118,7 @@ struct RenderDeviceInfo {
 
 RenderDeviceInfo g_deviceInfo;
 bool g_deviceInfoReady = false;
-CCLabelBMFont* g_deviceLabel = nullptr;
+geode::Label* g_deviceLabel = nullptr;
 
 // Runtime-cached switches keep settings lookups out of particle hot paths.
 bool g_ultraLowDetailActive = false;
@@ -376,6 +379,7 @@ std::uint32_t g_particleUpdateCalls = 0;
 std::uint32_t g_particleDrawCalls = 0;
 std::uint32_t g_particleUpdatesPerSecond = 0;
 std::uint32_t g_particleDrawsPerSecond = 0;
+bool g_cachedAggressiveFrustumCull = false;
 bool g_cachedCullOffscreenParticles = false;
 constexpr std::uint32_t kParticleCullScanBudgetPerFrame = 8192;
 constexpr std::uint32_t kParticleCullSystemBudgetPerFrame = 256;
@@ -1304,6 +1308,7 @@ void refreshRuntimeSettings() {
     auto const mod = Mod::get();
     if (!mod) {
         g_cachedParticlesDisabled = g_ultraLowDetailActive;
+        g_cachedAggressiveFrustumCull = false;
         g_cachedCullOffscreenParticles = false;
         g_emergencyParticleReliefEnabled = false;
         g_cachedLimitParticles = g_ultraLowDetailActive;
@@ -1328,9 +1333,12 @@ void refreshRuntimeSettings() {
 
     g_cachedParticlesDisabled =
         g_ultraLowDetailActive || mod->getSettingValue<bool>("disable-particles");
+    g_cachedAggressiveFrustumCull =
+        mod->getSettingValue<bool>("aggressive-frustum-culling");
     g_cachedCullOffscreenParticles =
         !g_ultraLowDetailActive
-        && mod->getSettingValue<bool>("cull-offscreen-particles");
+        && (mod->getSettingValue<bool>("cull-offscreen-particles")
+            || g_cachedAggressiveFrustumCull);
     g_emergencyParticleReliefEnabled =
         mod->getSettingValue<bool>("automatic-emergency-relief");
     g_cachedReduceObjectGlow =
@@ -1353,7 +1361,8 @@ void refreshRuntimeSettings() {
     g_cachedPartialAtlasUpload =
         mod->getSettingValue<bool>("experimental-partial-atlas-upload");
     g_cachedGpuQuadCull =
-        mod->getSettingValue<bool>("experimental-gpu-quad-culling");
+        mod->getSettingValue<bool>("experimental-gpu-quad-culling")
+        || g_cachedAggressiveFrustumCull;
     g_cachedScreenQuadCull =
         mod->getSettingValue<bool>("experimental-screen-quad-culling")
         || g_cachedGpuQuadCull;
@@ -4591,7 +4600,8 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                 );
             }
 
-            if (stockProgram && currentProgram == stockProgram && !filteredDraw) {
+            if (stockProgram && currentProgram == stockProgram && !filteredDraw
+                && !g_cachedAggressiveFrustumCull) {
                 auto const atlasAddress = reinterpret_cast<std::uintptr_t>(atlas);
                 auto const cacheHash = (atlasAddress >> 4u)
                     ^ (atlasAddress >> 13u) ^ (atlasAddress >> 21u);
@@ -5389,10 +5399,28 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
     }
 };
 
+class $modify(RenderLabelFastPath, CCLabelBMFont) {
+    void setString(char const* newString) {
+        if (newString) {
+            auto const* current = this->getString();
+            if (current && std::strcmp(current, newString) == 0) return;
+        }
+        CCLabelBMFont::setString(newString);
+    }
+
+    void setString(char const* newString, bool needUpdateLabel) {
+        if (needUpdateLabel && newString) {
+            auto const* current = this->getString();
+            if (current && std::strcmp(current, newString) == 0) return;
+        }
+        CCLabelBMFont::setString(newString, needUpdateLabel);
+    }
+};
+
 class $modify(RenderPlayLayer, PlayLayer) {
     struct Fields {
-        CCLabelBMFont* fpsLabel = nullptr;
-        CCLabelBMFont* deviceLabel = nullptr;
+        geode::Label* fpsLabel = nullptr;
+        geode::Label* deviceLabel = nullptr;
         CCMenu* graphMenu = nullptr;
         GJGameLevel* ldmLevel = nullptr;
         bool originalLevelLdmToggle = false;
@@ -5654,7 +5682,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_lastFpsSample = now;
 
         if (Mod::get()->getSettingValue<bool>("show-fps")) {
-            auto label = CCLabelBMFont::create(
+            auto label = geode::Label::create(
                 "FPS -- | DISPLAY -- | FRAME --", "chatFont.fnt"
             );
             if (label) {
@@ -5672,7 +5700,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         }
 
         if (Mod::get()->getSettingValue<bool>("show-device-info")) {
-            auto label = CCLabelBMFont::create(
+            auto label = geode::Label::create(
                 "Device | profile | mode", "chatFont.fnt"
             );
             if (label) {
@@ -5841,6 +5869,7 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processMoveActions() {
+        if (!rendercore::shouldProcessMoveActions(m_moveActionVector.size(), m_moveActionMap.size())) return;
         if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
             GJBaseGameLayer::processMoveActions();
             return;
@@ -5854,6 +5883,7 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processRotationActions() {
+        if (!rendercore::shouldProcessRotationActions(m_rotationActionVector.size(), m_rotationActionMap.size(), m_rotationActionCenterMap.size())) return;
         if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
             GJBaseGameLayer::processRotationActions();
             return;

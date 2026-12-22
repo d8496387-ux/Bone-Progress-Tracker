@@ -1,3 +1,12 @@
+## v0.10.55-beta.1 — frustum culling, trigger fast paths and HUD labels
+
+- Adds an opt-in aggressive frustum profile. It enables the existing GPU compute quad-culling path and conservative particle draw culling. Unsupported GPU compute, dirty atlases, incompatible shaders, and uncertain GL state retain the native atlas draw. Particle updates and simulation are not skipped.
+- Adds empty-action gates before native Move/Rotate processing. The hook returns only if all matching action containers are empty; active trigger actions are executed by Geometry Dash exactly as before.
+- Replaces Render's frequently refreshed FPS and device HUD nodes with Geode's `geode::Label`, and avoids rebuilding any BMFont label when an exact duplicate string is assigned.
+- Memoizes GL compute support for the lifetime of the active context.
+- Keeps the existing ShaderLayer-only render-target reduction; no global scene FBO or whole-scene dynamic resolution is introduced. UI remains native resolution.
+- Adds four host tests (130 total). No hardware FPS improvement is claimed pending A/B tests.
+
 ## v0.10.54-beta.1 — VBO partial upload + screen-space quad culling (experimental)
 
 - Partial VBO upload tracks updates through CCTextureAtlas::updateQuad and uses glBufferSubData for the contiguous min/max range only when the previous VBO contents are known complete.

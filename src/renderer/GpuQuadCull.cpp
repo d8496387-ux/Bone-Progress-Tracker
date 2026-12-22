@@ -156,6 +156,8 @@ GLint g_mvpLocation = -1;
 GLint g_totalLocation = -1;
 bool g_functionsLoaded = false;
 bool g_shaderFailed = false;
+bool g_computeSupportChecked = false;
+bool g_computeSupported = false;
 
 struct AtlasGpuBuffers {
     CCTextureAtlas* atlas = nullptr;
@@ -175,6 +177,8 @@ void resetForDeadContext() noexcept {
     g_mvpLocation = -1;
     g_totalLocation = -1;
     g_shaderFailed = false;
+    g_computeSupportChecked = false;
+    g_computeSupported = false;
     g_atlasBuffers.fill({});
     g_functionsLoaded = false;
     g_gl = {};
@@ -214,6 +218,8 @@ bool loadFunctions() noexcept {
 }
 
 bool runtimeVersionSupportsCompute() noexcept {
+    if (g_computeSupportChecked) return g_computeSupported;
+    g_computeSupportChecked = true;
     auto const* versionBytes = glGetString(GL_VERSION);
     if (!versionBytes) return false;
     std::string_view version(reinterpret_cast<char const*>(versionBytes));
@@ -226,7 +232,8 @@ bool runtimeVersionSupportsCompute() noexcept {
     auto const gate = evaluateGpuComputeSupport(version, false, true, true,
         CC_TEXTURE_ATLAS_USE_VAO != 0, CC_TEXTURE_ATLAS_USE_TRIANGLE_STRIP != 0);
 #endif
-    return gate.supported;
+    g_computeSupported = gate.supported;
+    return g_computeSupported;
 }
 
 char const* computeShaderSource() noexcept {

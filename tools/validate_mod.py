@@ -215,6 +215,11 @@ if "class DisplaySyncPlanner" not in (ROOT / "src/renderer/DisplaySyncPlanner.hp
     raise SystemExit("The pure display sync planner is missing")
 
 tests_source = (ROOT / "tests/rendercore_tests.cpp").read_text(encoding="utf-8")
+action_gate_source = (ROOT / "src/renderer/ActionListGate.hpp").read_text(encoding="utf-8")
+if not all(name in action_gate_source for name in ("shouldProcessMoveActions", "shouldProcessRotationActions")):
+    raise SystemExit("Empty action-list fast paths are missing")
+if "aggressive-frustum-culling" not in settings:
+    raise SystemExit("Aggressive frustum-culling setting is missing")
 required_draw_divide_tests = (
     "testDrawDivideFrameGateRequiresWarmupAndCachedScene",
     "testDrawDivideFrameGateFailsOpenOutsideSafeGameplayStates",
@@ -233,7 +238,7 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (126 cases)." not in tests_source:
+if "Render platform-neutral tests passed (130 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 
 
@@ -453,7 +458,7 @@ if ("testMaximumPowerPresetsReduceParticleAndShaderWork();" not in tests_source
     raise SystemExit("Maximum-power tiered particle/shader policy regression test is missing")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (126 cases)." not in tests_source:
+if "Render platform-neutral tests passed (130 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")

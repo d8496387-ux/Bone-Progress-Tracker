@@ -18,6 +18,7 @@
 #include "AtlasDirtyRange.hpp"
 #include "QuadClipCull.hpp"
 #include "GpuComputeGate.hpp"
+#include "ActionListGate.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1724,6 +1725,22 @@ void testParticleCullDiagnosticsIdentifiesDominantReason() {
 
 } // namespace
 
+void testActionListGateSkipsEmptyMoveActions() {
+    assert(!rendercore::shouldProcessMoveActions(0, 0));
+}
+void testActionListGateKeepsRegisteredMoveActions() {
+    assert(rendercore::shouldProcessMoveActions(1, 0));
+    assert(rendercore::shouldProcessMoveActions(0, 1));
+}
+void testActionListGateSkipsEmptyRotationActions() {
+    assert(!rendercore::shouldProcessRotationActions(0, 0, 0));
+}
+void testActionListGateKeepsRegisteredRotationActions() {
+    assert(rendercore::shouldProcessRotationActions(1, 0, 0));
+    assert(rendercore::shouldProcessRotationActions(0, 1, 0));
+    assert(rendercore::shouldProcessRotationActions(0, 0, 1));
+}
+
 int main() {
 
     testCompatibleAdjacentBatchesMerge();
@@ -1851,7 +1868,11 @@ int main() {
     testCleanBatchLeafFastPathDoesNotSkipDirtySprite();
     testCleanBatchLeafFastPathDoesNotSkipRecursiveDirtySprite();
     testCleanBatchLeafFastPathDoesNotSkipSpriteWithChildren();
+    testActionListGateSkipsEmptyMoveActions();
+    testActionListGateKeepsRegisteredMoveActions();
+    testActionListGateSkipsEmptyRotationActions();
+    testActionListGateKeepsRegisteredRotationActions();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (126 cases).\n";
+    std::cout << "Render platform-neutral tests passed (130 cases).\n";
     return 0;
 }
