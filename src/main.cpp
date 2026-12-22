@@ -4214,18 +4214,17 @@ class $modify(RenderNodeSubtreeTraversal, CCNode) {
 // index in PlayLayer::m_batchNodes. The atlas draw remains exactly once.
 class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
 #if !defined(__APPLE__)
-    void drawWithCleanSubtreeFastPath() {
+    bool drawWithCleanSubtreeFastPath() {
         auto* atlas = this->getTextureAtlas();
         auto* children = this->getChildren();
         if (!atlas || (children && (!children->data
             || (children->data->num > 0 && !children->data->arr)))) {
-            CCSpriteBatchNode::draw();
-            return;
+            return false;
         }
 
         CC_PROFILER_START("CCSpriteBatchNode - draw");
         if (atlas->getTotalQuads() == 0) {
-            return;
+            return true;
         }
 
         // Preserve the stock Cocos shader/server-state setup exactly.
@@ -4248,6 +4247,7 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
         atlas->drawQuads();
 
         CC_PROFILER_STOP("CCSpriteBatchNode - draw");
+        return true;
     }
 #endif
 
@@ -4274,6 +4274,7 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
             g_batchProbeStart = cpuDrawStart;
 #endif
         }
+        bool customDrawCompleted = false;
 #if !defined(__APPLE__)
         bool const useCleanSubtreeBatchPath =
             rendercore::shouldUseCleanSubtreeBatchDrawPath(
@@ -4284,14 +4285,14 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                 LevelEditorLayer::get() != nullptr
             );
         if (useCleanSubtreeBatchPath) {
-            this->drawWithCleanSubtreeFastPath();
+            customDrawCompleted = this->drawWithCleanSubtreeFastPath();
         }
-        else {
+#endif
+        if (!customDrawCompleted) {
+            // Exactly one stock fallback draw when the custom path is disabled
+            // or rejects an unknown atlas/children storage state.
             CCSpriteBatchNode::draw();
         }
-#else
-        CCSpriteBatchNode::draw();
-#endif
         if (selectedForCapture) {
             auto const cpuDrawEnd = std::chrono::steady_clock::now();
             auto const elapsedMs = std::chrono::duration<double, std::milli>(cpuDrawEnd - cpuDrawStart).count();
