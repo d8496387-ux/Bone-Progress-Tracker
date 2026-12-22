@@ -233,7 +233,7 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (120 cases)." not in tests_source:
+if "Render platform-neutral tests passed (126 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 
 
@@ -395,6 +395,31 @@ for optimization_test in (
     if f"{optimization_test}();" not in tests_source or f"void {optimization_test}(" not in tests_source:
         raise SystemExit(f"Atlas optimization regression test missing or unregistered: {optimization_test}")
 
+gpu_gate = (ROOT / "src/renderer/GpuComputeGate.hpp").read_text(encoding="utf-8")
+gpu_cull = (ROOT / "src/renderer/GpuQuadCull.cpp").read_text(encoding="utf-8")
+if ("evaluateGpuComputeSupport(" not in gpu_gate
+    or "trySubmitGpuQuadCull(" not in gpu_cull
+    or "GL_COMPUTE_SHADER" not in gpu_cull
+    or "glDispatchCompute" not in gpu_cull
+    or "glMemoryBarrier" not in gpu_cull
+    or '#include "renderer/GpuQuadCull.hpp"' not in main_source
+    or "rendercore::trySubmitGpuQuadCull(" not in main_source
+    or "rendercore::resetGpuQuadCullForCurrentContext(" not in main_source):
+    raise SystemExit("Runtime-guarded GPU compute quad culling path is incomplete")
+if (settings.get("experimental-gpu-quad-culling", {}).get("default") is not False
+    or 'getSettingValue<bool>("experimental-gpu-quad-culling")' not in main_source):
+    raise SystemExit("GPU compute quad culling must have a separate opt-in toggle defaulting off")
+for gpu_cull_test in (
+    "testGpuComputeGateAcceptsGles31WhenFunctionsArePresent",
+    "testGpuComputeGateRejectsGles30",
+    "testGpuComputeGateAcceptsDesktop43",
+    "testGpuComputeGateRejectsDesktop42",
+    "testGpuComputeGateRejectsMissingFunctionsAndUnsupportedPlatform",
+    "testGpuComputeGateRejectsVaoAndTriangleStripBuilds",
+):
+    if f"{gpu_cull_test}();" not in tests_source or f"void {gpu_cull_test}(" not in tests_source:
+        raise SystemExit(f"GPU compute capability regression missing or unregistered: {gpu_cull_test}")
+
 if ("constexpr bool shouldUseCleanSubtreeBatchDrawPath(" not in clean_batch_fast_path
     or "rendercore::shouldUseCleanSubtreeBatchDrawPath(" not in main_source
     or "bool drawWithCleanSubtreeFastPath()" not in main_source
@@ -428,7 +453,7 @@ if ("testMaximumPowerPresetsReduceParticleAndShaderWork();" not in tests_source
     raise SystemExit("Maximum-power tiered particle/shader policy regression test is missing")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (120 cases)." not in tests_source:
+if "Render platform-neutral tests passed (126 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
