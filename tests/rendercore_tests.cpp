@@ -1331,6 +1331,22 @@ void testCollapsedQuadRunFilterRequiresMeaningfulSavings() {
         128, [](std::uint32_t index) { return index < 64; }, runs
     );
     assert(!rendercore::shouldFilterCollapsedQuadRuns(128, tooSmall));
+
+    auto const twoRunsEnough = rendercore::buildCollapsedQuadRuns(
+        256,
+        [](std::uint32_t index) { return index < 80 || (index >= 180 && index < 240); },
+        runs
+    );
+    assert(twoRunsEnough.runCount == 2 && twoRunsEnough.hidden == 140);
+    assert(rendercore::shouldFilterCollapsedQuadRuns(256, twoRunsEnough));
+
+    auto const twoRunsTooFew = rendercore::buildCollapsedQuadRuns(
+        256,
+        [](std::uint32_t index) { return index < 40 || (index >= 160 && index < 190); },
+        runs
+    );
+    assert(twoRunsTooFew.runCount == 2 && twoRunsTooFew.hidden == 70);
+    assert(!rendercore::shouldFilterCollapsedQuadRuns(256, twoRunsTooFew));
 }
 
 void testCollapsedQuadRunFilterFailsOpenWhenTooFragmented() {
