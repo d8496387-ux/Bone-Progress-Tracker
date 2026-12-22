@@ -488,6 +488,12 @@ AtlasGpuBuffers* buffersForAtlas(CCTextureAtlas* atlas) noexcept {
     g_gl.bindBuffer(kGlShaderStorageBuffer, slot.outputIndices);
     g_gl.bufferData(kGlShaderStorageBuffer, byteCount, nullptr, kDynamicDraw);
     g_gl.bindBuffer(kGlShaderStorageBuffer, static_cast<GLuint>(previousGenericSsbo));
+    if (glGetError() != GL_NO_ERROR) {
+        std::array<GLuint, 2> failed{{slot.inputIndices, slot.outputIndices}};
+        g_gl.deleteBuffers(2, failed.data());
+        slot = {};
+        return nullptr;
+    }
     return &slot;
 }
 
@@ -589,12 +595,19 @@ bool trySubmitGpuQuadCull(
     g_gl.bindBufferBase(kGlShaderStorageBuffer, 2, buffers->outputIndices);
     g_gl.dispatchCompute((atlas->getTotalQuads() + kLocalSizeX - 1u) / kLocalSizeX, 1, 1);
     g_gl.memoryBarrier(kGlShaderStorageBarrierBit | kGlElementArrayBarrierBit);
+    auto const computeError = glGetError();
 
     for (GLuint i = 0; i < previousSsboBases.size(); ++i) {
         g_gl.bindBufferBase(kGlShaderStorageBuffer, i, static_cast<GLuint>(previousSsboBases[i]));
     }
     g_gl.bindBuffer(kGlShaderStorageBuffer, static_cast<GLuint>(previousGenericSsbo));
 
+    if (computeError != GL_NO_ERROR) {
+        // Never submit the output EBO after a rejected dispatch/barrier. Restore
+        // the stock program so the caller's CPU/native fallback stays valid.
+        g_gl.useProgram(stockProgram->getProgram());
+        return false;
+    }
     return drawWithOutputIndices(atlas, buffers->outputIndices, stockProgram);
 #else
     (void)atlas;

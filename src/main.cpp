@@ -257,6 +257,11 @@ bool uploadTrackedAtlasDirtyRange(CCTextureAtlas* atlas) noexcept {
     );
     glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(previousArrayBuffer));
 
+    if (glGetError() != GL_NO_ERROR) {
+        // Leave the atlas dirty so Cocos' native draw performs a full upload.
+        atlas->setDirty(true);
+        return false;
+    }
     atlas->setDirty(false);
     entry.tracker.completePartialUpload();
     return true;
