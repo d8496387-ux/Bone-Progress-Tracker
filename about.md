@@ -336,3 +336,11 @@ Mod experimental de rendimiento y diagnóstico para Geometry Dash Android 2.2.1 
 - Cada punto conserva FPS, objetos cargados, porcentaje nativo del nivel y tiempo por frame en el mismo instante.
 - Los valores ausentes se muestran como N/D. El panel no modifica el juego ni el renderer.
 
+
+
+## v0.10.54-beta.1 — Compute GPU experimental
+
+- En Android/Windows compatibles, puede evaluar en paralelo la visibilidad por quad mediante compute shader. GLES 3.1+ o GL 4.3+, sin VAO ni triangle-strip; el ajuste empieza apagado.
+- La salida usa slots de índices fijos, mantiene el orden original y reemplaza un quad rechazado por dos triángulos de área cero. No hay readback a CPU, mutación de VBO/EBO nativos ni reordenación.
+- Si el contexto no soporta compute, fallan los puntos de entrada, el shader no compila o el atlas no cumple las condiciones, se utiliza el camino CPU/nativo.
+- 126 pruebas host. La ganancia neta depende del coste del compute, el driver y la densidad de quads descartables; requiere A/B en hardware.
