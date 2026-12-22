@@ -2,7 +2,7 @@ name: Build Render Universal (Geode 5 + Geode 6)
 
 on:
   push:
-    branches: [render, render-v0.10.53-experiment]
+    branches: [render, render-v0.10.53-experiment, render-v0.10.54-experiment]
   workflow_dispatch:
 
 permissions:
