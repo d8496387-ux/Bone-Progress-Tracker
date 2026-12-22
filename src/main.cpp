@@ -15,6 +15,8 @@
 #include <Geode/cocos/sprite_nodes/CCSprite.h>
 #include <Geode/cocos/sprite_nodes/CCSpriteBatchNode.h>
 #include <Geode/cocos/textures/CCTexture2D.h>
+#include <Geode/cocos/include/ccMacros.h>
+#include <Geode/cocos/shaders/ccGLStateCache.h>
 #include <Geode/cocos/layers_scenes_transitions_nodes/CCTransition.h>
 #include <Geode/cocos/CCCamera.h>
 #include <Geode/modify/PauseLayer.hpp>
@@ -4112,6 +4114,35 @@ public:
         );
     }
 
+    static bool canSkipBatchRootUpdate(
+        CCNode* child, CCSpriteBatchNode* batch
+    ) {
+        // CCSpriteBatchNode accepts CCSprite children only. Match that native
+        // contract, but skip the virtual call when this complete branch is clean.
+        if (!child || !batch || !g_cachedSkipCleanSpriteSubtrees
+            || g_spriteSubtreeFaulted || g_spriteSubtreePrimePending
+            || g_spriteForceTraversalDepth != 0) {
+            return false;
+        }
+
+        auto* sprite = static_cast<CCSprite*>(child);
+        if (sprite->getBatchNode() != batch || sprite->isDirty()
+            || sprite->m_bRecursiveDirty) {
+            return false;
+        }
+
+        auto* trackedSprite = static_cast<RenderTrackedSprite*>(sprite);
+        return rendercore::shouldSkipCleanBatchSubtreeTransform(
+            true,
+            trackedSprite->shouldSkipCleanSubtree(),
+            true,
+            false,
+            false,
+            false,
+            false
+        );
+    }
+
     void beginSubtreeTraversal() {
         m_fields->subtree.beginTraversal();
     }
@@ -4178,8 +4209,49 @@ class $modify(RenderNodeSubtreeTraversal, CCNode) {
     }
 };
 
+// Reproduce the stock Cocos draw sequence while skipping only the per-root
+// virtual updateTransform dispatch for tracker-verified clean subtrees.
+static void drawBatchWithCleanSubtreeFastPath(CCSpriteBatchNode* batch) {
+    CC_PROFILER_START("CCSpriteBatchNode - draw");
+
+    auto* atlas = batch ? batch->getTextureAtlas() : nullptr;
+    if (!atlas || atlas->getTotalQuads() == 0) {
+        return;
+    }
+
+    // This is the exact stock setup macro used by CCSpriteBatchNode::draw.
+    CC_NODE_DRAW_SETUP();
+
+    auto* children = batch->getChildren();
+    if (children) {
+        // The stock batch owns a CCArray of sprites. If its storage is not in a
+        // valid state, abandon the custom loop and let the original method run.
+        if (!children->data
+            || (children->data->num > 0 && !children->data->arr)) {
+            batch->CCSpriteBatchNode::draw();
+            return;
+        }
+
+        auto** objects = children->data->arr;
+        auto const count = children->data->num;
+        for (unsigned int i = 0; i < count; ++i) {
+            auto* child = static_cast<CCNode*>(objects[i]);
+            if (!RenderTrackedSprite::canSkipBatchRootUpdate(child, batch)) {
+                // Same virtual updateTransform call, same child-array order.
+                child->updateTransform();
+            }
+        }
+    }
+
+    auto const blend = batch->getBlendFunc();
+    ccGLBlendFunc(blend.src, blend.dst);
+    atlas->drawQuads();
+
+    CC_PROFILER_STOP("CCSpriteBatchNode - draw");
+}
+
 // Sample at most one batch per capture frame, keyed by its original
-// index in PlayLayer::m_batchNodes. The native draw always runs once.
+// index in PlayLayer::m_batchNodes. The atlas draw remains exactly once.
 class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
     void draw() {
         if (g_cachedSkipCleanSpriteSubtrees && g_spriteSubtreePrimePending)
@@ -4204,7 +4276,20 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
             g_batchProbeStart = cpuDrawStart;
 #endif
         }
-        CCSpriteBatchNode::draw();
+        bool const useCleanSubtreeBatchPath =
+            rendercore::shouldUseCleanSubtreeBatchDrawPath(
+                g_cachedSkipCleanSpriteSubtrees,
+                g_spriteSubtreeFaulted,
+                g_spriteSubtreePrimePending,
+                PlayLayer::get() != nullptr,
+                LevelEditorLayer::get() != nullptr
+            );
+        if (useCleanSubtreeBatchPath) {
+            drawBatchWithCleanSubtreeFastPath(this);
+        }
+        else {
+            CCSpriteBatchNode::draw();
+        }
         if (selectedForCapture) {
             auto const cpuDrawEnd = std::chrono::steady_clock::now();
             auto const elapsedMs = std::chrono::duration<double, std::milli>(cpuDrawEnd - cpuDrawStart).count();
