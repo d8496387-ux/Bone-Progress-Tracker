@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cmath>
+#include <vector>
 
 namespace rendercore {
 
@@ -135,6 +136,62 @@ constexpr bool shouldFilterCollapsedQuadRuns(
         : 10u + static_cast<std::uint32_t>(scan.runCount) * 15u;
     return static_cast<std::uint64_t>(scan.hidden) * 100u
         >= static_cast<std::uint64_t>(total) * requiredPercent;
+}
+
+
+inline constexpr std::uint32_t kCompactAtlasMaxQuads = 16383;
+inline constexpr std::uint32_t kCompactAtlasMinTotal = 256;
+inline constexpr std::uint32_t kCompactAtlasMinHidden = 32;
+
+struct BatchQuadIndexScan {
+    std::uint32_t visible = 0;
+    std::uint32_t hidden = 0;
+};
+
+// Build one compact element-index stream in original atlas order. readIndex
+// returns the atlas' native index at (quad, element), so the compact path keeps
+// the exact source triangles instead of rebuilding or reordering their vertices.
+template <class IsCollapsed, class ReadIndex>
+BatchQuadIndexScan buildCollapsedQuadIndices(
+    std::uint32_t total,
+    IsCollapsed&& isCollapsed,
+    ReadIndex&& readIndex,
+    std::vector<std::uint16_t>& indices
+) {
+    BatchQuadIndexScan result{};
+    indices.clear();
+    if (total > kCompactAtlasMaxQuads) return result;
+    indices.reserve(static_cast<std::size_t>(total) * 6u);
+
+    for (std::uint32_t quad = 0; quad < total; ++quad) {
+        if (isCollapsed(quad)) {
+            ++result.hidden;
+            continue;
+        }
+        ++result.visible;
+        for (std::uint32_t element = 0; element < 6; ++element) {
+            indices.push_back(static_cast<std::uint16_t>(readIndex(quad, element)));
+        }
+    }
+    return result;
+}
+
+// The compact route still submits exactly one draw regardless of fragmentation,
+// so a fixed 25% removal threshold is used to amortize the CPU scan and client-index
+// stream. It is opt-in and separately gated from the original four-run experiment.
+constexpr bool shouldUseCompactAtlasIndices(
+    std::uint32_t total,
+    BatchQuadIndexScan const& scan,
+    std::size_t indexCount
+) noexcept {
+    if (total < kCompactAtlasMinTotal || total > kCompactAtlasMaxQuads
+        || scan.hidden < kCompactAtlasMinHidden
+        || scan.visible + scan.hidden != total
+        || indexCount != static_cast<std::size_t>(scan.visible) * 6u) {
+        return false;
+    }
+    return static_cast<std::uint64_t>(scan.hidden) * 100u
+        >= static_cast<std::uint64_t>(total) * 25u;
 }
 
 } // namespace rendercore
