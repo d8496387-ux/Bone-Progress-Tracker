@@ -15,6 +15,8 @@
 #include "DirtySubtreeGate.hpp"
 #include "CleanBatchSpriteFastPath.hpp"
 #include "BatchQuadRunFilter.hpp"
+#include "AtlasDirtyRange.hpp"
+#include "QuadClipCull.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1500,6 +1502,125 @@ void testCompactAtlasIndicesCanSkipFullyCollapsedBatch() {
     assert(rendercore::shouldUseCompactAtlasIndices(512, scan, indices.size()));
 }
 
+
+void testAtlasDirtyRangeTracksSingleQuadUpdate() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 512, 1024, 7};
+    tracker.markFullUpload(identity);
+    assert(tracker.synchronized());
+    assert(tracker.noteQuadUpdate(identity, 19));
+    auto const plan = tracker.planPartialUpload(identity);
+    assert(plan.partial && plan.firstQuad == 19 && plan.quadCount == 1);
+    tracker.completePartialUpload();
+    assert(!tracker.hasPendingRange());
+}
+
+void testAtlasDirtyRangeMergesMultipleQuadUpdates() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 512, 1024, 7};
+    tracker.markFullUpload(identity);
+    assert(tracker.noteQuadUpdate(identity, 120));
+    assert(tracker.noteQuadUpdate(identity, 124));
+    assert(tracker.noteQuadUpdate(identity, 121));
+    auto const plan = tracker.planPartialUpload(identity);
+    assert(plan.partial && plan.firstQuad == 120 && plan.quadCount == 5);
+}
+
+void testAtlasDirtyRangeRejectsWideSpan() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 100, 128, 7};
+    tracker.markFullUpload(identity);
+    assert(tracker.noteQuadUpdate(identity, 0));
+    assert(tracker.noteQuadUpdate(identity, 80));
+    assert(!tracker.planPartialUpload(identity).partial);
+}
+
+void testAtlasDirtyRangeInvalidatesAfterStructuralMutation() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 512, 1024, 7};
+    tracker.markFullUpload(identity);
+    tracker.noteQuadUpdate(identity, 5);
+    tracker.markStructuralMutation();
+    assert(!tracker.synchronized());
+    assert(!tracker.planPartialUpload(identity).partial);
+    tracker.markFullUpload(identity);
+    assert(tracker.synchronized());
+}
+
+void testAtlasDirtyRangeInvalidatesWhenStorageIdentityChanges() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 512, 1024, 7};
+    tracker.markFullUpload(identity);
+    auto changed = identity;
+    changed.quadData = 20;
+    assert(!tracker.noteQuadUpdate(changed, 5));
+    assert(!tracker.planPartialUpload(changed).partial);
+}
+
+void testAtlasDirtyRangeRequiresSameGlContext() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 512, 1024, 7};
+    tracker.markFullUpload(identity);
+    tracker.noteQuadUpdate(identity, 5);
+    auto changed = identity;
+    changed.context = 99;
+    assert(!tracker.planPartialUpload(changed).partial);
+}
+
+void testAtlasDirtyRangeRawPointerAccessPermanentlyDisablesPartialUpload() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 512, 1024, 7};
+    tracker.markFullUpload(identity);
+    tracker.markRawAccess();
+    tracker.markFullUpload(identity);
+    assert(tracker.rawAccessUnsafe());
+    assert(!tracker.synchronized());
+    assert(!tracker.noteQuadUpdate(identity, 5));
+    assert(!tracker.planPartialUpload(identity).partial);
+}
+
+void testAtlasDirtyRangeRejectsOutOfBoundsUpdate() {
+    rendercore::AtlasDirtyRangeTracker tracker;
+    rendercore::AtlasBufferIdentity identity{1, 2, 3, 32, 64, 7};
+    tracker.markFullUpload(identity);
+    assert(!tracker.noteQuadUpdate(identity, 32));
+    assert(!tracker.planPartialUpload(identity).partial);
+}
+
+void testQuadClipCullingRejectsAllFourOutsideSides() {
+    using P = rendercore::QuadClipPosition;
+    auto quad = [](double left, double bottom, double right, double top) {
+        return std::array<P, 4>{{
+            {left, top, 1.0}, {left, bottom, 1.0},
+            {right, top, 1.0}, {right, bottom, 1.0}
+        }};
+    };
+    assert(rendercore::isQuadFullyOutsideClip(quad(-2.0, -0.2, -1.5, 0.2)));
+    assert(rendercore::isQuadFullyOutsideClip(quad(1.5, -0.2, 2.0, 0.2)));
+    assert(rendercore::isQuadFullyOutsideClip(quad(-0.2, 1.5, 0.2, 2.0)));
+    assert(rendercore::isQuadFullyOutsideClip(quad(-0.2, -2.0, 0.2, -1.5)));
+}
+
+void testQuadClipCullingKeepsIntersectingAndMarginGeometry() {
+    using P = rendercore::QuadClipPosition;
+    std::array<P, 4> crossing{{{-1.2, 0.2, 1}, {-1.2, -0.2, 1}, {-0.8, 0.2, 1}, {-0.8, -0.2, 1}}};
+    std::array<P, 4> withinMargin{{{-1.015, 0.2, 1}, {-1.015, -0.2, 1}, {-1.01, 0.2, 1}, {-1.01, -0.2, 1}}};
+    assert(!rendercore::isQuadFullyOutsideClip(crossing));
+    assert(!rendercore::isQuadFullyOutsideClip(withinMargin));
+}
+
+void testQuadClipCullingFailsOpenForNonFiniteAndBehindEyeVertices() {
+    using P = rendercore::QuadClipPosition;
+    std::array<P, 4> outside{{{3, 0, 1}, {3, 0.2, 1}, {4, 0, 1}, {4, 0.2, 1}}};
+    auto invalid = outside;
+    invalid[2].x = std::numeric_limits<double>::quiet_NaN();
+    auto behind = outside;
+    behind[3].w = -1.0;
+    assert(!rendercore::isQuadFullyOutsideClip(invalid));
+    assert(!rendercore::isQuadFullyOutsideClip(behind));
+}
+
+
 void testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen() {
     using rendercore::shouldUseCleanSubtreeBatchDrawPath;
     assert(shouldUseCleanSubtreeBatchDrawPath(true, false, false, true, false));
@@ -1674,6 +1795,17 @@ int main() {
     testCompactAtlasIndicesPreserveAtlasOrderAcrossFragmentedQuads();
     testCompactAtlasIndicesRequireMeaningfulRemovalAndLargeBatch();
     testCompactAtlasIndicesCanSkipFullyCollapsedBatch();
+    testAtlasDirtyRangeTracksSingleQuadUpdate();
+    testAtlasDirtyRangeMergesMultipleQuadUpdates();
+    testAtlasDirtyRangeRejectsWideSpan();
+    testAtlasDirtyRangeInvalidatesAfterStructuralMutation();
+    testAtlasDirtyRangeInvalidatesWhenStorageIdentityChanges();
+    testAtlasDirtyRangeRequiresSameGlContext();
+    testAtlasDirtyRangeRawPointerAccessPermanentlyDisablesPartialUpload();
+    testAtlasDirtyRangeRejectsOutOfBoundsUpdate();
+    testQuadClipCullingRejectsAllFourOutsideSides();
+    testQuadClipCullingKeepsIntersectingAndMarginGeometry();
+    testQuadClipCullingFailsOpenForNonFiniteAndBehindEyeVertices();
     testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen();
     testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen();
     testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf();
@@ -1686,6 +1818,6 @@ int main() {
     testCleanBatchLeafFastPathDoesNotSkipRecursiveDirtySprite();
     testCleanBatchLeafFastPathDoesNotSkipSpriteWithChildren();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (109 cases).\n";
+    std::cout << "Render platform-neutral tests passed (120 cases).\n";
     return 0;
 }
