@@ -1,6 +1,6 @@
 ## Optimización CPU experimental — v0.10.42-beta.1
 
-Render puede omitir la recursión `CCSprite::updateTransform()` en subárboles de sprites batched verificados como limpios. Las mutaciones marcan los ancestros; los sprites cambiados continúan en la ruta nativa. El ajuste está OFF por defecto y falla abierto ante una jerarquía no reconocida. No cambia el draw nativo ni el orden Z.
+Render puede omitir únicamente la recursión base `CCNode::updateTransform()` en subárboles de sprites batched verificados como limpios; `CCSprite::updateTransform()` continúa ejecutándose. Las mutaciones marcan los ancestros; los sprites cambiados continúan en la ruta nativa. El ajuste está OFF por defecto y falla abierto ante una jerarquía no reconocida. No cambia el draw nativo ni el orden Z.
 
 ## Diagnóstico de culling y captura final — v0.10.35-beta.1
 

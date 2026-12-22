@@ -505,8 +505,8 @@ Fuente de oportunidad: la implementación Cocos2d-x 2.2.6 de `CCSprite::updateTr
 
 Implementación Render:
 - Añade un estado auxiliar por sprite para identificar dirty propio/descendiente. `setDirty(true)` propaga los cambios hacia arriba solo hasta el primer ancestro ya propagado.
-- El hook de `CCSprite::updateTransform()` retorna antes de la implementación nativa únicamente cuando el objeto es un CCSprite batched y el tracker confirma que su subárbol está limpio.
-- En el resto de casos llama a la implementación nativa exactamente una vez. No reemplaza `CCSprite::updateTransform()` para sprites sucios.
+- El hook de `CCNode::updateTransform()` retorna antes de la recursión únicamente cuando el objeto actual es un CCSprite batched y el tracker confirma que su subárbol está limpio.
+- `CCSprite::updateTransform()` siempre ejecuta su implementación nativa, incluido el trabajo posterior a la recursión (por ejemplo, el bloque de depuración si está compilado).
 - La activación inicializa todos los descendientes desde `PlayLayer::m_batchNodes`; nodos no reconocidos hacen fail-open y apagan la opción.
 - La configuración está desactivada por defecto.
 

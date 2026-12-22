@@ -502,9 +502,11 @@ for test_name in required_dirty_subtree_tests:
 if manifest.get("settings", {}).get("skip-clean-sprite-subtrees", {}).get("default") is not False:
     raise SystemExit("Clean sprite subtree traversal optimization must remain opt-in")
 if ("class $modify(RenderTrackedSprite, CCSprite)" not in main_source
+    or "class $modify(RenderNodeSubtreeTraversal, CCNode)" not in main_source
     or "RenderTrackedSprite::primePlayLayer(PlayLayer::get())" not in main_source
-    or "CCSprite::updateTransform();" not in main_source):
-    raise SystemExit("Clean sprite subtree optimization hooks or native fallback are missing")
+    or "CCNode::updateTransform();" not in main_source
+    or "shouldSkipCleanSubtree()" not in main_source):
+    raise SystemExit("Clean sprite subtree pruning hook or native recursive fallback is missing")
 if "g_spriteSubtreeFaulted" not in main_source or "non-sprite parent in batch tree" not in main_source:
     raise SystemExit("Unknown sprite tree structure must fail open")
 

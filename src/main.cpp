@@ -3844,16 +3844,16 @@ public:
         }
     }
 
-    void updateTransform() {
-        bool const batched = this->getBatchNode() != nullptr;
-        if (g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted
-            && batched && !this->isDirty() && !this->m_bRecursiveDirty
-            && m_fields->subtree.shouldSkip(true, true, g_spriteSubtreePrimePending)) {
-            return;
-        }
-        if (g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted && batched)
-            m_fields->subtree.beginTraversal();
-        CCSprite::updateTransform();
+    bool shouldSkipCleanSubtree() const {
+        return m_fields->subtree.shouldSkip(
+            g_cachedSkipCleanSpriteSubtrees,
+            this->getBatchNode() != nullptr,
+            g_spriteSubtreePrimePending
+        );
+    }
+
+    void beginSubtreeTraversal() {
+        m_fields->subtree.beginTraversal();
     }
 
     void resetSubtreeStateForPrime() { m_fields->subtree.resetForPrime(); }
@@ -3896,6 +3896,25 @@ public:
         g_spriteSubtreePrimePending=false;
         log::info("Render clean-subtree tracker primed: batches={} sprites={}",batchCount,spriteCount);
         return true;
+    }
+};
+
+class $modify(RenderNodeSubtreeTraversal, CCNode) {
+    void updateTransform() {
+        if (g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted) {
+            auto* sprite = typeinfo_cast<CCSprite*>(this);
+            if (sprite && sprite->getBatchNode()) {
+                auto* trackedSprite = static_cast<RenderTrackedSprite*>(sprite);
+                if (trackedSprite->shouldSkipCleanSubtree()) {
+                    return;
+                }
+                // This hook only prunes CCNode's recursive child traversal.
+                // CCSprite::updateTransform() has already run and still returns
+                // through its original post-transform/debug-draw path.
+                trackedSprite->beginSubtreeTraversal();
+            }
+        }
+        CCNode::updateTransform();
     }
 };
 

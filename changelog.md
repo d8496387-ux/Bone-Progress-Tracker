@@ -1,6 +1,6 @@
 ## v0.10.42-beta.1 — poda experimental de subárboles de sprites limpios
 
-- Añade `skip-clean-sprite-subtrees`, desactivado por defecto, para evitar visitas recursivas CPU en ramas batched completamente limpias.
+- Añade `skip-clean-sprite-subtrees`, desactivado por defecto, para evitar la recursión CPU de `CCNode::updateTransform()` en ramas batched completamente limpias; conserva el método nativo `CCSprite::updateTransform()`.
 - Rastrea dirty propio/descendiente y propaga cambios a ancestros; primea el árbol al activar y falla abierto ante jerarquías no reconocidas.
 - Los sprites modificados conservan la implementación nativa de actualización de transforms y atlas.
 - No cambia orden Z, shader, blending, UV/color, GL state, buffers, FBO, físicas o colisiones.
