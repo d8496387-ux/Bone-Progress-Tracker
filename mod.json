@@ -7,7 +7,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.48-beta.1",
+  "version": "v0.10.49-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
   "links": {
@@ -176,7 +176,7 @@
     },
     "skip-clean-sprite-subtrees": {
       "name": "Saltar subarboles limpios (experimental)",
-      "description": "En Máxima potencia activa automáticamente la poda de subárboles batched limpios; en Estabilidad puedes activarla manualmente. Conserva draw, atlas, blending y orden Z nativos. Ante un estado desconocido o fallo del tracker vuelve al recorrido nativo.",
+      "description": "En Máxima potencia activa la poda de subárboles batched limpios y, en Android/Windows, omite también el despacho virtual del batch para raíces verificadas como limpias. Conserva el orden del array, setup de shader, blending y draw del atlas. iOS mantiene su draw nativo. Ante estado desconocido usa la ruta nativa.",
       "type": "bool",
       "default": false
     },
