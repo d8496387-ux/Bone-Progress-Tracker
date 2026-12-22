@@ -17,6 +17,7 @@
 #include "BatchQuadRunFilter.hpp"
 #include "AtlasDirtyRange.hpp"
 #include "QuadClipCull.hpp"
+#include "GpuComputeGate.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1621,6 +1622,33 @@ void testQuadClipCullingFailsOpenForNonFiniteAndBehindEyeVertices() {
 }
 
 
+void testGpuComputeGateAcceptsGles31WhenFunctionsArePresent() {
+    auto const result = rendercore::evaluateGpuComputeSupport("OpenGL ES 3.1 V@123", true, false, true, false, false);
+    assert(result.supported && result.major == 3 && result.minor == 1);
+}
+
+void testGpuComputeGateRejectsGles30() {
+    assert(!rendercore::evaluateGpuComputeSupport("OpenGL ES 3.0 V@123", true, false, true, false, false).supported);
+}
+
+void testGpuComputeGateAcceptsDesktop43() {
+    auto const result = rendercore::evaluateGpuComputeSupport("4.3.0 Vendor", false, true, true, false, false);
+    assert(result.supported && result.major == 4 && result.minor == 3);
+}
+
+void testGpuComputeGateRejectsDesktop42() {
+    assert(!rendercore::evaluateGpuComputeSupport("4.2.0 Vendor", false, true, true, false, false).supported);
+}
+
+void testGpuComputeGateRejectsMissingFunctionsAndUnsupportedPlatform() {
+    assert(!rendercore::evaluateGpuComputeSupport("OpenGL ES 3.2", true, false, false, false, false).supported);
+    assert(!rendercore::evaluateGpuComputeSupport("4.6", false, false, true, false, false).supported);
+}
+
+void testGpuComputeGateRejectsVaoAndTriangleStripBuilds() {
+    assert(!rendercore::evaluateGpuComputeSupport("OpenGL ES 3.1", true, false, true, true, false).supported);
+    assert(!rendercore::evaluateGpuComputeSupport("4.6", false, true, true, false, true).supported);
+}
 void testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen() {
     using rendercore::shouldUseCleanSubtreeBatchDrawPath;
     assert(shouldUseCleanSubtreeBatchDrawPath(true, false, false, true, false));
@@ -1806,6 +1834,12 @@ int main() {
     testQuadClipCullingRejectsAllFourOutsideSides();
     testQuadClipCullingKeepsIntersectingAndMarginGeometry();
     testQuadClipCullingFailsOpenForNonFiniteAndBehindEyeVertices();
+    testGpuComputeGateAcceptsGles31WhenFunctionsArePresent();
+    testGpuComputeGateRejectsGles30();
+    testGpuComputeGateAcceptsDesktop43();
+    testGpuComputeGateRejectsDesktop42();
+    testGpuComputeGateRejectsMissingFunctionsAndUnsupportedPlatform();
+    testGpuComputeGateRejectsVaoAndTriangleStripBuilds();
     testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen();
     testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen();
     testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf();
@@ -1818,6 +1852,6 @@ int main() {
     testCleanBatchLeafFastPathDoesNotSkipRecursiveDirtySprite();
     testCleanBatchLeafFastPathDoesNotSkipSpriteWithChildren();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (120 cases).\n";
+    std::cout << "Render platform-neutral tests passed (126 cases).\n";
     return 0;
 }
