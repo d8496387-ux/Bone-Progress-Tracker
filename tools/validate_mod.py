@@ -233,7 +233,7 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (94 cases)." not in tests_source:
+if "Render platform-neutral tests passed (98 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 
 
@@ -287,6 +287,40 @@ if ("rendercore::shouldUseCleanSubtreeBatchDrawPath(" not in main_source
     or "CCSpriteBatchNode::draw();" not in main_source):
     raise SystemExit("Batch-level fast path must preserve the stock shader/blend/atlas sequence and iOS fallback")
 
+batch_quad_filter = (ROOT / "src/renderer/BatchQuadRunFilter.hpp").read_text(encoding="utf-8")
+if ("constexpr bool shouldFilterCollapsedQuadRuns(" not in batch_quad_filter
+    or "buildCollapsedQuadRuns(" not in batch_quad_filter
+    or '#include "renderer/BatchQuadRunFilter.hpp"' not in main_source
+    or "rendercore::buildCollapsedQuadRuns(" not in main_source
+    or "rendercore::shouldFilterCollapsedQuadRuns(" not in main_source):
+    raise SystemExit("Collapsed atlas quad run filter helper or runtime path is missing")
+for guard in (
+    "!atlas->isDirty()",
+    "atlas->m_pBuffersVBO[0] != 0",
+    "atlas->m_pBuffersVBO[1] != 0",
+    "this->m_bManualSortAllChildrenDirty",
+    "this->getGrid() == nullptr",
+    "currentProgram == stockProgram",
+    "atlas->drawNumberOfQuads(run.count, run.start);",
+    "g_batchQuadFilterCache",
+):
+    if guard not in main_source:
+        raise SystemExit(f"Collapsed quad filter is missing conservative guard or native range draw: {guard}")
+if ("CCShaderCache::sharedShaderCache()" not in main_source
+    or "kCCShader_PositionTextureColor" not in main_source
+    or "#include <Geode/cocos/shaders/CCShaderCache.h>" not in main_source
+    or "#include <Geode/cocos/shaders/CCGLProgram.h>" not in main_source):
+    raise SystemExit("Collapsed quad filter must require the stock passthrough shader program")
+for quad_test in (
+    "testCollapsedQuadRunFilterPreservesAtlasOrder",
+    "testCollapsedQuadRunFilterRequiresMeaningfulSavings",
+    "testCollapsedQuadRunFilterFailsOpenWhenTooFragmented",
+    "testCollapsedQuadRunFilterCanRemoveEntirelyEmptyAtlas",
+):
+    if f"{quad_test}();" not in tests_source or f"void {quad_test}(" not in tests_source:
+        raise SystemExit(f"Collapsed quad filter regression test missing or unregistered: {quad_test}")
+
+
 
 if ("constexpr bool shouldUseCleanSubtreeBatchDrawPath(" not in clean_batch_fast_path
     or "rendercore::shouldUseCleanSubtreeBatchDrawPath(" not in main_source
@@ -321,7 +355,7 @@ if ("testMaximumPowerPresetsReduceParticleAndShaderWork();" not in tests_source
     raise SystemExit("Maximum-power tiered particle/shader policy regression test is missing")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (94 cases)." not in tests_source:
+if "Render platform-neutral tests passed (98 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
