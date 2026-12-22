@@ -1,5 +1,14 @@
 # Render
 
+## v0.10.41-beta.1
+
+- Añade medición de duración de llamada CPU para el mismo lote nativo que se selecciona para la muestra GPU.
+- Los tiempos se toman alrededor de `CCSpriteBatchNode::draw()` y se guardan por índice B0–B111; la llamada nativa sigue ejecutándose exactamente una vez.
+- El panel muestra el lote con mayor duración media de llamada como `CPUcall Bx`, separado de `GPU HOT Bx`.
+- La métrica CPU es tiempo de pared dentro de la llamada: puede incluir espera/bloqueo del driver y no equivale a CPU ejecutando instrucciones. Debe contrastarse con APA.
+- Las ventanas se descartan cuando cambia la identidad o carga del lote; no se mezclan objetos distintos.
+- Diagnóstico únicamente: no cambia Z, shaders, blending, buffers, FBO, física, colisiones ni el dibujo nativo. Suite host: 72 casos.
+
 ## v0.10.40-beta.1
 
 - Amplía el diagnóstico de ShaderLayer: registra las dimensiones originales del render target y del viewport/pantalla física, incluso con el recorte desactivado.

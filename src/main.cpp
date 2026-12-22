@@ -186,6 +186,7 @@ rendercore::GlesCapabilities g_glesCapabilities{};
 std::chrono::steady_clock::time_point g_nextGlesProbe{};
 rendercore::GpuTimeWindow g_gpuTimeWindow{};
 std::array<rendercore::GpuTimeWindow, rendercore::kGpuBatchProfileCapacity> g_gpuBatchTimeWindows{};
+std::array<rendercore::CpuPhaseWindow, rendercore::kGpuBatchProfileCapacity> g_cpuBatchTimeWindows{};
 std::array<CCSpriteBatchNode*, rendercore::kGpuBatchProfileCapacity> g_gpuBatchProfileNodes{};
 CCSpriteBatchNode* g_gpuBatchProbeNode = nullptr;
 std::array<rendercore::GpuBatchMetadata, rendercore::kGpuBatchProfileCapacity> g_gpuBatchMetadata{};
@@ -268,6 +269,8 @@ struct PerformanceSample {
     std::uint32_t gpuSampleCount = 0;
     std::array<double, rendercore::kGpuBatchProfileCapacity> gpuBatchMs{};
     std::array<std::uint32_t, rendercore::kGpuBatchProfileCapacity> gpuBatchSampleCounts{};
+    std::array<double, rendercore::kGpuBatchProfileCapacity> cpuBatchMs{};
+    std::array<std::uint32_t, rendercore::kGpuBatchProfileCapacity> cpuBatchSampleCounts{};
     std::uint32_t gpuBatchProfileNodeCount = 0;
     std::array<rendercore::GpuBatchMetadata, rendercore::kGpuBatchProfileCapacity> gpuBatchMetadata{};
     double gpuParticleMs = 0.0;
@@ -1591,6 +1594,7 @@ void captureGpuBatchNodes(PlayLayer* layer) {
             g_gpuBatchMetadata[i] = {};
             discardGpuRegionTimingWindow(g_gpuBatchTimeWindows[i]);
             g_gpuBatchTimeWindows[i].discard();
+            g_cpuBatchTimeWindows[i].discard();
             continue;
         }
 
@@ -1600,6 +1604,7 @@ void captureGpuBatchNodes(PlayLayer* layer) {
         if (g_gpuBatchProfileNodes[i] != batch) {
             // Never combine timings from two different node instances.
             g_gpuBatchTimeWindows[i].discard();
+            g_cpuBatchTimeWindows[i].discard();
         }
         g_gpuBatchProfileNodes[i] = batch;
 
@@ -1633,6 +1638,7 @@ void captureGpuBatchNodes(PlayLayer* layer) {
             // a delayed result must never be attributed to the new batch contents.
             discardGpuRegionTimingWindow(g_gpuBatchTimeWindows[i]);
             g_gpuBatchTimeWindows[i].discard();
+            g_cpuBatchTimeWindows[i].discard();
         }
         g_gpuBatchMetadata[i] = metadata;
     }
@@ -1762,8 +1768,10 @@ void captureNativeRenderStats(PlayLayer* layer) {
 void recordPerformanceSample() {
     auto const gpuScene = g_gpuTimeWindow.consume();
     std::array<rendercore::GpuTimeWindowResult, rendercore::kGpuBatchProfileCapacity> gpuBatches{};
+    std::array<rendercore::CpuPhaseWindowResult, rendercore::kGpuBatchProfileCapacity> cpuBatches{};
     for (std::size_t i = 0; i < gpuBatches.size(); ++i) {
         gpuBatches[i] = g_gpuBatchTimeWindows[i].consume();
+        cpuBatches[i] = g_cpuBatchTimeWindows[i].consume();
     }
     auto const gpuParticle = g_gpuParticleTimeWindow.consume();
     auto const gpuShader = g_gpuShaderTimeWindow.consume();
@@ -1849,6 +1857,8 @@ void recordPerformanceSample() {
     for (std::size_t i = 0; i < gpuBatches.size(); ++i) {
         sample.gpuBatchMs[i] = gpuBatches[i].averageMilliseconds;
         sample.gpuBatchSampleCounts[i] = gpuBatches[i].sampleCount;
+        sample.cpuBatchMs[i] = cpuBatches[i].averageMilliseconds;
+        sample.cpuBatchSampleCounts[i] = cpuBatches[i].sampleCount;
     }
     sample.gpuParticleMs = gpuParticle.averageMilliseconds;
     sample.gpuParticleSampleCount = gpuParticle.sampleCount;
@@ -2106,6 +2116,7 @@ void resetPerformanceCaptureData() {
     g_renderCoreBlockers = {};
     g_batchOrderDiagnostics = {};
     discardGpuTimingWindows();
+    for (auto& window : g_cpuBatchTimeWindows) window.discard();
     g_gpuBatchProfileNodes.fill(nullptr);
     g_gpuBatchProbeNode = nullptr;
     g_gpuBatchMetadata.fill({});
@@ -2225,7 +2236,7 @@ void updatePerformanceGraph() {
         latest.nativeTextureCount, latest.objectGlowsHidden
     );
     char sceneGpu[32] = "--";
-    char batchGpu[384] = {};
+    char batchGpu[512] = {};
     char particleGpu[32] = "--";
     char shaderGpu[32] = "--";
     if (latest.gpuSampleCount > 0) {
@@ -2237,6 +2248,8 @@ void updatePerformanceGraph() {
     );
     std::array<double, rendercore::kGpuBatchProfileCapacity> batchWeightedMs{};
     std::array<std::uint64_t, rendercore::kGpuBatchProfileCapacity> batchSamples{};
+    std::array<double, rendercore::kGpuBatchProfileCapacity> batchCpuWeightedMs{};
+    std::array<std::uint64_t, rendercore::kGpuBatchProfileCapacity> batchCpuSamples{};
     // Aggregate retained gameplay history; a 0.5 s interval is too short
     // to produce a sample for every batch when the list contains 112 entries.
     for (std::size_t sampleOffset = 0; sampleOffset < count; ++sampleOffset) {
@@ -2251,6 +2264,13 @@ void updatePerformanceGraph() {
                     historical.gpuBatchMetadata[i], latest.gpuBatchMetadata[i]
                 )) {
                 continue;
+            }
+            auto const cpuSamples = historical.cpuBatchSampleCounts[i];
+            auto const cpuMilliseconds = historical.cpuBatchMs[i];
+            if (cpuSamples > 0 && std::isfinite(cpuMilliseconds)
+                && cpuMilliseconds > 0.0) {
+                batchCpuWeightedMs[i] += cpuMilliseconds * static_cast<double>(cpuSamples);
+                batchCpuSamples[i] += cpuSamples;
             }
             auto const samples = historical.gpuBatchSampleCounts[i];
             auto const milliseconds = historical.gpuBatchMs[i];
@@ -2321,6 +2341,21 @@ void updatePerformanceGraph() {
             sizeof(batchGpu) - 1,
             batchGpuOffset + static_cast<std::size_t>(written)
         );
+    }
+    rendercore::TopScoreSelector<std::size_t, 1> longestCpuBatch;
+    for (std::size_t i = 0; i < trackedBatchCount; ++i) {
+        if (batchCpuSamples[i] == 0) continue;
+        longestCpuBatch.insert(i, batchCpuWeightedMs[i] / static_cast<double>(batchCpuSamples[i]));
+    }
+    longestCpuBatch.sortDescending();
+    if (longestCpuBatch.size() > 0 && batchGpuOffset < sizeof(batchGpu) - 1) {
+        auto const index = longestCpuBatch.at(0).value;
+        auto const averageMs = batchCpuWeightedMs[index] / static_cast<double>(batchCpuSamples[index]);
+        auto const written = std::snprintf(batchGpu + batchGpuOffset, sizeof(batchGpu) - batchGpuOffset,
+            " | CPUcall B%zu:%.3f/%llu", index, averageMs,
+            static_cast<unsigned long long>(batchCpuSamples[index]));
+        if (written > 0) batchGpuOffset = std::min(sizeof(batchGpu) - 1,
+            batchGpuOffset + static_cast<std::size_t>(written));
     }
     if (latest.gpuParticleSampleCount > 0) {
         std::snprintf(particleGpu, sizeof(particleGpu), "%.2f/%u",
@@ -3749,20 +3784,27 @@ class $modify(RenderPauseLayer, PauseLayer) {
 class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
     void draw() {
         bool gpuStarted = false;
-        if (g_gpuCaptureThisFrame && !g_gpuMeasureWholeSceneThisFrame
+        bool const selectedForCapture =
+            g_gpuCaptureThisFrame && !g_gpuMeasureWholeSceneThisFrame
             && this == g_gpuBatchProbeNode
             && rendercore::shouldAttemptGpuRegionProbe(
                 g_gpuCaptureThisFrame,
                 g_gpuMeasureWholeSceneThisFrame,
                 g_gpuBatchProbeAttemptedThisFrame
-            )) {
-            // Mark the attempt first, even if the query pool refuses to start it.
-            g_gpuBatchProbeAttemptedThisFrame = true;
-            gpuStarted = beginGpuRegionTimer(
-                g_gpuBatchTimeWindows[g_gpuBatchProbeTarget]
             );
+        std::chrono::steady_clock::time_point cpuDrawStart{};
+        if (selectedForCapture) {
+            // Keep CPU measurement independent from timer-query availability.
+            g_gpuBatchProbeAttemptedThisFrame = true;
+            gpuStarted = beginGpuRegionTimer(g_gpuBatchTimeWindows[g_gpuBatchProbeTarget]);
+            cpuDrawStart = std::chrono::steady_clock::now();
         }
         CCSpriteBatchNode::draw();
+        if (selectedForCapture) {
+            auto const cpuDrawEnd = std::chrono::steady_clock::now();
+            auto const elapsedMs = std::chrono::duration<double, std::milli>(cpuDrawEnd - cpuDrawStart).count();
+            g_cpuBatchTimeWindows[g_gpuBatchProbeTarget].addMilliseconds(elapsedMs);
+        }
         if (gpuStarted) finishGpuRegionTimer(true);
     }
 };

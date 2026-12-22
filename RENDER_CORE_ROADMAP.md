@@ -245,3 +245,12 @@ No modificar runtime hasta obtener las dimensiones del target/viewport y una tra
 ## Paso 1 en curso — medición ShaderLayer RT/viewport
 
 v0.10.40-beta.1 añade un log por identidad de target, también con `shader-rt-cap=false`. Primero se registra el RT original y el viewport/frame físico; con cap habilitado se registra la resolución reemplazada y la reducción de área real. El cap continúa OFF por defecto. No comenzar un escalador global hasta analizar logs reales y validar efectos visuales.
+
+
+## Paso 2 — correlación CPU/GPU por lote (v0.10.41-beta.1)
+
+- La captura interna añade `CPUcall Bx`: duración de pared de la llamada nativa `CCSpriteBatchNode::draw()` en el mismo índice seleccionado para la muestra GPU.
+- La duración comienza después de configurar la query y termina inmediatamente después de la llamada; puede incluir espera del driver y no es CPU activa.
+- Ventanas CPU se reinician cuando cambia el nodo, la carga/metadatos o desaparece el índice; las medias históricas se combinan solo si `sameGpuBatchWorkload` coincide.
+- El draw nativo continúa ejecutándose exactamente una vez. Esta es instrumentación opt-in de captura, no una optimización de gameplay.
+- Correlación externa pendiente: APA CPU scheduling (`Running`) + Adreno `GPU Queue 0` y contadores que el driver exponga. La reducción global de resolución sigue bloqueada hasta probar que fragment/fill/bandwidth es el límite.

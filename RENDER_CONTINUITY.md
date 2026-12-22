@@ -1822,3 +1822,14 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - Cada target se audita una vez; las llamadas GL/log no se ejecutan por frame. No se altera el target cuando el cap está apagado ni se modifica Z, shader, blending, filtro o simulación.
 - El cap mantiene default OFF. Diagnóstico default ON, disponible sin depender del cap. Primer A/B pendiente del Xiaomi: (a) correr cap OFF para baseline; (b) activar cap a 0.50 para otra entrada al nivel; (c) comparar las dimensiones y validar efectos.
 - Versión v0.10.40-beta.1; suite host esperada 72. Los logs físicos siguen siendo necesarios antes de cambiar escalas.
+
+
+## 55. Correlación CPU/GPU por lote — v0.10.41-beta.1
+
+- Se añadió `g_cpuBatchTimeWindows[112]` y almacenamiento CPU por muestra. Solo se mide el lote que el planificador de captura ya seleccionó para esa frame.
+- El cronómetro rodea solo la llamada `CCSpriteBatchNode::draw()`; no se añaden llamadas de dibujo, recorridos ni asignaciones en el hook. El draw nativo sigue ocurriendo exactamente una vez.
+- La duración CPU es tiempo de pared y puede incluir bloqueo/espera del driver. No denominarla CPU activa ni sumarla con GPU.
+- El historial solo compara CPU/GPU de lotes cuando coinciden node identity, quads, capacidad de atlas, hijos/descendientes, textura/tamaño y visibilidad. Se descarta la ventana cuando cambia esa carga.
+- La gráfica añade el mayor promedio de llamada como `CPUcall Bx` junto a `GPU HOT Bx`.
+- Próximo paso físico: traza APA breve del mismo tramo con CPU scheduling/thread slices y GPU Queue 0/contadores disponibles; contrastar con captura interna Render. A/B FPS final con APA y GRAFICA cerradas.
+- No modificar el pipeline ni activar el escalador global hasta probar límite GPU de fragmentos/memoria.

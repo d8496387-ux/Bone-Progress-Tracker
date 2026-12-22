@@ -445,3 +445,12 @@ Se añadió instrumentación de una sola instantánea por identidad de CCRenderT
 - Las consultas GL y el log ocurren una vez por textura, no cada frame. El target no cambia cuando el cap está apagado.
 
 El ajuste `shader-rt-debug` funciona independientemente de `shader-rt-cap`, para poder capturar primero la línea base. El cap sigue apagado por defecto. Los valores reales del Xiaomi requieren una captura en dispositivo.
+
+
+## Perfilado CPU por lote y correlación APA — 2026-12-21 / v0.10.41-beta.1
+
+La auditoría del hook CCSpriteBatchNode confirmó que el perfilador anterior medía GPU por lote pero no la duración de la llamada nativa desde el hilo de render. Se añadió una ventana CPU fija por cada índice B0–B111. En el mismo frame en que se selecciona un lote para GPU, Render mide con `steady_clock` el tiempo de pared alrededor de su única llamada `CCSpriteBatchNode::draw()`. El dato se acumula en memoria fija, se reinicia cuando cambia la identidad/metadatos del lote y se agrega solo contra snapshots de trabajo iguales.
+
+La gráfica añade `CPUcall Bx` (el lote con mayor duración media de llamada) junto a `GPU HOT Bx`. No es CPU activa: el intervalo puede incluir espera dentro del driver. APA debe revisar estados `Running` del hilo principal para CPU activa y `GPU Queue 0` para el trabajo efectivo Adreno. No sumar tiempos B ni compararlos como partición aditiva de un mismo frame.
+
+No se añadió ninguna optimización del renderer. La llamada nativa sigue ejecutándose una vez y se mantienen el orden Z, shaders, blending, buffers y FBO intactos. La decisión sobre reducción de resolución global queda bloqueada hasta que APA pruebe que GPU fill/fragment/bandwidth limita el frame.

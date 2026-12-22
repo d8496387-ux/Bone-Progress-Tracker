@@ -1,7 +1,7 @@
 # Plan de perfilado externo de Render — Adreno 642L
 
 **Estado:** instrumentación de metadatos B0–B111 implementada; captura física externa pendiente.  
-**Versión de Render de referencia:** v0.10.37-beta.1.  
+**Versión de Render de referencia:** v0.10.41-beta.1.  
 **Objetivo:** identificar si el coste dominante de Geometry Dash está en fragmentos/overdraw, texturas/memoria, vértices, CPU/envío de comandos o limitación térmica, sin cambiar el orden Z ni alterar el render nativo.
 
 ## 1. Hardware y API
@@ -167,3 +167,29 @@ Los hooks de perfilado GPU y Draw Divide tienen una ruta de bypass cuando su fun
 - Captura GPU apagada: los hooks de batch, partículas y ShaderLayer llaman al método nativo sin iniciar ni finalizar una query inactiva.
 - En muestras de escena completa, el único temporizador activo sigue siendo el del Director; los hooks de subregión no intentan abrir consultas anidadas.
 - El método base se ejecuta una vez. La captura y el replay se miden por separado del benchmark normal.
+
+
+## 12. Correlación CPU por lote — v0.10.41-beta.1
+
+Render ahora mide dos tiempos separados para el mismo lote seleccionado:
+- `GPU Bx`: duración de la consulta `GL_EXT_disjoint_timer_query`, si el driver entrega un resultado válido.
+- `CPUcall Bx`: duración de pared de la llamada nativa `CCSpriteBatchNode::draw()` desde el hilo de render.
+
+La métrica CPUcall **puede incluir espera dentro del driver**. No equivale a CPU activa ni se debe sumar con los tiempos GPU. APA es la verificación independiente: en la pista del hilo de Geometry Dash distinguir segmentos `Running` (CPU ejecutando) de estados bloqueados/preempted, y revisar `GPU Queue 0` para la actividad GPU Adreno. Google documenta que, cuando hay slices GPU disponibles en Adreno, se muestran secuencialmente en GPU Queue 0 y permiten estimar el trabajo GPU de cada frame; si no aparecen, utilizar contadores disponibles como aproximación. No asumir que el driver expone todos los contadores posibles.
+
+### Captura recomendada
+
+1. En APA, seleccionar Geometry Dash como proceso y habilitar CPU scheduling/thread slices y GPU activity. En GPU Counters, elegir solo contadores que realmente aparezcan para el dispositivo (por ejemplo utilización GPU, instrucciones fragment/vertex, lectura/misses de textura y stalls de memoria, si existen).
+2. Registrar 20–40 segundos del mismo tramo exigente. Mantener la traza breve para limitar el coste del perfilador; no usar esa captura como benchmark final de FPS.
+3. En Render, con GRAFICA cerrada durante el juego, iniciar CAPTURA desde pausa; reanudar el nivel y recorrer el tramo. Volver a pausar, abrir GRAFICA y detener CAPTURA para volcar la última muestra parcial.
+4. Enviar captura de APA donde se vean CPU del hilo principal, GPU Queue 0 y contadores disponibles, junto con las líneas de GRAFICA que muestren `GPU S`, `HOT B`, `CPUcall B`, `CPU V` y los metadatos B.
+5. Repetir el tramo bajo condiciones comparables. Para el benchmark A/B de FPS, cerrar APA y GRAFICA: la instrumentación añade carga.
+
+### Interpretación cautelosa
+
+- CPU `Running` sostenido alto, GPU Queue 0 con huecos: investigar CPU, envío de comandos, recorrido/actualización o sincronización; no reducir resolución como primer arreglo.
+- GPU Queue 0 ocupado casi todo el presupuesto, CPU activa menor y contadores de fragmentos/texturas elevados: investigar fragment/overdraw/bandwidth; un render-scale global podría merecer un experimento separado.
+- CPUcall alto con CPU `Running` bajo o con tramos de espera: sospechar espera/bloqueo del driver o sincronización, no concluir que el lote consume CPU pura.
+- GPUcall/CPUcall de un B concreto se comparan solo cuando el snapshot de metadatos (nodo, quads, hijos, atlas, textura y visibilidad) es el mismo.
+- Las muestras de lote y escena completa se recogen en fotogramas distintos. No sumar B0–B111 ni sumar subregiones para reconstruir el tiempo total de escena.
+

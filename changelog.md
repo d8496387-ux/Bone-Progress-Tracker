@@ -1,3 +1,11 @@
+## v0.10.41-beta.1 — medición CPU por lote nativo
+
+- Mide el tiempo de pared de la llamada `CCSpriteBatchNode::draw()` para el lote seleccionado en los mismos frames de muestreo GPU.
+- Reporta el lote con mayor duración media como `CPUcall Bx`, de forma independiente a los milisegundos GPU.
+- Las muestras se asocian a metadatos estables; se descartan cuando cambia el nodo o su carga. La llamada nativa ocurre exactamente una vez.
+- La duración puede incluir espera del driver; no representa CPU activa por sí sola. Contrastar con APA System Profiler.
+- Sin cambios de renderizado ni comportamiento de Geometry Dash; 72 pruebas host.
+
 ## v0.10.40-beta.1 — auditoría de ShaderLayer RT y viewport
 
 - El diagnóstico funciona también con el recorte desactivado y registra una instantánea del target original al entrar en gameplay.

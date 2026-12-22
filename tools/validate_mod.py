@@ -296,6 +296,15 @@ if ("this == g_gpuBatchProbeNode" not in batch_draw_source
     or "g_gpuBatchTimeWindows[g_gpuBatchProbeTarget]" not in batch_draw_source
     or "%sB%zu:%.2f/%llu" not in main_source):
     raise SystemExit("GPU batch timing must use the cached node while retaining the original m_batchNodes index")
+cpu_draw_start = batch_draw_source.find("cpuDrawStart = std::chrono::steady_clock::now();")
+cpu_native_draw = batch_draw_source.find("CCSpriteBatchNode::draw();")
+cpu_draw_end = batch_draw_source.find("cpuDrawEnd = std::chrono::steady_clock::now();")
+if not (0 <= cpu_draw_start < cpu_native_draw < cpu_draw_end):
+    raise SystemExit("CPU batch wall timer must bracket the native draw call")
+if batch_draw_source.count("CCSpriteBatchNode::draw();") != 1:
+    raise SystemExit("CPU batch profiling must preserve exactly one native batch draw call")
+if "g_cpuBatchTimeWindows[g_gpuBatchProbeTarget].addMilliseconds(elapsedMs);" not in batch_draw_source:
+    raise SystemExit("CPU batch wall timer must store results by original batch index")
 if ("g_performanceCaptureEnabled && !g_performanceGraphVisible" not in main_source
     or "g_gpuCaptureThisFrame =" not in main_source
     or "g_performanceGraphCaptureLabel" not in main_source):
@@ -306,6 +315,17 @@ if ("CCSpriteBatchNode::draw();" not in main_source
     raise SystemExit("GPU subregion sampling must cover batches, particles and ShaderLayer")
 if "g_visibilityTimeWindow.addMilliseconds(elapsedMs)" not in main_source:
     raise SystemExit("Visibility CPU phase must accumulate average and peak measurements")
+if ("g_cpuBatchTimeWindows" not in main_source
+    or "cpuBatches[i] = g_cpuBatchTimeWindows[i].consume();" not in main_source
+    or "sample.cpuBatchMs[i] = cpuBatches[i].averageMilliseconds;" not in main_source
+    or "sample.cpuBatchSampleCounts[i] = cpuBatches[i].sampleCount;" not in main_source):
+    raise SystemExit("Per-batch CPU wall-time windows must be accumulated into capture samples")
+if "for (auto& window : g_cpuBatchTimeWindows) window.discard();" not in main_source:
+    raise SystemExit("Per-batch CPU timing must reset between capture sessions")
+if ("batchCpuWeightedMs" not in main_source
+    or "sameGpuBatchWorkload(" not in main_source
+    or "CPUcall B%zu:%.3f/%llu" not in main_source):
+    raise SystemExit("Per-batch CPU timing must be workload-matched and displayed separately from GPU time")
 if '#include "VisibilityBreakdown.hpp"' not in tests_source or '#include "renderer/VisibilityBreakdown.hpp"' not in main_source:
     raise SystemExit("Visibility breakdown helper include/test wiring is incomplete")
 for visibility_test in (
