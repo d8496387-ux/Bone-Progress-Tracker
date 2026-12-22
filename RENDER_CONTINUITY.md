@@ -1936,3 +1936,12 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - `PRE` no es tiempo puro de transforms; `AT` puede contener upload/draw/espera; `isDirty()` no mide bytes. El hook añade overhead por llamada aun con captura inactiva.
 - CI y A/B físico pendientes al crear el commit; no se atribuye ganancia FPS.
 
+
+
+### Corrección de validación CI — v0.10.46-beta.1
+
+- Primera ejecución del commit `75daf5a62f258fd4abb2c35e345867250ce435e7`: ambos workflows se detuvieron en validación antes de pruebas host y compilación.
+- Causa exacta: `tools/validate_mod.py` exigía el antiguo `for (auto& window : g_cpuBatchTimeWindows) window.discard();`; la implementación usa ahora un bucle indexado que limpia las ventanas CPU del batch y las dos ventanas PRE/AT, además de los contadores dirty/probe.
+- Corrección: adaptar la guarda al nuevo reset indexado y confirmar que también reinicia PRE/AT. No cambia código runtime ni la lógica del hook.
+- Commit correctivo y nuevos Actions pendientes. No hay paquete `.geode` ni ZIP universal de v0.10.46-beta.1 hasta que ambas ejecuciones terminen correctamente.
+

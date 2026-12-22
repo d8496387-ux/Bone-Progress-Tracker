@@ -397,8 +397,11 @@ if ("g_cpuBatchTimeWindows" not in main_source
     or "sample.cpuBatchMs[i] = cpuBatches[i].averageMilliseconds;" not in main_source
     or "sample.cpuBatchSampleCounts[i] = cpuBatches[i].sampleCount;" not in main_source):
     raise SystemExit("Per-batch CPU wall-time windows must be accumulated into capture samples")
-if "for (auto& window : g_cpuBatchTimeWindows) window.discard();" not in main_source:
-    raise SystemExit("Per-batch CPU timing must reset between capture sessions")
+if ("g_cpuBatchTimeWindows[i].discard();" not in main_source
+    or "discardCpuAtlasProbeWindows(i);" not in main_source
+    or "g_cpuBatchPreAtlasTimeWindows[index].discard();" not in main_source
+    or "g_cpuAtlasDrawTimeWindows[index].discard();" not in main_source):
+    raise SystemExit("Per-batch CPU/atlas timing must reset between capture sessions")
 if ("batchCpuWeightedMs" not in main_source
     or "sameGpuBatchWorkload(" not in main_source
     or "CPUcall B%zu:%.3f/%llu" not in main_source):
