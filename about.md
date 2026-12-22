@@ -1,5 +1,14 @@
 # Render
 
+## v0.10.54-beta.1
+
+- Experimental partial VBO upload: sends only the contiguous dirty quad range when all changes are tracked through updateQuad and the previous VBO is known complete.
+- Structural atlas operations and raw quad pointer access invalidate/disable tracking; uncertain cases retain the native full upload.
+- Experimental per-quad screen culling: projects all four quad corners through the active batch MVP and skips only quads fully outside the viewport plus margin.
+- Both features are Android/Windows opt-in and disabled by default. 120 host tests. Hardware A/B pending.
+
+# Render
+
 ## v0.10.53-beta.1
 
 - Experimental opt-in: compacta los índices de quads retenidos en una sola lista de cliente y usa una única llamada GL, incluso cuando están dispersos por el atlas.
