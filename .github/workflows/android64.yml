@@ -2,7 +2,7 @@ name: Build Render Android64 + Windows x64 + iOS
 
 on:
   push:
-    branches: [render]
+    branches: [render, render-v0.10.53-experiment]
   workflow_dispatch:
 
 permissions:
