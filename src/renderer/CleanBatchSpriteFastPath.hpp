@@ -20,6 +20,14 @@ constexpr bool shouldSkipCleanBatchSubtreeTransform(
         && !forcedTraversal && !spriteDirty && !recursivelyDirty;
 }
 
+constexpr bool shouldUseCleanSubtreeBatchDrawPath(
+    bool enabled, bool trackerFaulted, bool priming,
+    bool inGameplay, bool inEditor
+) noexcept {
+    return enabled && !trackerFaulted && !priming
+        && inGameplay && !inEditor;
+}
+
 // Enable the recursive fast path manually or in maximum-performance mode.
 // Unknown tracker state always fails open to the native traversal.
 constexpr bool shouldEnableCleanSpriteSubtreeOptimization(
