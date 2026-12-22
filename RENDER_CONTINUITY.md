@@ -1996,3 +1996,10 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - Versión sincronizada en `mod.json` y CMake: `v0.10.51-beta.1` / `0.10.51`.
 - CI completa, paquete Geode6, ZIP universal Geode5/6 y A/B en Xiaomi pendientes. No entregar paquetes parciales ni afirmar FPS.
 
+
+
+### CI regression correction — v0.10.51-beta.1
+
+- El primer host run detectó que el predicado inicial rechazaba el caso válido de dos posiciones (sprite de alto cero) cuando TL=BL y TR=BR.
+- Corrección: comprobar que cualquier par entre TL/BL/TR coincide y que BR coincide con uno de esos tres. Esto equivale a exigir como máximo dos posiciones distintas entre los cuatro vértices finitos.
+- La prueba fallida queda como regresión obligatoria; el resultado final depende del nuevo CI. No se modificaron límites ni se amplió el clasificador a colinealidad aproximada.

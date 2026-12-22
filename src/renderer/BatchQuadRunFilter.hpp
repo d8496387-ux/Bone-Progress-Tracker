@@ -38,10 +38,11 @@ inline bool isDegenerateBatchQuad(
         return false;
     }
 
-    bool const topRightMatchesEarlier =
-        sameBatchQuadPosition(topRight, topLeft)
-        || sameBatchQuadPosition(topRight, bottomLeft);
-    if (!topRightMatchesEarlier) return false;
+    bool const firstThreeHaveAtMostTwoPositions =
+        sameBatchQuadPosition(topLeft, bottomLeft)
+        || sameBatchQuadPosition(topLeft, topRight)
+        || sameBatchQuadPosition(bottomLeft, topRight);
+    if (!firstThreeHaveAtMostTwoPositions) return false;
 
     return sameBatchQuadPosition(bottomRight, topLeft)
         || sameBatchQuadPosition(bottomRight, bottomLeft)
