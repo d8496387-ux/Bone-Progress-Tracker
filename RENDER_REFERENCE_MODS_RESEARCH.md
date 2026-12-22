@@ -175,3 +175,13 @@ Se añadió instrumentación de una sola instantánea por identidad de CCRenderT
 - Las consultas GL y el log ocurren una vez por textura, no cada frame. El target no cambia cuando el cap está apagado.
 
 El ajuste `shader-rt-debug` funciona independientemente de `shader-rt-cap`, para poder capturar primero la línea base. El cap sigue apagado por defecto. Los valores reales del Xiaomi requieren una captura en dispositivo.
+
+
+## 4. Frame Guard — fast path de batch y limite de portabilidad
+
+Repositorio: https://github.com/Hornlime12/Frame-guard
+
+El codigo consultado presenta una optimizacion de `CCSpriteBatchNode::draw` que omite sprites limpios y sin hijos. Sin embargo, identifica `m_bDirty` y `m_pChildren` mediante offsets de memoria vinculados a Geometry Dash 2.2081 / Windows y reemplaza toda la funcion nativa de draw, incluyendo shader setup, blending y presentacion del atlas. Su validacion periodica de offsets no demuestra que sean correctos en 2.2091, Android o iOS.
+
+**Decision para Render:** conservar la idea semantica de no ejecutar trabajo que se sabe vacio, pero no portar offsets ni sustituir el draw. v0.10.43-beta.1 añade una salida temprana limitada a `CCSprite::updateTransform`, usando metodos publicos/campos ya enlazados por Geode y solo para hojas limpias batched. El draw nativo se mantiene intacto en las tres plataformas. La opcion sigue desactivada por defecto hasta la prueba A/B.
+

@@ -1,3 +1,13 @@
+## Fast path de sprites hoja limpios — v0.10.43-beta.1
+
+1. Instala solo el paquete generado desde el commit de esta version y confirma v0.10.43-beta.1 en Geode/HUD.
+2. En un nivel exigente de PC, deja `Saltar subarboles limpios (experimental)` apagado y recorre el mismo tramo 30 segundos. Anota FPS y frame time.
+3. Activa ese ajuste, reinicia el nivel para que Render vuelva a preparar el tracker y repite exactamente el tramo.
+4. Comprueba movimiento/rotacion, triggers, alpha/color, cambio de sprite, visibilidad, camara, portales y objetos con hijos. El fast path solo es para hojas limpias.
+5. Repite con el ajuste apagado. Si hay cualquier diferencia visual, stutter o regresion repetible, desactivalo.
+6. La mejora prevista es CPU de llamadas redundantes, no GPU/fragmentos ni draw calls. No sumar tiempos de lotes como si fueran el frame completo.
+7. La opcion sigue OFF por defecto; no declarar ganancia hasta comparar ambas pasadas en la misma PC.
+
 ## Optimización CPU: saltar subárboles limpios — v0.10.42-beta.1
 
 1. Instala el build de CI exitoso y confirma que Geode muestra v0.10.42-beta.1.

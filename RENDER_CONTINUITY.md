@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-21 (America/Bogota) — v0.10.42-beta.1; experimental clean sprite subtree pruning
+Last updated: 2026-12-21 (America/Bogota) — v0.10.43-beta.1; clean batched leaf fast path (opt-in)
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1892,3 +1892,13 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 ### Ajuste de coste en modo desactivado
 
 `setBatchNode()` no accede a `m_fields` cuando `skip-clean-sprite-subtrees=false`. La reserva del tracker queda diferida hasta el priming opt-in del PlayLayer; el modo normal no crea esos campos por cada sprite solo por entrar en un nivel.
+
+
+## Change log — v0.10.43-beta.1
+
+- Base fuente: commit padre `0987c27ef71ae3f4dd1a0363770dde6dad646f3a`; version elevada a `v0.10.43-beta.1`.
+- Implementa `CleanBatchSpriteFastPath.hpp` y una salida temprana en `RenderTrackedSprite::updateTransform()`, solo para hojas batched con tracker limpio, no dirty, no recursive-dirty, sin hijos y fuera de priming/recorrido forzado. Sprite debug draw conserva la ruta nativa.
+- La llamada `CCSpriteBatchNode::draw()` permanece exactamente una vez; no se reemplaza setup GL, blending, atlas ni drawQuads. Sin offsets privados.
+- Nueve pruebas host nuevas; suite esperada: 85 casos. `tools/validate_mod.py` valida helper, guardas y default OFF.
+- Actualizados README, about, changelog, BUILD, TESTING e investigaciones de optimizacion/referentes.
+- Estado al crear el commit: compilacion Android ARM64, Windows x64, iOS y ZIP universal pendientes de Actions. No afirmar prueba de dispositivo ni ganancia FPS.

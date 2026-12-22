@@ -1,3 +1,12 @@
+## Optimizacion CPU adicional — v0.10.43-beta.1
+
+Amplia el ajuste experimental de subarboles limpios con una salida temprana en
+`CCSprite::updateTransform()`: solo omite la llamada para sprites batched cuyo
+tracker confirma que siguen limpios, sin hijos, sin dirty propio/recursivo y fuera
+de cualquier recorrido forzado. La ruta nativa `CCSpriteBatchNode::draw()` sigue
+ejecutandose exactamente una vez; no se sustituye shader setup, blending ni
+`drawQuads()`. El ajuste sigue OFF por defecto y necesita A/B visual y CPU.
+
 ## Optimización CPU experimental — v0.10.42-beta.1
 
 Render puede omitir únicamente la recursión base `CCNode::updateTransform()` en subárboles de sprites batched verificados como limpios; `CCSprite::updateTransform()` continúa ejecutándose. Los setters virtuales exportados, `setDirtyRecursively` y los cambios de jerarquía marcan los ancestros; los sprites cambiados continúan en la ruta nativa. El ajuste está OFF por defecto y falla abierto ante una jerarquía no reconocida. No cambia el draw nativo ni el orden Z.

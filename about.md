@@ -1,5 +1,12 @@
 # Render
 
+## v0.10.43-beta.1
+
+- Añade un fast path CPU para omitir updateTransform solo en sprites batched hoja confirmados limpios y sin hijos.
+- Usa el tracker de subarboles, respeta priming, dirty propio/recursivo y recorridos forzados; no lee offsets privados.
+- Mantiene CCSpriteBatchNode::draw, atlas, blending, orden Z, shaders, fisica y colisiones nativos.
+- Experimental, OFF por defecto; nueve pruebas host. Prueba visual/A-B en PC y Android pendiente.
+
 ## v0.10.42-beta.1
 
 - Añade poda experimental de la recursión CPU de `CCNode::updateTransform()` para subárboles de sprites batched completamente limpios; `CCSprite::updateTransform()` sigue ejecutándose.

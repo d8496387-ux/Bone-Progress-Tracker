@@ -206,11 +206,39 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (76 cases)." not in tests_source:
+if "Render platform-neutral tests passed (85 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
+
+clean_batch_fast_path = (ROOT / "src/renderer/CleanBatchSpriteFastPath.hpp").read_text(encoding="utf-8")
+if "constexpr bool shouldSkipCleanBatchLeafTransform(" not in clean_batch_fast_path:
+    raise SystemExit("Clean batch leaf fast-path helper is missing")
+if '#include "renderer/CleanBatchSpriteFastPath.hpp"' not in main_source or "rendercore::shouldSkipCleanBatchLeafTransform(" not in main_source:
+    raise SystemExit("Clean batch leaf fast-path runtime gate is missing")
+for guard in ("this->shouldSkipCleanSubtree()", "this->getBatchNode() != nullptr",
+              "g_spriteSubtreePrimePending", "g_spriteForceTraversalDepth != 0",
+              "this->isDirty()", "this->m_bRecursiveDirty", "this->getChildrenCount() != 0",
+              "#if !defined(CC_SPRITE_DEBUG_DRAW) || CC_SPRITE_DEBUG_DRAW == 0"):
+    if guard not in main_source:
+        raise SystemExit(f"Clean batch leaf fast path is missing safety guard: {guard}")
+if settings.get("skip-clean-sprite-subtrees", {}).get("default") is not False:
+    raise SystemExit("Experimental clean sprite fast path must remain disabled by default")
+for leaf_test in (
+    "testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf",
+    "testCleanBatchLeafFastPathStaysNativeWhenDisabled",
+    "testCleanBatchLeafFastPathRequiresCleanSubtreeTracker",
+    "testCleanBatchLeafFastPathRequiresBatchMembership",
+    "testCleanBatchLeafFastPathDoesNotSkipDuringPriming",
+    "testCleanBatchLeafFastPathDoesNotSkipForcedTraversal",
+    "testCleanBatchLeafFastPathDoesNotSkipDirtySprite",
+    "testCleanBatchLeafFastPathDoesNotSkipRecursiveDirtySprite",
+    "testCleanBatchLeafFastPathDoesNotSkipSpriteWithChildren",
+):
+    if f"{leaf_test}();" not in tests_source or f"void {leaf_test}(" not in tests_source:
+        raise SystemExit(f"Clean batch leaf fast-path regression test missing: {leaf_test}")
+
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (76 cases)." not in tests_source:
+if "Render platform-neutral tests passed (85 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")

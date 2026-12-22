@@ -531,3 +531,25 @@ El wrapper nativo de `CCSprite::updateTransform()` lee `m_bRecursiveDirty` antes
 
 
 Se evita reservar `m_fields` por cada sprite mientras la optimización está desactivada: `setBatchNode()` solo reinicia el estado si el ajuste está activo. La activación posterior inicializa todos los descendientes en el priming de una sola vez.
+
+
+## v0.10.43-beta.1 — salida temprana para sprites hoja de batch
+
+La investigacion de Cocos2d-x confirma que `CCSpriteBatchNode::draw` actualiza cada hijo raiz y luego somete el atlas; `CCSprite::updateTransform` solo recalcula el quad si `isDirty()`, pero aun llama a `CCNode::updateTransform()` para recorrer hijos. Un sprite hoja limpio no necesita ni recalculo de vertices ni recursion.
+
+Render incorpora un gate estrecho en `CCSprite::updateTransform`:
+- Ajuste experimental `skip-clean-sprite-subtrees` activado.
+- Tracker del sprite confirma subarbol limpio y pertenencia a batch.
+- No hay priming ni recorrido forzado.
+- `isDirty()` y `m_bRecursiveDirty` son falsos, y no hay hijos.
+- Con `CC_SPRITE_DEBUG_DRAW` activo se conserva el camino nativo.
+
+El retorno anticipado evita ejecutar el cuerpo de transformacion no-op, pero no intercepta ni reemplaza `CCSpriteBatchNode::draw`: setup de shader, blend y `CCTextureAtlas::drawQuads` siguen siendo nativos y en el orden original. No se usan offsets privados como Frame Guard.
+
+**Potencial:** ahorro pequeño por sprite/llamada al evitar dispatch/cuerpo de una funcion que no modifica estado para una hoja limpia. Puede acumularse en lotes grandes con muchas hojas. **Limite:** la propia comprobacion tambien cuesta CPU; solo A/B real demuestra beneficio neto. Opt-in y OFF por defecto. No reduce overdraw, fragmentos, draw calls ni ancho de banda.
+
+Fuentes:
+- Cocos2d-x: `CCSprite::updateTransform`, dirty-only quad recalculation.
+- Cocos2d-x: `CCNode::updateTransform`, recursion sobre hijos.
+- Cocos2d-x: `CCSpriteBatchNode::draw`, shader setup, transformacion de hijos, blending y atlas.
+- Frame Guard: https://github.com/Hornlime12/Frame-guard

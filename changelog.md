@@ -1,3 +1,11 @@
+## v0.10.43-beta.1 — fast path de sprites hoja limpios
+
+- Amplia `skip-clean-sprite-subtrees` con una salida temprana para sprites batched hoja cuyo tracker ya confirma estado limpio.
+- Evita entrar a `CCSprite::updateTransform()` cuando no hay vertices que recalcular ni hijos que recorrer. No usa offsets de memoria ni reemplaza `CCSpriteBatchNode::draw()`.
+- Exige batch valido, tracker limpio, fuera del priming/recorrido forzado, dirty propio y recursivo falsos y cero hijos; sprite debug draw conserva el camino nativo.
+- Mantiene atlas, shader setup, blending, orden Z, shaders, fisica y colisiones intactos.
+- Nueve pruebas host nuevas. A/B en Windows y Android pendiente; ajuste OFF por defecto.
+
 ## v0.10.42-beta.1 — poda experimental de subárboles de sprites limpios
 
 - Añade `skip-clean-sprite-subtrees`, desactivado por defecto, para evitar la recursión CPU de `CCNode::updateTransform()` en ramas batched completamente limpias; conserva el método nativo `CCSprite::updateTransform()`.

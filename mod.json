@@ -7,7 +7,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.42-beta.1",
+  "version": "v0.10.43-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
   "links": {
@@ -176,7 +176,7 @@
     },
     "skip-clean-sprite-subtrees": {
       "name": "Saltar subarboles limpios (experimental)",
-      "description": "Evita recorridos CPU de updateTransform en ramas batched verificadas como limpias. Las mutaciones marcan los ancestros; ante una jerarquia desconocida Render vuelve al recorrido nativo. Desactivado por defecto; requiere prueba visual y A/B.",
+      "description": "Evita recorridos CPU de updateTransform en ramas batched limpias. Tambien omite updateTransform en sprites hoja confirmados limpios, sin hijos ni cambios pendientes. Conserva draw, atlas, blending y orden Z nativos. Desactivado por defecto; ante estado desconocido usa la ruta nativa.",
       "type": "bool",
       "default": false
     },

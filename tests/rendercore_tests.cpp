@@ -13,6 +13,7 @@
 #include "ParticleCull.hpp"
 #include "ParticleCullDiagnostics.hpp"
 #include "DirtySubtreeGate.hpp"
+#include "CleanBatchSpriteFastPath.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1230,6 +1231,42 @@ void testDirtySubtreeStateReprimesAfterParentChange() {
     assert(state.markDirty());
 }
 
+void testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, false, false, false, false, false) == true);
+}
+
+void testCleanBatchLeafFastPathStaysNativeWhenDisabled() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(false, true, true, false, false, false, false, false) == false);
+}
+
+void testCleanBatchLeafFastPathRequiresCleanSubtreeTracker() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, false, true, false, false, false, false, false) == false);
+}
+
+void testCleanBatchLeafFastPathRequiresBatchMembership() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, false, false, false, false, false, false) == false);
+}
+
+void testCleanBatchLeafFastPathDoesNotSkipDuringPriming() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, true, false, false, false, false) == false);
+}
+
+void testCleanBatchLeafFastPathDoesNotSkipForcedTraversal() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, false, true, false, false, false) == false);
+}
+
+void testCleanBatchLeafFastPathDoesNotSkipDirtySprite() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, false, false, true, false, false) == false);
+}
+
+void testCleanBatchLeafFastPathDoesNotSkipRecursiveDirtySprite() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, false, false, false, true, false) == false);
+}
+
+void testCleanBatchLeafFastPathDoesNotSkipSpriteWithChildren() {
+    assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, false, false, false, false, true) == false);
+}
+
 void testParticleCullDiagnosticsIdentifiesDominantReason() {
     rendercore::ParticleCullDiagnostics diagnostics;
     diagnostics.record(rendercore::ParticleCullReason::Culled);
@@ -1324,7 +1361,16 @@ int main() {
     testDirtySubtreeStatePropagatesNewlyDirtyBranchesOnce();
     testDirtySubtreeStateResetsPropagationAfterTraversal();
     testDirtySubtreeStateReprimesAfterParentChange();
+    testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf();
+    testCleanBatchLeafFastPathStaysNativeWhenDisabled();
+    testCleanBatchLeafFastPathRequiresCleanSubtreeTracker();
+    testCleanBatchLeafFastPathRequiresBatchMembership();
+    testCleanBatchLeafFastPathDoesNotSkipDuringPriming();
+    testCleanBatchLeafFastPathDoesNotSkipForcedTraversal();
+    testCleanBatchLeafFastPathDoesNotSkipDirtySprite();
+    testCleanBatchLeafFastPathDoesNotSkipRecursiveDirtySprite();
+    testCleanBatchLeafFastPathDoesNotSkipSpriteWithChildren();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (76 cases).\n";
+    std::cout << "Render platform-neutral tests passed (85 cases).\n";
     return 0;
 }

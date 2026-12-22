@@ -67,6 +67,7 @@
 #include "renderer/ParticleCull.hpp"
 #include "renderer/ParticleCullDiagnostics.hpp"
 #include "renderer/DirtySubtreeGate.hpp"
+#include "renderer/CleanBatchSpriteFastPath.hpp"
 #include <vector>
 
 using namespace geode::prelude;
@@ -3936,6 +3937,25 @@ public:
     }
 
     void updateTransform() {
+#if !defined(CC_SPRITE_DEBUG_DRAW) || CC_SPRITE_DEBUG_DRAW == 0
+        // A clean leaf has no quad work and no descendants to recurse into.
+        // Keep debug-draw builds on the native path.
+        bool const subtreeTrackedClean =
+            g_cachedSkipCleanSpriteSubtrees
+            && !g_spriteSubtreeFaulted
+            && this->shouldSkipCleanSubtree();
+        if (rendercore::shouldSkipCleanBatchLeafTransform(
+                g_cachedSkipCleanSpriteSubtrees,
+                subtreeTrackedClean,
+                this->getBatchNode() != nullptr,
+                g_spriteSubtreePrimePending,
+                g_spriteForceTraversalDepth != 0,
+                this->isDirty(),
+                this->m_bRecursiveDirty,
+                this->getChildrenCount() != 0)) {
+            return;
+        }
+#endif
         bool const forceDescendants =
             g_cachedSkipCleanSpriteSubtrees
             && !g_spriteSubtreeFaulted
