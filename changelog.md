@@ -1,3 +1,11 @@
+## v0.10.52-beta.1 — clasificador rápido de quads degenerados
+
+- Reescribe el predicado del filtro de atlas con un punto ancla y, como máximo, una posición alternativa.
+- Los quads normales suelen rechazarse al detectar una tercera posición distinta, evitando arrays temporales y bucles de conteo.
+- Conserva exactamente la condición segura anterior: solo descarta cuatro vértices XYZ finitos con una o dos posiciones distintas. Datos no finitos o tres/cuatro posiciones distintas fallan abierto.
+- No cambia rangos, índices, orden Z, shaders, blending, física ni colisiones. iOS conserva el draw nativo.
+- Añade dos regresiones host para el segundo punto en el último vértice y el rechazo temprano de una tercera posición. FPS real pendiente de A/B; esta mejora reduce el coste CPU de reconstruir la caché, no garantiza más FPS.
+
 ## v0.10.51-beta.1 — filtro conservador de geometría degenerada
 
 - Amplía el filtro de Máxima potencia: además de quads con los cuatro vértices idénticos, reconoce sprites de ancho o alto cero y otros casos con posiciones repetidas.
