@@ -498,3 +498,12 @@
 ## v0.7.2-test.1 — retirada del culling costoso
 ## v0.7.1-test.2 — corrección de manifiesto y validación Android64
 
+
+
+## v0.10.54-beta.1 — compute GPU paralelo para quad culling (experimental)
+
+- Añade una ruta compute opt-in para GLES 3.1+ y OpenGL 4.3+, únicamente Android/Windows y builds sin VAO ni triangle-strip.
+- Cada invocación evalúa un quad con la matriz MVP del batch; los quads totalmente fuera de pantalla o de área nula escriben seis índices degenerados en su slot original. Los supervivientes conservan los seis índices fuente empaquetados, sin compactación/reordenación ni readback CPU.
+- Usa el VBO nativo como SSBO de solo lectura, buffers de índices GPU por atlas y barrera de memoria antes del draw. El shader stock se restaura antes de dibujar.
+- Requiere todos los entry points compute disponibles, shader stock, atlas limpio, contexto estable, al menos 256 y máximo 16.383 quads. Cualquier incompatibilidad o fallo vuelve al filtro CPU / draw nativo.
+- Ajuste independiente desactivado por defecto. Seis pruebas nuevas de la política de capacidades; total 126 host cases. Compilación/visual A/B pendientes; sin promesa de FPS.
