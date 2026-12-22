@@ -166,6 +166,11 @@ struct BatchQuadFilterCacheEntry {
     bool enabled = false;
 };
 std::array<BatchQuadFilterCacheEntry, kBatchQuadFilterCacheCapacity> g_batchQuadFilterCache{};
+std::uintptr_t g_batchQuadFilterContextIdentity = 0;
+CCGLProgram* g_batchQuadFilterStockProgram = nullptr;
+bool g_batchQuadFilterContextFaulted = false;
+
+std::uintptr_t currentDrawDivideContextIdentity() noexcept;
 bool currentBatchClipMvp(std::array<float, 16>& out) noexcept {
     kmMat4 projection{};
     kmMat4 modelView{};
