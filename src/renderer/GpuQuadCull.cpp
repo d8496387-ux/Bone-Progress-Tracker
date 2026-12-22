@@ -28,6 +28,9 @@
 namespace rendercore {
 namespace {
 
+// Geode's cocos headers expose these Cocos2d symbols inside cocos2d.
+using namespace cocos2d;
+
 #if defined(__ANDROID__) || defined(_WIN32)
 
 constexpr GLenum kGlComputeShader = 0x91B9;
