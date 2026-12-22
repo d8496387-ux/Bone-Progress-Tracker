@@ -7,7 +7,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.53-beta.1",
+  "version": "v0.10.54-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
   "links": {
@@ -260,6 +260,18 @@
     "experimental-compact-atlas-draw": {
       "name": "Compactación de índices de atlas (experimental)",
       "description": "Convierte los quads visibles de un atlas fragmentado en una sola lista de índices y una llamada GL. Solo Android/Windows, shader estándar, atlas limpio y hasta 16.383 quads. Puede variar entre drivers; desactívalo si aparecen artefactos o caídas.",
+      "type": "bool",
+      "default": false
+    },
+    "experimental-partial-atlas-upload": {
+      "name": "Subidas parciales del VBO del atlas (experimental)",
+      "description": "Sube solo el rango contiguo modificado cuando los cambios pasan por updateQuad. Invalida la caché ante inserciones, movimientos, resize o acceso directo a quads. Android/Windows; puede sincronizar con la GPU y debe compararse en A/B. Desactivado por defecto.",
+      "type": "bool",
+      "default": false
+    },
+    "experimental-screen-quad-culling": {
+      "name": "Culling por quad fuera de pantalla (experimental)",
+      "description": "Proyecta los cuatro vértices con la matriz real del batch y omite solo quads completamente fuera del viewport con margen del 2%. Solo shader estándar, atlas limpio y sin grid/ordenación manual. Puede añadir coste CPU; desactivado por defecto.",
       "type": "bool",
       "default": false
     }
