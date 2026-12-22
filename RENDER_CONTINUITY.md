@@ -2003,3 +2003,10 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - El primer host run detectó que el predicado inicial rechazaba el caso válido de dos posiciones (sprite de alto cero) cuando TL=BL y TR=BR.
 - Corrección: comprobar que cualquier par entre TL/BL/TR coincide y que BR coincide con uno de esos tres. Esto equivale a exigir como máximo dos posiciones distintas entre los cuatro vértices finitos.
 - La prueba fallida queda como regresión obligatoria; el resultado final depende del nuevo CI. No se modificaron límites ni se amplió el clasificador a colinealidad aproximada.
+
+
+### Predicado por conteo de posiciones — v0.10.51-beta.1
+
+- La corrección reemplaza condiciones especiales por un conteo fijo de posiciones únicas en un array de cuatro puntos y un array de dos valores; sin heap allocation.
+- Devuelve degenerado únicamente si hay una o dos posiciones XYZ finitas. Si aparece una tercera, conserva el quad; NaN/infinito también falla abierto.
+- Las seis regresiones host ya cubren ancho/alto cero, tres vértices coincidentes, pares opuestos, geometría con tercera posición y datos no finitos. CI debe confirmar el resultado C++.

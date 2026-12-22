@@ -33,20 +33,30 @@ inline bool isDegenerateBatchQuad(
         return std::isfinite(point.x) && std::isfinite(point.y)
             && std::isfinite(point.z);
     };
-    if (!isFinite(topLeft) || !isFinite(bottomLeft)
-        || !isFinite(topRight) || !isFinite(bottomRight)) {
-        return false;
+    std::array<BatchQuadPosition, 4> const vertices{{
+        topLeft, bottomLeft, topRight, bottomRight
+    }};
+    for (auto const& point : vertices) {
+        if (!isFinite(point)) return false;
     }
 
-    bool const firstThreeHaveAtMostTwoPositions =
-        sameBatchQuadPosition(topLeft, bottomLeft)
-        || sameBatchQuadPosition(topLeft, topRight)
-        || sameBatchQuadPosition(bottomLeft, topRight);
-    if (!firstThreeHaveAtMostTwoPositions) return false;
-
-    return sameBatchQuadPosition(bottomRight, topLeft)
-        || sameBatchQuadPosition(bottomRight, bottomLeft)
-        || sameBatchQuadPosition(bottomRight, topRight);
+    // Count distinct positions without heap allocation. With at most two,
+    // every triangle made from the four vertices necessarily repeats one.
+    std::array<BatchQuadPosition, 2> uniquePositions{};
+    std::size_t uniqueCount = 0;
+    for (auto const& vertex : vertices) {
+        bool alreadySeen = false;
+        for (std::size_t i = 0; i < uniqueCount; ++i) {
+            if (sameBatchQuadPosition(vertex, uniquePositions[i])) {
+                alreadySeen = true;
+                break;
+            }
+        }
+        if (alreadySeen) continue;
+        if (uniqueCount == uniquePositions.size()) return false;
+        uniquePositions[uniqueCount++] = vertex;
+    }
+    return true;
 }
 
 inline constexpr std::size_t kBatchQuadFilterMaxRuns = 4;
