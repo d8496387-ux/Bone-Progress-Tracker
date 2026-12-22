@@ -7,7 +7,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.47-beta.1",
+  "version": "v0.10.48-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
   "links": {
@@ -32,7 +32,7 @@
     },
     "particle-cap": {
       "name": "Máximo de partículas por sistema",
-      "description": "Menos partículas pueden reducir la carga, pero simplifican algunos efectos visuales.",
+      "description": "Menos partículas pueden reducir la carga, pero simplifican algunos efectos visuales. En Máxima potencia los perfiles automáticos usan límites más bajos por gama; en Manual se respeta este valor.",
       "type": "int",
       "default": 64,
       "min": 8,
@@ -65,7 +65,7 @@
     },
     "shader-rt-cap": {
       "name": "Render interno reducido (experimental)",
-      "description": "Reduce la textura intermedia de ShaderLayer y la amplía a pantalla completa. La imagen se verá pixelada. Se aplica al entrar a un nivel y solo durante el juego. Si falla una validación, Render restaura la textura original cuando es posible y desactiva esta opción.",
+      "description": "Reduce la textura intermedia de ShaderLayer y la amplía a pantalla completa. La imagen se verá pixelada. En Máxima potencia se activa automáticamente con perfiles de dispositivo automáticos; en Estabilidad queda bajo control manual. Solo durante el juego y con restauración fail-safe si falla una validación.",
       "type": "bool",
       "default": false
     },
@@ -110,7 +110,7 @@
     },
     "performance-mode": {
       "name": "Prioridad de rendimiento",
-      "description": "Estabilidad sin caídas conserva la calidad y reduce gradualmente la carga si los FPS caen de forma sostenida. Máxima potencia aplica ajustes más agresivos para priorizar los FPS, con mayor pérdida visual.",
+      "description": "Estabilidad sin caídas conserva la calidad y reduce gradualmente la carga si los FPS caen de forma sostenida. Máxima potencia reduce automáticamente la resolución de ShaderLayer en perfiles automáticos, limita más las partículas y reduce más brillos transparentes; sacrifica calidad visual.",
       "type": "string",
       "default": "Estabilidad sin caídas",
       "one-of": [
@@ -176,7 +176,7 @@
     },
     "skip-clean-sprite-subtrees": {
       "name": "Saltar subarboles limpios (experimental)",
-      "description": "En Máxima potencia activa automáticamente la poda de recorridos CPU en ramas batched verificadas como limpias; en Estabilidad puedes activarla manualmente. Conserva draw, atlas, blending y orden Z nativos. Ante cualquier estado desconocido o fallo del tracker vuelve al recorrido nativo.",
+      "description": "En Máxima potencia activa automáticamente la poda de subárboles batched limpios; en Estabilidad puedes activarla manualmente. Conserva draw, atlas, blending y orden Z nativos. Ante un estado desconocido o fallo del tracker vuelve al recorrido nativo.",
       "type": "bool",
       "default": false
     },
