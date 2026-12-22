@@ -254,3 +254,26 @@ v0.10.40-beta.1 añade un log por identidad de target, también con `shader-rt-c
 - Ventanas CPU se reinician cuando cambia el nodo, la carga/metadatos o desaparece el índice; las medias históricas se combinan solo si `sameGpuBatchWorkload` coincide.
 - El draw nativo continúa ejecutándose exactamente una vez. Esta es instrumentación opt-in de captura, no una optimización de gameplay.
 - Correlación externa pendiente: APA CPU scheduling (`Running`) + Adreno `GPU Queue 0` y contadores que el driver exponga. La reducción global de resolución sigue bloqueada hasta probar que fragment/fill/bandwidth es el límite.
+
+
+## Siguiente subfase — separar batch CPU previo al atlas y llamada del atlas (diseño, no implementado)
+
+La medición `CPUcall Bx` de v0.10.41-beta.1 cubre toda la llamada nativa `CCSpriteBatchNode::draw()`. Una referencia Cocos 2.x hace visible una división interna útil: actualización de transforms de hijos, seguida de `CCTextureAtlas::drawQuads()`. El atlas expone `isDirty()`, que indica que su VBO necesita actualización, y `getTotalQuads()`.
+
+Diseño preferido, solo después de correlacionar la traza APA:
+- Activar durante la captura opt-in y solo en el batch seleccionado.
+- Tomar el timestamp en la entrada de `CCSpriteBatchNode::draw()).
+- En el `CCTextureAtlas::drawQuads()` del atlas coincidente, capturar el tiempo previo al atlas, `isDirty()`, número de quads y duración de la llamada nativa.
+- Retener el tiempo completo `CPUcall Bx` como referencia.
+
+No instrumentar cada `CCSprite::updateTransform()`, no recorrer hijos por segunda vez, no asignar memoria, no ejecutar GL extra ni alterar la llamada nativa. La duración del atlas incluye potencialmente binding, upload condicional, envío del draw y esperas del driver: `isDirty()` no demuestra una transferencia costosa por sí sola.
+
+### Puertas de validación
+
+1. Revisar el comportamiento real de Geode/GD 2.2091, porque la fuente consultada es un fork Cocos2d-x para OpenGD 1.71.
+2. Probar que el hook de `CCTextureAtlas::drawQuads()` se activa una vez para el atlas objetivo y que el draw nativo no se duplica ni se omite.
+3. Comparar la sobrecarga del perfilador con captura OFF y ON.
+4. Compilar y pasar pruebas host/CI antes de distribuir.
+5. No convertir el diagnóstico en una optimización de VBO hasta que APA y las métricas muestren que esa transferencia es un coste dominante.
+
+Esta subfase no relaja orden Z, transparencia, shaders, geometría ni estados GL; no activa render scale ni cambia el renderer nativo.

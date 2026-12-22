@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-21 (America/Bogota) — v0.10.39-beta.1; audit of six CPU/visibility proposals
+Last updated: 2026-12-21 (America/Bogota) — v0.10.41-beta.1; CPU/GPU batch profiling research
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1833,3 +1833,41 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - La gráfica añade el mayor promedio de llamada como `CPUcall Bx` junto a `GPU HOT Bx`.
 - Próximo paso físico: traza APA breve del mismo tramo con CPU scheduling/thread slices y GPU Queue 0/contadores disponibles; contrastar con captura interna Render. A/B FPS final con APA y GRAFICA cerradas.
 - No modificar el pipeline ni activar el escalador global hasta probar límite GPU de fragmentos/memoria.
+
+
+## 56. Perfilado por fases de SpriteBatchNode y TextureAtlas — 2026-12-21
+
+Estado: investigación de referencia completada; instrumentación de subfases pendiente de validar y NO implementada en runtime. La versión de referencia sigue siendo v0.10.41-beta.1.
+
+### Hallazgo de código y límites
+
+- En una referencia Cocos2d-x 2.x de código abierto, `CCSpriteBatchNode::draw()` realiza `updateTransform()` sobre sus hijos y después llama a `CCTextureAtlas::drawQuads()`. El método `CCSprite::updateTransform()` recalcula geometría solo cuando el sprite está dirty y puede actualizar el quad del atlas.
+- `CCTextureAtlas::isDirty()` informa si el array buffer del VBO necesita actualización; el atlas también expone `getTotalQuads()` y `drawQuads()`.
+- Geode 6.1.0 declara públicamente `CCSprite::updateTransform()`, `CCSprite::getTextureAtlas()`, `CCSpriteBatchNode::getTextureAtlas()`, `CCTextureAtlas::isDirty()` y `CCTextureAtlas::drawQuads()`. Esto confirma la superficie del SDK, no el cuerpo binario exacto de Geometry Dash 2.2091.
+- La referencia OpenGD 1.71 no es el runtime actual 2.2091. No se deben asumir idénticos el cuerpo de los métodos, la configuración VBO/VAO o el backend que usa el juego.
+
+### Candidato de diagnóstico estrecho
+
+Si una captura APA indica CPU activa alta y el `CPUcall Bx` identifica un lote persistentemente costoso, evaluar un hook opt-in y acotado a ese lote:
+1. En la entrada de `CCSpriteBatchNode::draw()`, guardar el timestamp inicial y el atlas esperado del lote seleccionado.
+2. En la llamada correspondiente a `CCTextureAtlas::drawQuads()`, registrar el tiempo de pared transcurrido hasta el atlas, `isDirty()` y `getTotalQuads()`; medir separadamente la duración de esa llamada nativa.
+3. Conservar también el `CPUcall Bx` existente como duración completa de la llamada nativa.
+
+Reglas: no hook por sprite, no segunda caminata de hijos, no asignaciones dinámicas, no llamadas GL adicionales, no upload manual, no draw extra y cada método nativo se ejecuta exactamente una vez. Los tiempos de pared pueden incluir espera del driver. `isDirty()` indica que el VBO requiere actualización según el API; no demuestra por sí solo cuántos bytes transfirió el driver ni que la transferencia sea el cuello de botella.
+
+### Puertas antes de implementar
+
+- Confirmar que el hook de `CCTextureAtlas::drawQuads()` se instala y se invoca en el camino real 2.2091.
+- Verificar que el atlas medido coincide con el del lote elegido y que el hook solo contabiliza la muestra seleccionada.
+- Compilar Android64 y validar que la llamada nativa ocurre una vez.
+- Cuantificar el coste añadido de instrumentación y mantenerlo dentro de captura opt-in.
+- Correlacionar con APA System Profiler antes de proponer una optimización.
+
+No se cambia runtime, orden Z, blending, shader, geometría, VBO/FBO ni física en este paso.
+
+
+## 57. Change log — investigación de subfases Cocos — 2026-12-21
+
+- Actualizados: `RENDER_CONTINUITY.md`, `RENDER_OPTIMIZATION_RESEARCH.md` y `RENDER_CORE_ROADMAP.md`. Se sincronizó el encabezado de continuidad con v0.10.41-beta.1 y se documentó la separación investigada entre actualización de sprites y llamada al atlas.
+- Motivo: concretar el siguiente punto de medición sin añadir hooks por sprite ni modificar el renderer antes de tener evidencia externa.
+- Resultado: cambio solo documental; runtime sigue en v0.10.41-beta.1. No requiere nuevo paquete ni se generaron binarios. La implementación de subfases queda pendiente de traza APA y validación específica de GD 2.2091.

@@ -454,3 +454,46 @@ La auditoría del hook CCSpriteBatchNode confirmó que el perfilador anterior me
 La gráfica añade `CPUcall Bx` (el lote con mayor duración media de llamada) junto a `GPU HOT Bx`. No es CPU activa: el intervalo puede incluir espera dentro del driver. APA debe revisar estados `Running` del hilo principal para CPU activa y `GPU Queue 0` para el trabajo efectivo Adreno. No sumar tiempos B ni compararlos como partición aditiva de un mismo frame.
 
 No se añadió ninguna optimización del renderer. La llamada nativa sigue ejecutándose una vez y se mantienen el orden Z, shaders, blending, buffers y FBO intactos. La decisión sobre reducción de resolución global queda bloqueada hasta que APA pruebe que GPU fill/fragment/bandwidth limita el frame.
+
+
+## Coste interno de SpriteBatchNode: transforms y actualización del atlas — 2026-12-21
+
+### Hallazgo en el camino Cocos2d-x de referencia
+
+La revisión del código de referencia `OpenGD-1.71-cocos2dx` muestra que el `CCSpriteBatchNode::draw()` contiene dos fases conceptualmente separables:
+- Recorre sus hijos y llama a `CCSprite::updateTransform()`.
+- Configura la mezcla y termina llamando a `CCTextureAtlas::drawQuads()`.
+
+En el código de `CCSprite::updateTransform()`, el recálculo de la matriz y de los cuatro vértices ocurre cuando el sprite está dirty; al actualizar el quad se marca el atlas para actualización. El atlas tiene un indicador `isDirty()` que la API de Cocos documenta como “el array buffer del VBO necesita actualizarse”. Su implementación dibuja todos los quads mediante `drawQuads()` / `drawNumberOfQuads()`. Referencias de código:
+- [CCSpriteBatchNode.cpp (OpenGD 1.71 Cocos fork)](https://github.com/ItzZyann/OpenGD-1.71-cocos2dx/blob/main/cocos2dx/sprite_nodes/CCSpriteBatchNode.cpp)
+- [CCSprite.cpp (OpenGD 1.71 Cocos fork)](https://github.com/ItzZyann/OpenGD-1.71-cocos2dx/blob/main/cocos2dx/sprite_nodes/CCSprite.cpp)
+- [CCTextureAtlas.cpp (OpenGD 1.71 Cocos fork)](https://github.com/ItzZyann/OpenGD-1.71-cocos2dx/blob/main/cocos2dx/textures/CCTextureAtlas.cpp)
+- [API Cocos2d-x 2.2: CCTextureAtlas](https://docs.cocos2d-x.org/api-ref/cplusplus/V2.2/df/d3a/classcocos2d_1_1_c_c_texture_atlas.html)
+
+### Qué aporta a Render
+
+El `CPUcall Bx` de v0.10.41-beta.1 mide la llamada de batch completa. No distingue el coste previo al atlas (setup + iteración/transform de sprites) de la llamada de atlas (binding, posible actualización del VBO y draw). La API Geode 6.1.0 contiene los métodos necesarios para investigar una separación en una compilación dirigida:
+- `CCSpriteBatchNode::getTextureAtlas()`
+- `CCTextureAtlas::isDirty()`, `getTotalQuads()`, `drawQuads()`
+- `CCSprite::updateTransform()`, `getTextureAtlas()`
+
+Headers del SDK fijado: [CCTextureAtlas.h](https://github.com/geode-sdk/geode/blob/v6.1.0/loader/include/Geode/cocos/textures/CCTextureAtlas.h), [CCSprite.h](https://github.com/geode-sdk/geode/blob/v6.1.0/loader/include/Geode/cocos/sprite_nodes/CCSprite.h), [CCSpriteBatchNode.h](https://github.com/geode-sdk/geode/blob/v6.1.0/loader/include/Geode/cocos/sprite_nodes/CCSpriteBatchNode.h).
+
+**Límite importante:** el repositorio de referencia corresponde a OpenGD 1.71 y Cocos2d-x 2.x; no demuestra que Geometry Dash Android 2.2091 tenga idéntica implementación o configuración de VBO/VAO. Los headers Geode 6.1.0 confirman disponibilidad de la API, no el comportamiento interno exacto del binario del juego.
+
+### Diseño preferido del siguiente diagnóstico
+
+Evitar un hook por sprite: multiplicaría puntos de instrumentación en una ruta muy frecuente. El candidato más estrecho es:
+1. Al entrar en el `draw()` del único batch seleccionado en la captura, guardar timestamp y puntero del atlas.
+2. En el `drawQuads()` del atlas correspondiente, capturar duración previa al atlas, `isDirty()` y `getTotalQuads()`; medir la llamada nativa del atlas una sola vez.
+3. Mantener `CPUcall Bx` como tiempo de pared completo del batch.
+
+La lectura `isDirty()` no cuantifica bytes reales y la duración de atlas puede incluir espera del driver. No sumar los tiempos CPU y GPU ni deducir bandwidth solo desde el flag. El diagnóstico deberá activarse únicamente durante la captura ya opt-in, sin segunda iteración de hijos, nuevas llamadas GL, upload manual, asignaciones por frame ni draw extra.
+
+### Decisión
+
+No implementar todavía un cambio de renderer. Primero obtener traza APA del Xiaomi (CPU scheduling y GPU Queue 0/contadores disponibles) y confirmar que el lote `CPUcall Bx` es representativo. Si las trazas muestran GPU saturada en fragmentos, este diagnóstico no sustituye la investigación fill/overdraw; Android recuerda que el overdraw transparente requiere conservar el orden de composición para el alpha blending.
+
+Fuentes adicionales:
+- [Android Developers — Reduce overdraw](https://developer.android.com/topic/performance/rendering/overdraw?hl=en)
+- [Arm — Optimization advice for graphics content on mobile devices, sección High overdraw, p. 19](https://documentation-service.arm.com/static/65952df1159ca73387227425)
