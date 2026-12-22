@@ -233,7 +233,7 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (109 cases)." not in tests_source:
+if "Render platform-neutral tests passed (120 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 
 
@@ -360,6 +360,41 @@ if (settings.get("experimental-compact-atlas-draw", {}).get("default") is not Fa
 
 
 
+atlas_dirty_range = (ROOT / "src/renderer/AtlasDirtyRange.hpp").read_text(encoding="utf-8")
+quad_clip_cull = (ROOT / "src/renderer/QuadClipCull.hpp").read_text(encoding="utf-8")
+if ("AtlasDirtyRangeTracker" not in atlas_dirty_range
+    or "planPartialUpload(" not in atlas_dirty_range
+    or "markRawAccess()" not in atlas_dirty_range
+    or '#include "renderer/AtlasDirtyRange.hpp"' not in main_source
+    or "uploadTrackedAtlasDirtyRange(" not in main_source
+    or "noteAtlasQuadUpdate(" not in main_source
+    or "markAtlasRawQuadAccess(" not in main_source):
+    raise SystemExit("Atlas partial VBO update tracking or structural/raw-access invalidation is missing")
+if ("isQuadFullyOutsideClip(" not in quad_clip_cull
+    or '#include "renderer/QuadClipCull.hpp"' not in main_source
+    or "currentBatchClipMvp(" not in main_source
+    or "batchQuadIsDiscardable(" not in main_source
+    or "cache.screenCullMvp == batchClipMvp" not in main_source):
+    raise SystemExit("Per-quad clip-space culling or matrix-keyed atlas cache is missing")
+for experimental_setting in ("experimental-partial-atlas-upload", "experimental-screen-quad-culling"):
+    if settings.get(experimental_setting, {}).get("default") is not False:
+        raise SystemExit(f"{experimental_setting} must remain opt-in")
+for optimization_test in (
+    "testAtlasDirtyRangeTracksSingleQuadUpdate",
+    "testAtlasDirtyRangeMergesMultipleQuadUpdates",
+    "testAtlasDirtyRangeRejectsWideSpan",
+    "testAtlasDirtyRangeInvalidatesAfterStructuralMutation",
+    "testAtlasDirtyRangeInvalidatesWhenStorageIdentityChanges",
+    "testAtlasDirtyRangeRequiresSameGlContext",
+    "testAtlasDirtyRangeRawPointerAccessPermanentlyDisablesPartialUpload",
+    "testAtlasDirtyRangeRejectsOutOfBoundsUpdate",
+    "testQuadClipCullingRejectsAllFourOutsideSides",
+    "testQuadClipCullingKeepsIntersectingAndMarginGeometry",
+    "testQuadClipCullingFailsOpenForNonFiniteAndBehindEyeVertices",
+):
+    if f"{optimization_test}();" not in tests_source or f"void {optimization_test}(" not in tests_source:
+        raise SystemExit(f"Atlas optimization regression test missing or unregistered: {optimization_test}")
+
 if ("constexpr bool shouldUseCleanSubtreeBatchDrawPath(" not in clean_batch_fast_path
     or "rendercore::shouldUseCleanSubtreeBatchDrawPath(" not in main_source
     or "bool drawWithCleanSubtreeFastPath()" not in main_source
@@ -393,7 +428,7 @@ if ("testMaximumPowerPresetsReduceParticleAndShaderWork();" not in tests_source
     raise SystemExit("Maximum-power tiered particle/shader policy regression test is missing")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (109 cases)." not in tests_source:
+if "Render platform-neutral tests passed (120 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
