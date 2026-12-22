@@ -290,13 +290,16 @@ if ("rendercore::shouldUseCleanSubtreeBatchDrawPath(" not in main_source
 
 if ("constexpr bool shouldUseCleanSubtreeBatchDrawPath(" not in clean_batch_fast_path
     or "rendercore::shouldUseCleanSubtreeBatchDrawPath(" not in main_source
-    or "drawBatchWithCleanSubtreeFastPath(this);" not in main_source
+    or "void drawWithCleanSubtreeFastPath()" not in main_source
+    or "this->drawWithCleanSubtreeFastPath();" not in main_source
     or "CC_NODE_DRAW_SETUP();" not in main_source
     or "ccGLBlendFunc(blend.src, blend.dst);" not in main_source
     or "atlas->drawQuads();" not in main_source):
     raise SystemExit("Batch-level clean-subtree draw path or native shader/blend/atlas sequence is missing")
-if '#include <Geode/cocos/include/ccMacros.h>' not in main_source:
-    raise SystemExit("Native batch draw setup macro header is missing")
+if ("#include <Geode/cocos/include/ccMacros.h>" not in main_source
+    or "#include <Geode/cocos/shaders/ccGLStateCache.h>" not in main_source
+    or "#include <Geode/cocos/support/CCProfiling.h>" not in main_source):
+    raise SystemExit("Native batch draw setup, blend or profiling headers are missing")
 
 
 for leaf_test in (
