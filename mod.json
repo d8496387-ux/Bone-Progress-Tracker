@@ -7,7 +7,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.49-beta.1",
+  "version": "v0.10.50-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
   "links": {
@@ -110,7 +110,7 @@
     },
     "performance-mode": {
       "name": "Prioridad de rendimiento",
-      "description": "Estabilidad sin caídas conserva la calidad y reduce gradualmente la carga si los FPS caen de forma sostenida. Máxima potencia reduce automáticamente la resolución de ShaderLayer en perfiles automáticos, limita más las partículas y reduce más brillos transparentes; sacrifica calidad visual.",
+      "description": "Estabilidad sin caídas conserva la calidad y reduce gradualmente la carga si los FPS caen de forma sostenida. Máxima potencia reduce automáticamente la resolución de ShaderLayer en perfiles automáticos, limita más las partículas, recorta más glow transparente y filtra quads colapsados cuando el atlas está limpio y usa el shader estándar; sacrifica calidad visual.",
       "type": "string",
       "default": "Estabilidad sin caídas",
       "one-of": [
