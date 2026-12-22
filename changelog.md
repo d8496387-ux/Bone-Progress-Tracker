@@ -1,3 +1,11 @@
+## v0.10.54-beta.1 — VBO partial upload + screen-space quad culling (experimental)
+
+- Partial VBO upload tracks updates through CCTextureAtlas::updateQuad and uses glBufferSubData for the contiguous min/max range only when the previous VBO contents are known complete.
+- Atlas insert/remove/move/resize/total changes invalidate the tracker. getQuads and externally supplied setQuads pointers permanently disable partial updates for that atlas; unrecognized storage/context changes fall back to the native full upload.
+- Upload is limited to Android/Windows non-VAO, non-triangle-strip builds, in active gameplay. A range wider than 75% of the atlas uses the full native upload.
+- Adds optional per-quad clip-space culling using the batch projection × model-view matrix. It rejects only quads whose four finite vertices are in front of the eye and whose projected XY bounds lie wholly outside the clip rectangle plus 2% margin. Unknown matrix, non-finite values, vertices crossing the eye, grids, manual sorting or custom shaders use native drawing.
+- Both switches are independent and off by default. 11 new host regressions; total 120 cases. A/B performance and visual validation remain pending. Partial glBufferSubData may synchronize with in-flight GPU work, so it is not assumed to be faster.
+
 ## v0.10.53-beta.1 — compactación experimental del índice del atlas
 
 - Añade una alternativa opt-in al filtro por rangos: reúne en una lista compacta los seis índices originales de cada quad visible y los envía en una sola llamada glDrawElements.
