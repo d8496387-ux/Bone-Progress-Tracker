@@ -1,5 +1,14 @@
 # Hallazgos de redes y desarrolladores — 2026-12-21
 
+## Move/Rotate propio v0.10.56-beta.1 — 2026-12-22
+
+- Move 2.2091: Render reproduce `angle = -rotationXOffset * 0.017453292f`, rota el offset, aplica `scaleXOffset + 1` / `scaleYOffset + 1` y resta el offset original. Después recorre CCMoveCNode y aplica staticGroups y optimizedGroups en el mismo orden del juego.
+- Para conservar stamps, disabled-object positions, hitboxes y secciones espaciales, el pass usa la primitiva `moveObjects`; ya no llama a `processMoveActions` cuando el modo custom está activo.
+- Rotate: Render replica el filtro por `stepStamp`, marca los comandos del center-map, selecciona grupos estáticos/optimizados y calcula el delta. Conserva `claimRotationAction`, `claimMoveAction` y `rotateObjects` para aplicar la transformación y actualizar colisiones.
+- Rotate solo se ejecuta de forma custom cuando no hay Move, Follow, PlayerFollow ni Transform simultáneos y no está activado lock-object-rotation. En mezclas o datos incompletos, conserva el procesador nativo.
+- No se ha trasladado aún toda la matemática interna de OBB/colisiones a código Render; se conservan las primitivas de bajo nivel para mantener sincronizado el estado. Toggle opt-in, apagado por defecto.
+- A/B de FPS y revisión visual en dispositivo pendientes; los tests de host solo validan matemáticas y gates.
+
 ## Implementación acotada v0.10.55-beta.1 — 2026-12-22
 
 - Frustum: modo experimental opt-in que reutiliza el compute culling por quad existente y el culling conservador de dibujo de partículas. El compute solo se intenta en GLES 3.1+/OpenGL 4.3 compatible, atlas limpio, shader estándar y layouts sin VAO/triangle-strip. En modo agresivo no se añade otro escaneo CPU de quads si compute falla: se recupera el draw nativo.

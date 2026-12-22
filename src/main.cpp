@@ -86,6 +86,7 @@
 #include "renderer/QuadClipCull.hpp"
 #include "renderer/GpuQuadCull.hpp"
 #include "renderer/ActionListGate.hpp"
+#include "renderer/TriggerActionMath.hpp"
 #include <vector>
 
 using namespace geode::prelude;
@@ -380,6 +381,7 @@ std::uint32_t g_particleDrawCalls = 0;
 std::uint32_t g_particleUpdatesPerSecond = 0;
 std::uint32_t g_particleDrawsPerSecond = 0;
 bool g_cachedAggressiveFrustumCull = false;
+bool g_cachedCustomMoveRotate = false;
 bool g_cachedCullOffscreenParticles = false;
 constexpr std::uint32_t kParticleCullScanBudgetPerFrame = 8192;
 constexpr std::uint32_t kParticleCullSystemBudgetPerFrame = 256;
@@ -1309,6 +1311,7 @@ void refreshRuntimeSettings() {
     if (!mod) {
         g_cachedParticlesDisabled = g_ultraLowDetailActive;
         g_cachedAggressiveFrustumCull = false;
+        g_cachedCustomMoveRotate = false;
         g_cachedCullOffscreenParticles = false;
         g_emergencyParticleReliefEnabled = false;
         g_cachedLimitParticles = g_ultraLowDetailActive;
@@ -1335,6 +1338,8 @@ void refreshRuntimeSettings() {
         g_ultraLowDetailActive || mod->getSettingValue<bool>("disable-particles");
     g_cachedAggressiveFrustumCull =
         mod->getSettingValue<bool>("aggressive-frustum-culling");
+    g_cachedCustomMoveRotate =
+        mod->getSettingValue<bool>("experimental-custom-move-rotate");
     g_cachedCullOffscreenParticles =
         !g_ultraLowDetailActive
         && (mod->getSettingValue<bool>("cull-offscreen-particles")
@@ -5810,6 +5815,206 @@ class $modify(RenderPlayLayer, PlayLayer) {
         PlayLayer::onExit();
     }};
 
+#if defined(GEODE_COMP_GD_VERSION) && GEODE_COMP_GD_VERSION >= 22091
+constexpr int kRenderMaxTriggerGroupId = 9999;
+
+template <class GroupVector>
+cocos2d::CCArray* ensureTriggerGroupArray(
+    GroupVector& groups, cocos2d::CCDictionary* dictionary, int groupID
+) {
+    if (groupID < 0 || groupID > kRenderMaxTriggerGroupId
+        || static_cast<std::size_t>(groupID) >= groups.size() || !dictionary) return nullptr;
+    auto*& array = groups[static_cast<std::size_t>(groupID)];
+    if (array) return array;
+    auto* created = cocos2d::CCArray::create();
+    if (!created) return nullptr;
+    dictionary->setObject(created, static_cast<unsigned int>(groupID));
+    array = created;
+    return array;
+}
+
+bool customMoveActionsReady(GJBaseGameLayer* layer) {
+    if (!layer || !layer->m_effectManager || !layer->m_staticGroupDict
+        || !layer->m_optimizedGroupDict || layer->m_staticGroups.size() < 10000
+        || layer->m_optimizedGroups.size() < 10000) return false;
+
+    auto* manager = layer->m_effectManager;
+    for (auto const& calc : manager->m_dynamicMoveCalculations) {
+        if (!calc.m_moveNode || !calc.m_gameObject) return false;
+        rendercore::DynamicMoveDelta delta;
+        if (!rendercore::calculateDynamicMoveDelta(
+                calc.m_gameObject->m_rotationXOffset,
+                calc.m_gameObject->m_scaleXOffset,
+                calc.m_gameObject->m_scaleYOffset,
+                calc.m_offset.x, calc.m_offset.y, delta)) return false;
+    }
+    for (auto* node : manager->m_moveActionVector) {
+        if (!node) return false;
+        if (node->m_unk0d0) continue;
+        auto const groupID = std::clamp(node->getTag(), 0, kRenderMaxTriggerGroupId);
+        if (!ensureTriggerGroupArray(
+                layer->m_staticGroups, layer->m_staticGroupDict, groupID)
+            || !ensureTriggerGroupArray(
+                layer->m_optimizedGroups, layer->m_optimizedGroupDict, groupID)) return false;
+    }
+    return true;
+}
+
+// Render owns the high-level Move traversal. The low-level moveObjects helper
+// retains per-object stamps, disabled-object handling, hitbox dirtiness and sections.
+bool processCustomMoveActions(GJBaseGameLayer* layer) {
+    if (!customMoveActionsReady(layer)) return false;
+    auto* manager = layer->m_effectManager;
+
+    for (auto& calc : manager->m_dynamicMoveCalculations) {
+        rendercore::DynamicMoveDelta delta;
+        (void)rendercore::calculateDynamicMoveDelta(
+            calc.m_gameObject->m_rotationXOffset,
+            calc.m_gameObject->m_scaleXOffset,
+            calc.m_gameObject->m_scaleYOffset,
+            calc.m_offset.x, calc.m_offset.y, delta
+        );
+        calc.m_moveNode->m_moveX += delta.x;
+        calc.m_moveNode->m_moveY += delta.y;
+        calc.m_moveNode->m_optimizedMoveX += delta.x;
+        calc.m_moveNode->m_optimizedMoveY += delta.y;
+        calc.m_moveNode->m_unk0d1 = false;
+    }
+    manager->m_dynamicMoveCalculations.clear();
+
+    for (auto* node : manager->m_moveActionVector) {
+        if (node->m_unk0d0) continue;
+        auto const groupID = std::clamp(node->getTag(), 0, kRenderMaxTriggerGroupId);
+        auto* staticGroup = layer->m_staticGroups[static_cast<std::size_t>(groupID)];
+        auto* optimizedGroup = layer->m_optimizedGroups[static_cast<std::size_t>(groupID)];
+        if (staticGroup && rendercore::shouldApplyMoveDelta(
+                node->m_moveX, node->m_moveY, node->m_unk078)) {
+            layer->moveObjects(staticGroup, node->m_moveX, node->m_moveY, false);
+        }
+        if (optimizedGroup && rendercore::shouldApplyMoveDelta(
+                node->m_optimizedMoveX, node->m_optimizedMoveY, node->m_unk078)) {
+            layer->moveObjects(
+                optimizedGroup, node->m_optimizedMoveX, node->m_optimizedMoveY, false
+            );
+        }
+    }
+    return true;
+}
+
+bool customRotationActionsReady(GJBaseGameLayer* layer) {
+    if (!layer || !layer->m_effectManager || !layer->m_objectLayer
+        || !layer->m_areaTransformNode || !layer->m_areaScaleNode
+        || !layer->m_areaSkewNode || !layer->m_areaTransformNode2) return false;
+
+    auto* manager = layer->m_effectManager;
+    // The custom Rotate pass is isolated: no concurrently moving or scaling pivot.
+    if (!rendercore::canProcessIsolatedRotation(
+            manager->m_moveActionVector.empty(), manager->m_moveActionMap.empty(),
+            manager->m_dynamicMoveCalculations.empty(), manager->m_unkMap650.empty(),
+            manager->m_unkMap688.empty(), manager->m_followActionVector.empty(),
+            manager->m_followPlayerActionVector.empty(),
+            manager->m_transformActionVector.empty())) return false;
+
+    if (!layer->m_staticGroupDict || !layer->m_optimizedGroupDict || !layer->m_groupDict
+        || layer->m_staticGroups.size() < 10000
+        || layer->m_optimizedGroups.size() < 10000
+        || layer->m_groups.size() < 10000) return false;
+
+    for (auto const& entry : manager->m_rotationActionCenterMap)
+        for (auto* item : entry.second) if (!item) return false;
+
+    auto const commandIndex = layer->m_gameState.m_commandIndex;
+    for (auto* command : manager->m_rotationActionVector) {
+        if (!command) return false;
+        if (command->m_lockObjectRotation) return false;
+        if (!rendercore::shouldProcessRotationCommand(
+                command->m_stepStamp, commandIndex,
+                command->m_someInterpValue1RelatedFalse)) continue;
+
+        auto const groupID = std::clamp(command->m_targetGroupID, 0, kRenderMaxTriggerGroupId);
+        auto* staticGroup = ensureTriggerGroupArray(
+            layer->m_staticGroups, layer->m_staticGroupDict, groupID);
+        auto* optimizedGroup = ensureTriggerGroupArray(
+            layer->m_optimizedGroups, layer->m_optimizedGroupDict, groupID);
+        if (!staticGroup || !optimizedGroup) return false;
+
+        auto* targetGroup = staticGroup->count() != 0
+            ? ensureTriggerGroupArray(layer->m_groups, layer->m_groupDict, groupID)
+            : optimizedGroup;
+        if (!targetGroup) return false;
+
+        auto const rotation = staticGroup->count() != 0
+            ? command->m_someInterpValue1RelatedOne - command->m_someInterpValue1RelatedZero
+            : command->m_someInterpValue2RelatedOne - command->m_someInterpValue2RelatedZero;
+        if (!std::isfinite(rotation)) return false;
+        if (rotation != 0.0 || command->m_finishRelated) {
+            auto* center = layer->tryGetMainObject(command->m_centerGroupID);
+            if (!center || !std::isfinite(center->m_positionX)
+                || !std::isfinite(center->m_positionY)
+                || !std::isfinite(center->m_positionXOffset)
+                || !std::isfinite(center->m_positionYOffset)) return false;
+        }
+    }
+    return true;
+}
+
+// Render owns command selection/stamping for isolated Rotate frames.
+// claimRotationAction + claimMoveAction supply the active rotation/pivot deltas;
+// rotateObjects retains the engine's low-level object/section bookkeeping.
+bool processCustomRotationActions(GJBaseGameLayer* layer) {
+    if (!customRotationActionsReady(layer)) return false;
+    auto* manager = layer->m_effectManager;
+    auto const commandIndex = layer->m_gameState.m_commandIndex;
+
+    for (auto& entry : manager->m_rotationActionCenterMap) {
+        for (auto* command : entry.second) command->m_stepStamp = commandIndex;
+    }
+
+    for (auto* command : manager->m_rotationActionVector) {
+        if (!rendercore::shouldProcessRotationCommand(
+                command->m_stepStamp, commandIndex,
+                command->m_someInterpValue1RelatedFalse)) continue;
+
+        auto const groupID = std::clamp(command->m_targetGroupID, 0, kRenderMaxTriggerGroupId);
+        auto* staticGroup = layer->m_staticGroups[static_cast<std::size_t>(groupID)];
+        auto* optimizedGroup = layer->m_optimizedGroups[static_cast<std::size_t>(groupID)];
+        auto const ignoreStaticGroups = staticGroup->count() == 0;
+        auto* targetGroup = ignoreStaticGroups
+            ? optimizedGroup
+            : layer->m_groups[static_cast<std::size_t>(groupID)];
+
+        auto rotation = static_cast<float>(ignoreStaticGroups
+            ? command->m_someInterpValue2RelatedOne - command->m_someInterpValue2RelatedZero
+            : command->m_someInterpValue1RelatedOne - command->m_someInterpValue1RelatedZero);
+        auto offset = static_cast<float>(command->m_rotationOffset);
+        auto const finished = command->m_finishRelated;
+        if (rotation == 0.f && !finished) continue;
+
+        command->m_someInterpValue1RelatedFalse = true;
+        layer->claimRotationAction(
+            command->m_targetGroupID, command->m_centerGroupID,
+            rotation, offset, ignoreStaticGroups, false
+        );
+        auto* centerObject = layer->tryGetMainObject(command->m_centerGroupID);
+        if (!centerObject) return true; // Never replay a command after it has been claimed.
+
+        cocos2d::CCPoint center(
+            static_cast<float>(centerObject->m_positionX - centerObject->m_positionXOffset),
+            static_cast<float>(centerObject->m_positionY - centerObject->m_positionYOffset)
+        );
+        auto const moveOffset = layer->claimMoveAction(
+            command->m_centerGroupID, ignoreStaticGroups
+        );
+        if (targetGroup && targetGroup->count() != 0) {
+            layer->rotateObjects(
+                targetGroup, rotation, center, moveOffset, finished, false
+            );
+        }
+    }
+    return true;
+}
+#endif
+
 class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     void preUpdateVisibility(float dt) {
         if (g_visibilityBreakdownDepth == 0) {
@@ -5875,39 +6080,61 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processMoveActions() {
+        auto const capture = g_performanceCaptureEnabled && !g_performanceGraphVisible;
+        auto const started = capture ? std::chrono::steady_clock::now()
+                                     : std::chrono::steady_clock::time_point{};
 #if defined(GEODE_COMP_GD_VERSION) && GEODE_COMP_GD_VERSION >= 22091
+        if (g_cachedCustomMoveRotate && processCustomMoveActions(this)) {
+            if (capture) g_moveActionsWindow.addMilliseconds(
+                std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - started
+                ).count()
+            );
+            return;
+        }
         if (m_effectManager && !rendercore::shouldProcessMoveActions(
                 m_effectManager->m_moveActionVector.size(),
                 m_effectManager->m_moveActionMap.size())) return;
 #endif
-        if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
+        if (!capture) {
             GJBaseGameLayer::processMoveActions();
             return;
         }
-        auto const started = std::chrono::steady_clock::now();
         GJBaseGameLayer::processMoveActions();
-        auto const elapsedMs = std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - started
-        ).count();
-        g_moveActionsWindow.addMilliseconds(elapsedMs);
+        g_moveActionsWindow.addMilliseconds(
+            std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - started
+            ).count()
+        );
     }
 
     void processRotationActions() {
+        auto const capture = g_performanceCaptureEnabled && !g_performanceGraphVisible;
+        auto const started = capture ? std::chrono::steady_clock::now()
+                                     : std::chrono::steady_clock::time_point{};
 #if defined(GEODE_COMP_GD_VERSION) && GEODE_COMP_GD_VERSION >= 22091
+        if (g_cachedCustomMoveRotate && processCustomRotationActions(this)) {
+            if (capture) g_rotationActionsWindow.addMilliseconds(
+                std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - started
+                ).count()
+            );
+            return;
+        }
         if (m_effectManager && !rendercore::shouldProcessRotationActions(
                 m_effectManager->m_rotationActionVector.size(),
                 m_effectManager->m_rotationActionMap.size(),
                 m_effectManager->m_rotationActionCenterMap.size())) return;
 #endif
-        if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
+        if (!capture) {
             GJBaseGameLayer::processRotationActions();
             return;
         }
-        auto const started = std::chrono::steady_clock::now();
         GJBaseGameLayer::processRotationActions();
-        auto const elapsedMs = std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - started
-        ).count();
-        g_rotationActionsWindow.addMilliseconds(elapsedMs);
+        g_rotationActionsWindow.addMilliseconds(
+            std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - started
+            ).count()
+        );
     }
 };

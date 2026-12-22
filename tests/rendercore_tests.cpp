@@ -19,6 +19,7 @@
 #include "QuadClipCull.hpp"
 #include "GpuComputeGate.hpp"
 #include "ActionListGate.hpp"
+#include "TriggerActionMath.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1741,6 +1742,45 @@ void testActionListGateKeepsRegisteredRotationActions() {
     assert(rendercore::shouldProcessRotationActions(0, 0, 1));
 }
 
+void testDynamicMoveDeltaIdentityDoesNotMove() {
+    rendercore::DynamicMoveDelta delta;
+    assert(rendercore::calculateDynamicMoveDelta(0.f, 0.f, 0.f, 3.f, -2.f, delta));
+    assert(std::fabs(delta.x) < 0.0001f);
+    assert(std::fabs(delta.y) < 0.0001f);
+}
+void testDynamicMoveDeltaUsesNegativeRotationOffset() {
+    rendercore::DynamicMoveDelta delta;
+    assert(rendercore::calculateDynamicMoveDelta(90.f, 0.f, 0.f, 2.f, 0.f, delta));
+    assert(std::fabs(delta.x + 2.f) < 0.0002f);
+    assert(std::fabs(delta.y + 2.f) < 0.0002f);
+}
+void testDynamicMoveDeltaAppliesPerAxisScaleAfterRotation() {
+    rendercore::DynamicMoveDelta delta;
+    assert(rendercore::calculateDynamicMoveDelta(90.f, 0.5f, -0.5f, 2.f, 0.f, delta));
+    assert(std::fabs(delta.x + 2.f) < 0.0002f);
+    assert(std::fabs(delta.y + 1.f) < 0.0002f);
+}
+void testDynamicMoveDeltaRejectsNonFiniteInputs() {
+    rendercore::DynamicMoveDelta delta;
+    auto const nan = std::numeric_limits<float>::quiet_NaN();
+    assert(!rendercore::calculateDynamicMoveDelta(nan, 0.f, 0.f, 1.f, 1.f, delta));
+    assert(!rendercore::calculateDynamicMoveDelta(0.f, 0.f, 0.f, nan, 1.f, delta));
+}
+void testCustomMoveApplyGatePreservesForcedZeroDelta() {
+    assert(!rendercore::shouldApplyMoveDelta(0.0, 0.0, false));
+    assert(rendercore::shouldApplyMoveDelta(0.0, 0.0, true));
+    assert(rendercore::shouldApplyMoveDelta(1.0, 0.0, false));
+    assert(rendercore::shouldApplyMoveDelta(0.0, -1.0, false));
+}
+void testCustomRotationGateRejectsMixedActionsAndStaleCommands() {
+    assert(rendercore::canProcessIsolatedRotation(true, true, true, true, true, true, true, true));
+    assert(!rendercore::canProcessIsolatedRotation(false, true, true, true, true, true, true, true));
+    assert(!rendercore::canProcessIsolatedRotation(true, true, true, true, true, true, true, false));
+    assert(rendercore::shouldProcessRotationCommand(7, 7, false));
+    assert(!rendercore::shouldProcessRotationCommand(6, 7, false));
+    assert(!rendercore::shouldProcessRotationCommand(7, 7, true));
+}
+
 int main() {
 
     testCompatibleAdjacentBatchesMerge();
@@ -1872,7 +1912,13 @@ int main() {
     testActionListGateKeepsRegisteredMoveActions();
     testActionListGateSkipsEmptyRotationActions();
     testActionListGateKeepsRegisteredRotationActions();
+    testDynamicMoveDeltaIdentityDoesNotMove();
+    testDynamicMoveDeltaUsesNegativeRotationOffset();
+    testDynamicMoveDeltaAppliesPerAxisScaleAfterRotation();
+    testDynamicMoveDeltaRejectsNonFiniteInputs();
+    testCustomMoveApplyGatePreservesForcedZeroDelta();
+    testCustomRotationGateRejectsMixedActionsAndStaleCommands();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (130 cases).\n";
+    std::cout << "Render platform-neutral tests passed (136 cases).\n";
     return 0;
 }

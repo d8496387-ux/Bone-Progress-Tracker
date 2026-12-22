@@ -1,5 +1,13 @@
 # Render
 
+## v0.10.56-beta.1
+
+- Experimental custom Move/Rotate scheduling for GD 2.2091, controlled by `experimental-custom-move-rotate` (off by default).
+- Move uses Render's own traversal and the 2.2091 dynamic offset formula, including rotation and per-axis scale; static and optimized groups are both handled. The low-level `moveObjects` helper remains in use for command stamps, disabled-object positions, hitboxes and spatial-section bookkeeping.
+- Rotate uses Render's own command-index scheduler, center-map stamping and static/optimized group selection. It reuses low-level `claimRotationAction`, `claimMoveAction` and `rotateObjects` to preserve pivot movement, collision and section bookkeeping.
+- Custom Rotate is limited to isolated frames. When Move, Follow, player-follow or Transform actions overlap, lock-object-rotation is enabled, or required center/transform nodes are missing, it falls back to the native high-level Rotate processor. Geode 5 / GD 2.2081 also remains native.
+- Six new host tests; 136 total. No measured FPS improvement is claimed until same-device A/B testing.
+
 ## v0.10.55-beta.1
 
 - Adds an experimental aggressive frustum-culling mode: Android/Windows tries the existing GPU compute quad test and enables conservative offscreen-particle draw culling. Unsupported compute paths fall back to native drawing; particle simulation is preserved.

@@ -7,7 +7,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.55-beta.1",
+  "version": "v0.10.56-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
   "links": {
@@ -284,6 +284,12 @@
     "aggressive-frustum-culling": {
       "name": "Frustum culling agresivo (GPU + partículas)",
       "description": "Experimental. Omite quads completamente fuera del viewport mediante compute GPU cuando el driver y el atlas son compatibles, y omite solo el dibujo de sistemas de partículas totalmente fuera de pantalla. Si compute no es compatible, conserva el dibujo nativo; no cambia simulación, físicas, colisiones ni orden Z. Puede no mejorar todos los niveles.",
+      "type": "bool",
+      "default": false
+    },
+    "experimental-custom-move-rotate": {
+      "name": "Procesamiento propio Move/Rotate (GD 2.2091)",
+      "description": "Experimental. Render sustituye los recorridos de alto nivel processMoveActions y processRotationActions en GD 2.2091. Reutiliza moveObjects/claimRotationAction/claimMoveAction/rotateObjects de bajo nivel para conservar hitboxes, secciones y estados de objetos. Rotate solo se procesa aquí cuando no hay Move, Follow ni Transform simultáneos y no usa lock-rotation; los demás casos conservan el procesador nativo. Geode 5/GD 2.2081 mantiene el recorrido nativo. Desactivado por defecto; compara en A/B.",
       "type": "bool",
       "default": false
     }

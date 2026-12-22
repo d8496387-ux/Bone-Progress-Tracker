@@ -1,3 +1,11 @@
+## v0.10.56-beta.1 — custom Move/Rotate scheduling (experimental)
+
+- Adds an opt-in Render-owned Move pass for GD 2.2091. It reproduces dynamic offset rotation and per-axis scaling, processes static and optimized groups in native order, and delegates per-object bookkeeping to the low-level `moveObjects` primitive.
+- Adds an opt-in isolated Rotate pass for GD 2.2091. Render owns command-index selection, center-group stamping, static/optimized group selection and rotation scheduling; low-level `claimRotationAction`, `claimMoveAction` and `rotateObjects` preserve collision/section updates.
+- Custom Rotate falls back to the native processor when Move, Follow, player-follow or Transform actions overlap, lock-object-rotation is enabled, or required center/transform state is missing.
+- The new setting is disabled by default. It is only compiled for GD 2.2091; Geode 5 / GD 2.2081 retains the original path.
+- Adds six host regression tests (136 total). No FPS gain is claimed; device A/B and visual comparison are still required.
+
 ## v0.10.55-beta.1 — frustum culling, trigger fast paths and HUD labels
 
 - Adds an opt-in aggressive frustum profile. It enables the existing GPU compute quad-culling path and conservative particle draw culling. Unsupported GPU compute, dirty atlases, incompatible shaders, and uncertain GL state retain the native atlas draw. Particle updates and simulation are not skipped.

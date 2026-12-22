@@ -1,5 +1,12 @@
 # RenderCore — hoja de ruta del renderer propio
 
+## v0.10.56-beta.1 — scheduler Move/Rotate propio
+
+- Se incorpora un paso Move propio para GD 2.2091: transforma offsets dinámicos con rotación y escalas locales; recorre nodos y aplica static/optimized groups en orden. El registro por objeto permanece en la primitiva `moveObjects`.
+- Se incorpora un scheduler Rotate propio limitado a frames sin Move/Follow/Transform y sin lock-object-rotation. Replica index stamps, filtro de comando, selección de grupo y deltas; el motor conserva la transformación y las actualizaciones de colisión mediante `claimRotationAction`, `claimMoveAction` y `rotateObjects`.
+- En escenarios mixtos o con datos faltantes hay fallback nativo. No se declara reemplazo total de la tubería de transformaciones todavía.
+- Toggle opt-in y apagado por defecto. Gate siguiente: compilar Android/Windows, verificar Geode5 legacy, probar niveles con Move/Rotate y combinaciones, y comparar A/B.
+
 ## v0.10.55-beta.1 — extensiones conservadoras
 
 - El modo agresivo opt-in combina el compute culling existente con el culling conservador de partículas. La ruta compute está limitada por capacidades GL, atlas limpio, shader estándar y formato del batch; en cualquier condición incierta se restaura el draw nativo.
