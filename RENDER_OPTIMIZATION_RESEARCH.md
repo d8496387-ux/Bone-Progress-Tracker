@@ -739,3 +739,10 @@ La vía de subidas parciales puede evitar transferir el VBO completo cuando solo
 Cocos2d-x 2.2.3 documenta updateQuad(index) y los métodos estructurales separados (insertQuads, removeQuads, moveQuadsFromIndex, resizeCapacity, fillWithEmptyQuadsFromIndex). El VBO nativo se marca dirty y se sube en el draw; glBufferSubData reemplaza una región del buffer, aunque puede bloquear si la GPU aún consume ese mismo recurso. En consecuencia, la ruta nueva solo confía en índices updateQuad y usa fallback completo en mutaciones estructurales, acceso raw o identidad/contexto distinto.
 
 El culling screen-space usa la misma matriz del shader nativo del batch (projection × modelview) y un reject conservador de la bounding box NDC de los cuatro vértices. No usa el centro del sprite ni ignora rotaciones, y no descarta si w<=0 o hay datos no finitos. El MVP se parte de la clave de caché, evitando reutilizar una clasificación de cámara distinta.
+
+
+## 2026-12-22 — compute culling en paralelo, sin readback ni reordenación
+
+La documentación de OpenGL ES 3.1 y OpenGL 4.3 expone compute shaders, SSBO y memory barriers. El nuevo prototipo usa un invocation por quad y buffers de índices en slots fijos: el GPU evalúa clip-space y escribe el índice original del quad visible o un índice repetido para degenerar el quad descartado. Así conserva exactamente el orden del atlas, a diferencia de un append atómico que podría alterar blending. No lee el resultado a CPU ni reescribe VBO/EBO nativos.
+
+Limitaciones: compute no está presente en contextos GLES 2.0/3.0 ni en OpenGL ES de iOS limitado a 3.0. La prueba consulta version string y resuelve funciones del contexto activo; cualquier fallo se degrada al filtro CPU/nativo. El shader es experimental porque los beneficios dependen del porcentaje de quads invisibles, coste de dispatch/barriers y driver. Se limita a un subconjunto sin VAO/triangle-strip, shader stock, atlas limpio y <=16.383 quads. No se infiere soporte del modelo del teléfono ni se promete FPS.
