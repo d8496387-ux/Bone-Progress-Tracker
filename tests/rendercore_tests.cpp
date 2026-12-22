@@ -1436,6 +1436,70 @@ void testDegenerateQuadFastClassifierRejectsThirdUniquePosition() {
     ));
 }
 
+
+void testCompactAtlasIndicesPreserveAtlasOrderAcrossFragmentedQuads() {
+    std::vector<std::uint16_t> indices;
+    auto const scan = rendercore::buildCollapsedQuadIndices(
+        8,
+        [](std::uint32_t q) { return (q & 1u) == 0; },
+        [](std::uint32_t q, std::uint32_t element) {
+            static constexpr std::uint16_t pattern[6] = {0, 1, 2, 3, 2, 1};
+            return static_cast<std::uint16_t>(q * 4u + pattern[element]);
+        },
+        indices
+    );
+    assert(scan.visible == 4 && scan.hidden == 4);
+    assert(indices.size() == 24);
+    for (std::uint32_t kept = 0; kept < 4; ++kept) {
+        std::uint32_t const sourceQuad = kept * 2u + 1u;
+        std::uint16_t const base = static_cast<std::uint16_t>(sourceQuad * 4u);
+        std::size_t const offset = static_cast<std::size_t>(kept) * 6u;
+        assert(indices[offset + 0] == base + 0);
+        assert(indices[offset + 1] == base + 1);
+        assert(indices[offset + 2] == base + 2);
+        assert(indices[offset + 3] == base + 3);
+        assert(indices[offset + 4] == base + 2);
+        assert(indices[offset + 5] == base + 1);
+    }
+    assert(rendercore::shouldUseCompactAtlasIndices(8, scan, indices.size()) == false);
+}
+
+void testCompactAtlasIndicesRequireMeaningfulRemovalAndLargeBatch() {
+    std::vector<std::uint16_t> indices;
+    auto const small = rendercore::buildCollapsedQuadIndices(
+        255, [](std::uint32_t q) { return q < 64; },
+        [](std::uint32_t q, std::uint32_t e) { return static_cast<std::uint16_t>(q * 4u + e); },
+        indices
+    );
+    assert(!rendercore::shouldUseCompactAtlasIndices(255, small, indices.size()));
+
+    auto const lowSavings = rendercore::buildCollapsedQuadIndices(
+        512, [](std::uint32_t q) { return q < 100; },
+        [](std::uint32_t q, std::uint32_t e) { return static_cast<std::uint16_t>(q * 4u + e); },
+        indices
+    );
+    assert(!rendercore::shouldUseCompactAtlasIndices(512, lowSavings, indices.size()));
+
+    auto const enough = rendercore::buildCollapsedQuadIndices(
+        512, [](std::uint32_t q) { return q < 160; },
+        [](std::uint32_t q, std::uint32_t e) { return static_cast<std::uint16_t>(q * 4u + e); },
+        indices
+    );
+    assert(rendercore::shouldUseCompactAtlasIndices(512, enough, indices.size()));
+}
+
+void testCompactAtlasIndicesCanSkipFullyCollapsedBatch() {
+    std::vector<std::uint16_t> indices;
+    auto const scan = rendercore::buildCollapsedQuadIndices(
+        512, [](std::uint32_t) { return true; },
+        [](std::uint32_t q, std::uint32_t e) { return static_cast<std::uint16_t>(q * 4u + e); },
+        indices
+    );
+    assert(scan.visible == 0 && scan.hidden == 512);
+    assert(indices.empty());
+    assert(rendercore::shouldUseCompactAtlasIndices(512, scan, indices.size()));
+}
+
 void testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen() {
     using rendercore::shouldUseCleanSubtreeBatchDrawPath;
     assert(shouldUseCleanSubtreeBatchDrawPath(true, false, false, true, false));
@@ -1607,6 +1671,9 @@ int main() {
     testDegenerateQuadFilterFailsOpenForNonFinitePosition();
     testDegenerateQuadFastClassifierFindsAlternateAtLastVertex();
     testDegenerateQuadFastClassifierRejectsThirdUniquePosition();
+    testCompactAtlasIndicesPreserveAtlasOrderAcrossFragmentedQuads();
+    testCompactAtlasIndicesRequireMeaningfulRemovalAndLargeBatch();
+    testCompactAtlasIndicesCanSkipFullyCollapsedBatch();
     testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen();
     testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen();
     testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf();
