@@ -262,7 +262,7 @@ La medición `CPUcall Bx` de v0.10.41-beta.1 cubre toda la llamada nativa `CCSpr
 
 Diseño preferido, solo después de correlacionar la traza APA:
 - Activar durante la captura opt-in y solo en el batch seleccionado.
-- Tomar el timestamp en la entrada de `CCSpriteBatchNode::draw()).
+- Tomar el timestamp en la entrada de `CCSpriteBatchNode::draw()`.
 - En el `CCTextureAtlas::drawQuads()` del atlas coincidente, capturar el tiempo previo al atlas, `isDirty()`, número de quads y duración de la llamada nativa.
 - Retener el tiempo completo `CPUcall Bx` como referencia.
 
