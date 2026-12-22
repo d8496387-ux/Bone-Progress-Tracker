@@ -1,3 +1,12 @@
+## v0.10.48-beta.1 — optimización de CPU, partículas y overdraw
+
+- En Máxima potencia, el fast path salta la llamada completa `updateTransform()` de subárboles batched verificados como limpios, no solo el trabajo de hojas.
+- Los perfiles automáticos de Máxima potencia reducen los límites de partículas por sistema a 16/24/48 según gama y actualizan cada 4/3/3 frames con dt acumulado.
+- Máxima potencia duplica el presupuesto base para eliminar sprites glow transparentes; en niveles densos el límite sigue topado en 64. Nunca oculta el objeto principal.
+- ShaderLayer se reduce automáticamente solo en Máxima potencia con perfil de dispositivo automático: escala lineal 0.30/0.42/0.58 por gama. Estabilidad conserva el control manual. Se mantiene validación y restauración fail-safe del target original.
+- No se cambia orden Z, blending del gameplay, física, colisiones, triggers ni scheduler. Los efectos pueden verse más simples/pixelados en Máxima potencia.
+- Suite host: 93 casos. FPS real por dispositivo pendiente de A/B; no se atribuye una cifra sin esa prueba.
+
 ## v0.10.47-beta.1 — optimización CPU de subárboles limpios
 
 - Máxima potencia activa automáticamente la poda de ramas batched verificadas como limpias y el fast path de hojas limpias.
