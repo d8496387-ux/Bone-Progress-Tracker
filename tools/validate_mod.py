@@ -324,6 +324,9 @@ if ("g_batchQuadFilterContextFaulted" not in main_source
     or "g_batchQuadFilterContextIdentity = 0;" not in main_source):
     raise SystemExit("Collapsed quad filter must fail open and invalidate cache on GL context or atlas allocation changes")
 
+    "testCompactAtlasIndicesPreserveAtlasOrderAcrossFragmentedQuads",
+    "testCompactAtlasIndicesRequireMeaningfulRemovalAndLargeBatch",
+    "testCompactAtlasIndicesCanSkipFullyCollapsedBatch",
 for quad_test in (
     "testCollapsedQuadRunFilterPreservesAtlasOrder",
     "testCollapsedQuadRunFilterRequiresMeaningfulSavings",
@@ -338,6 +341,22 @@ for quad_test in (
 ):
     if f"{quad_test}();" not in tests_source or f"void {quad_test}(" not in tests_source:
         raise SystemExit(f"Collapsed quad filter regression test missing or unregistered: {quad_test}")
+
+
+
+compact_index_filter = batch_quad_filter
+if ("buildCollapsedQuadIndices(" not in compact_index_filter
+    or "shouldUseCompactAtlasIndices(" not in compact_index_filter
+    or "rendercore::buildCollapsedQuadIndices(" not in main_source
+    or "rendercore::shouldUseCompactAtlasIndices(" not in main_source
+    or "drawAtlasWithCompactIndices(" not in main_source
+    or "glDrawElements(" not in main_source
+    or "GL_ELEMENT_ARRAY_BUFFER_BINDING" not in main_source
+    or "atlas->m_pIndices[quad * 6u + element]" not in main_source):
+    raise SystemExit("Experimental compact atlas index path is incomplete")
+if (settings.get("experimental-compact-atlas-draw", {}).get("default") is not False
+    or 'getSettingValue<bool>("experimental-compact-atlas-draw")' not in main_source):
+    raise SystemExit("Experimental compact atlas path must have an explicit opt-in toggle defaulting off")
 
 
 
