@@ -801,10 +801,14 @@ for test_name in required_dirty_subtree_tests:
         raise SystemExit(f"Dirty-subtree regression test is missing or unregistered: {test_name}")
 if manifest.get("settings", {}).get("skip-clean-sprite-subtrees", {}).get("default") is not False:
     raise SystemExit("Manual clean sprite subtree toggle must remain off by default")
-if ("rendercore::shouldEnableCleanSpriteSubtreeOptimization(" not in main_source
-    or "maximumPowerMode" not in main_source
-    or "g_spriteSubtreeFaulted" not in main_source):
-    raise SystemExit("Maximum-performance clean-subtree activation or fail-open guard is missing")
+if CRASH_CONTAINMENT_BUILD:
+    if "g_cachedSkipCleanSpriteSubtrees = false;" not in main_source:
+        raise SystemExit("Crash-containment build must disable clean-subtree pruning")
+else:
+    if ("rendercore::shouldEnableCleanSpriteSubtreeOptimization(" not in main_source
+        or "maximumPowerMode" not in main_source
+        or "g_spriteSubtreeFaulted" not in main_source):
+        raise SystemExit("Maximum-performance clean-subtree activation or fail-open guard is missing")
 if ("class $modify(RenderTrackedSprite, CCSprite)" not in main_source
     or "class $modify(RenderNodeSubtreeTraversal, CCNode)" not in main_source
     or "RenderTrackedSprite::primePlayLayer(PlayLayer::get())" not in main_source
