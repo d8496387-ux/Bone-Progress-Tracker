@@ -1,3 +1,12 @@
+## v0.10.53-beta.1 — compactación experimental del índice del atlas
+
+- Añade una alternativa opt-in al filtro por rangos: reúne en una lista compacta los seis índices originales de cada quad visible y los envía en una sola llamada glDrawElements.
+- Puede filtrar atlas con quads descartables muy fragmentados, donde la ruta previa de cuatro rangos regresaba al draw completo.
+- No modifica las posiciones, colores, UV, índices nativos ni VBO/EBO del atlas. Conserva la secuencia original de triángulos/atlas; usa el VBO original y un puntero de índices de cliente durante el draw, restaurando el EBO previamente enlazado.
+- Limitado a 16.383 quads por los índices de 16 bits, shader PositionTextureColor, atlas limpio, sin grid ni ordenación manual, al menos 256 quads, 32 ocultos y un 25% descartable. Solo Android/Windows.
+- Toggle independiente, apagado por defecto. Si la llamada compacta no está disponible, cae al draw nativo.
+- Tres pruebas host cubren orden, umbral y lote totalmente colapsado. A/B de rendimiento y artefactos visuales pendientes; no se declara una ganancia de FPS.
+
 ## v0.10.52-beta.1 — clasificador rápido de quads degenerados
 
 - Reescribe el predicado del filtro de atlas con un punto ancla y, como máximo, una posición alternativa.
