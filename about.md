@@ -1,5 +1,16 @@
 # Render
 
+## v0.10.50-beta.1
+
+- CPU/GPU: filtra quads colapsados en batches limpios con el shader estándar.
+- Conserva índices y orden del atlas. Dibuja únicamente rangos contiguos nativos; caché por atlas hasta que su geometría cambia.
+- Requiere al menos 256 quads, 32 ocultos y ahorro proporcional a los rangos; si el filtro no compensa, usa el draw completo original.
+- Fallback nativo para atlas dirty, shaders personalizados, grid, sorting, geometría no válida o demasiados rangos. iOS conserva el draw nativo.
+- Incluye las mejoras de Máxima potencia de v0.10.48 y el fast path de batches de v0.10.49.
+- No cambia Z, shaders del juego, blending, geometría visible, física ni colisiones. FPS real pendiente de A/B.
+
+# Render
+
 ## v0.10.49-beta.1
 
 - CPU batch fast path: Android/Windows omite el despacho virtual `updateTransform()` de raíces cuyo subárbol batched está verificado limpio.
