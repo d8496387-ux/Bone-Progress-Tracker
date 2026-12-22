@@ -1156,7 +1156,11 @@ void refreshRuntimeSettings() {
     auto const automaticDeviceProfile =
         mod->getSettingValue<std::string>("device-profile") != "Manual";
 #if !defined(__APPLE__)
+    bool const wasBatchQuadFilterEnabled = g_cachedBatchQuadFilter;
     g_cachedBatchQuadFilter = maximumPowerMode;
+    if (!g_cachedBatchQuadFilter || !wasBatchQuadFilterEnabled) {
+        g_batchQuadFilterCache.fill({});
+    }
 #endif
     g_cachedShaderRtEnabled =
         !g_ultraLowDetailActive
@@ -4286,6 +4290,8 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
         if (g_cachedBatchQuadFilter && total >= rendercore::kBatchQuadFilterMinTotal
             && !atlas->isDirty()
             && atlas->m_pQuads
+            && atlas->getTexture()
+            && atlas->m_pBuffersVBO[0] != 0
             && atlas->m_pBuffersVBO[1] != 0
             && this->m_bManualSortAllChildrenDirty == false
             && this->getGrid() == nullptr) {
