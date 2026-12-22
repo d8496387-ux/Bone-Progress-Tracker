@@ -218,8 +218,8 @@ void noteAtlasQuadUpdate(CCTextureAtlas* atlas, unsigned int index) noexcept {
 
 bool uploadTrackedAtlasDirtyRange(CCTextureAtlas* atlas) noexcept {
 #if !CC_TEXTURE_ATLAS_USE_VAO && !CC_TEXTURE_ATLAS_USE_TRIANGLE_STRIP
-    if (!g_cachedPartialAtlasUpload || !atlas || !atlas->isDirty()
-        || !atlas->m_pQuads || atlas->getTotalQuads() == 0
+    if (!g_cachedPartialAtlasUpload || !PlayLayer::get() || LevelEditorLayer::get()
+        || !atlas || !atlas->isDirty() || !atlas->m_pQuads || atlas->getTotalQuads() == 0
         || atlas->getTotalQuads() > atlas->getCapacity()
         || atlas->m_pBuffersVBO[0] == 0) {
         return false;
@@ -4785,7 +4785,7 @@ class $modify(RenderTextureAtlas, CCTextureAtlas) {
 
     void setQuads(ccV3F_C4B_T2F_Quad* quads) {
         CCTextureAtlas::setQuads(quads);
-        invalidateAtlasDirtyRange(this);
+        markAtlasRawQuadAccess(this);
     }
 
     void setTexture(CCTexture2D* texture) {
