@@ -9,7 +9,6 @@ namespace rendercore {
 inline constexpr std::size_t kBatchQuadFilterMaxRuns = 4;
 inline constexpr std::uint32_t kBatchQuadFilterMinTotal = 256;
 inline constexpr std::uint32_t kBatchQuadFilterMinHidden = 32;
-inline constexpr std::uint32_t kBatchQuadFilterMinHiddenPercent = 25;
 
 struct BatchQuadRun {
     std::uint32_t start = 0;
