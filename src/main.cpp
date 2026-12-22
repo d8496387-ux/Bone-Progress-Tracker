@@ -1123,14 +1123,19 @@ void refreshRuntimeSettings() {
         && mod->getSettingValue<bool>("shader-rt-cap")
         && !g_shaderRtFaulted;
     g_cachedDrawDivideEnabled = mod->getSettingValue<bool>("draw-divide");
+    auto const maximumPowerMode =
+        mod->getSettingValue<std::string>("performance-mode") == "Máxima potencia";
     auto const skipCleanSpriteSubtrees =
-        mod->getSettingValue<bool>("skip-clean-sprite-subtrees");
+        rendercore::shouldEnableCleanSpriteSubtreeOptimization(
+            mod->getSettingValue<bool>("skip-clean-sprite-subtrees"),
+            maximumPowerMode,
+            g_spriteSubtreeFaulted
+        );
     if (skipCleanSpriteSubtrees && !g_cachedSkipCleanSpriteSubtrees) {
         g_spriteSubtreePrimePending = true;
     }
     if (!skipCleanSpriteSubtrees) g_spriteSubtreePrimePending = false;
-    g_cachedSkipCleanSpriteSubtrees =
-        skipCleanSpriteSubtrees && !g_spriteSubtreeFaulted;
+    g_cachedSkipCleanSpriteSubtrees = skipCleanSpriteSubtrees;
 
     g_autoPauseOnCriticalLag =
         mod->getSettingValue<bool>("auto-pause-critical-lag");

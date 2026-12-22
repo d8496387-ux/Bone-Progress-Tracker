@@ -228,7 +228,7 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (87 cases)." not in tests_source:
+if "Render platform-neutral tests passed (91 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 
 
@@ -251,7 +251,20 @@ for guard in ("this->shouldSkipCleanSubtree()", "this->getBatchNode() != nullptr
     if guard not in main_source:
         raise SystemExit(f"Clean batch leaf fast path is missing safety guard: {guard}")
 if settings.get("skip-clean-sprite-subtrees", {}).get("default") is not False:
-    raise SystemExit("Experimental clean sprite fast path must remain disabled by default")
+    raise SystemExit("Manual clean-sprite fast path toggle must remain off by default")
+if ("shouldEnableCleanSpriteSubtreeOptimization(" not in clean_batch_fast_path
+    or "rendercore::shouldEnableCleanSpriteSubtreeOptimization(" not in main_source
+    or "maximumPowerMode" not in main_source):
+    raise SystemExit("Maximum-performance mode must activate the guarded clean-sprite CPU fast path")
+for policy_test in (
+    "testCleanSubtreeOptimizationEnablesForMaximumPowerMode",
+    "testCleanSubtreeOptimizationCanBeEnabledManually",
+    "testCleanSubtreeOptimizationStaysOffInStabilityByDefault",
+    "testCleanSubtreeOptimizationFailsOpenAfterTrackerFault",
+):
+    if f"{policy_test}();" not in tests_source or f"void {policy_test}(" not in tests_source:
+        raise SystemExit(f"Clean subtree activation policy regression test missing: {policy_test}")
+
 for leaf_test in (
     "testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf",
     "testCleanBatchLeafFastPathStaysNativeWhenDisabled",
@@ -268,7 +281,7 @@ for leaf_test in (
 
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (87 cases)." not in tests_source:
+if "Render platform-neutral tests passed (91 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
@@ -580,7 +593,11 @@ for test_name in required_dirty_subtree_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Dirty-subtree regression test is missing or unregistered: {test_name}")
 if manifest.get("settings", {}).get("skip-clean-sprite-subtrees", {}).get("default") is not False:
-    raise SystemExit("Clean sprite subtree traversal optimization must remain opt-in")
+    raise SystemExit("Manual clean sprite subtree toggle must remain off by default")
+if ("rendercore::shouldEnableCleanSpriteSubtreeOptimization(" not in main_source
+    or "maximumPowerMode" not in main_source
+    or "g_spriteSubtreeFaulted" not in main_source):
+    raise SystemExit("Maximum-performance clean-subtree activation or fail-open guard is missing")
 if ("class $modify(RenderTrackedSprite, CCSprite)" not in main_source
     or "class $modify(RenderNodeSubtreeTraversal, CCNode)" not in main_source
     or "RenderTrackedSprite::primePlayLayer(PlayLayer::get())" not in main_source

@@ -1,5 +1,12 @@
 # Render
 
+## v0.10.47-beta.1
+
+- Optimización real de CPU: Máxima potencia activa automáticamente la poda de subárboles batched verificados como limpios.
+- Evita recorridos recursivos `updateTransform()` en ramas estáticas y omite el transform no-op de hojas limpias.
+- Si hay un cambio, un estado desconocido o un fallo del tracker, conserva el recorrido nativo.
+- Estabilidad sin caídas mantiene activación manual. No cambia Z, shaders, blending, física ni colisiones.
+
 ## v0.10.46-beta.1
 
 - Separa el tiempo CPU previo al atlas (`PRE`) de la llamada completa `CCTextureAtlas::drawQuads()` (`AT`).

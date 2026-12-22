@@ -1264,6 +1264,22 @@ void testDirtySubtreeStateReprimesAfterParentChange() {
     assert(state.markDirty());
 }
 
+void testCleanSubtreeOptimizationEnablesForMaximumPowerMode() {
+    assert(rendercore::shouldEnableCleanSpriteSubtreeOptimization(false, true, false));
+}
+
+void testCleanSubtreeOptimizationCanBeEnabledManually() {
+    assert(rendercore::shouldEnableCleanSpriteSubtreeOptimization(true, false, false));
+}
+
+void testCleanSubtreeOptimizationStaysOffInStabilityByDefault() {
+    assert(!rendercore::shouldEnableCleanSpriteSubtreeOptimization(false, false, false));
+}
+
+void testCleanSubtreeOptimizationFailsOpenAfterTrackerFault() {
+    assert(!rendercore::shouldEnableCleanSpriteSubtreeOptimization(true, true, true));
+}
+
 void testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf() {
     assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, false, false, false, false, false) == true);
 }
@@ -1396,6 +1412,10 @@ int main() {
     testDirtySubtreeStatePropagatesNewlyDirtyBranchesOnce();
     testDirtySubtreeStateResetsPropagationAfterTraversal();
     testDirtySubtreeStateReprimesAfterParentChange();
+    testCleanSubtreeOptimizationEnablesForMaximumPowerMode();
+    testCleanSubtreeOptimizationCanBeEnabledManually();
+    testCleanSubtreeOptimizationStaysOffInStabilityByDefault();
+    testCleanSubtreeOptimizationFailsOpenAfterTrackerFault();
     testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf();
     testCleanBatchLeafFastPathStaysNativeWhenDisabled();
     testCleanBatchLeafFastPathRequiresCleanSubtreeTracker();
@@ -1406,6 +1426,6 @@ int main() {
     testCleanBatchLeafFastPathDoesNotSkipRecursiveDirtySprite();
     testCleanBatchLeafFastPathDoesNotSkipSpriteWithChildren();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (87 cases).\n";
+    std::cout << "Render platform-neutral tests passed (91 cases).\n";
     return 0;
 }

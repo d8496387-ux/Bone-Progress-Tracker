@@ -620,3 +620,17 @@ Fuentes:
 - https://github.com/geode-sdk/bindings/blob/main/bindings/2.2081/Cocos2d.bro
 - https://github.com/geode-sdk/geode/blob/v6.1.0/loader/include/Geode/cocos/textures/CCTextureAtlas.h
 
+
+## 2026-12-22 — convertir la poda de sprites limpios en optimización de Máxima potencia
+
+El repositorio ya contenía un tracker de dirty propagation y dos rutas CPU conservadoras: saltar la recursión de `CCNode::updateTransform()` cuando todo el subárbol batched está verificado limpio, y omitir la llamada no-op de `CCSprite::updateTransform()` para una hoja limpia. Hasta v0.10.46-beta.1 la función estaba siempre desactivada salvo activación manual.
+
+Cambio de política v0.10.47-beta.1:
+- `Máxima potencia` solicita esta optimización automáticamente.
+- `Estabilidad sin caídas` conserva el ajuste manual OFF por defecto.
+- El priming solo ocurre al activar la optimización.
+- Si el tracker detecta un padre no-sprite, una entrada inválida o una cadena que no alcanza su batch, activa fail-open permanente para el proceso.
+- Si un sprite está dirty, tiene dirty recursivo, tiene hijos no validados o el traversal está forzado, no se poda.
+- Se mantiene la llamada nativa para actualizaciones y el orden de visita de hijos; la poda solo elimina trabajo de exploración/transformación que el tracker acredita como no-op.
+
+Esta es una optimización CPU de recorrido de escena, no culling gráfico ni ahorro de fragmentos. El beneficio es más probable en niveles con muchos sprites batched estáticos; puede ser menor cuando la escena cambia de forma continua. Se valida en PC y Android antes de cuantificar cualquier FPS. No se altera Z, shader, blending, VBO/FBO, simulación o colisiones.

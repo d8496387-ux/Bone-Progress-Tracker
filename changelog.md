@@ -1,3 +1,11 @@
+## v0.10.47-beta.1 — optimización CPU de subárboles limpios
+
+- Máxima potencia activa automáticamente la poda de ramas batched verificadas como limpias y el fast path de hojas limpias.
+- Evita recorridos recursivos de `updateTransform()` y llamadas de transformación que no modifican geometría en ramas estáticas.
+- La ruta nativa se conserva durante el priming, cambios recursivos, sprites dirty, ramas con hijos no verificadas y cualquier fallo de tracker.
+- Estabilidad sin caídas mantiene la opción manual apagada por defecto. No se cambia el orden Z, shaders, blending, atlas, física ni colisiones.
+- Suite host ampliada de 87 a 91 casos. Ganancia FPS pendiente de A/B en dispositivo; no se atribuye una cifra sin esa prueba.
+
 ## v0.10.46-beta.1 — perfilado CPU previo y dentro de TextureAtlas
 
 - Separa PRE (entrada de batch hasta el atlas) y AT (duración completa de `CCTextureAtlas::drawQuads()`) para el mismo lote B0–B111 elegido por CAPTURA.

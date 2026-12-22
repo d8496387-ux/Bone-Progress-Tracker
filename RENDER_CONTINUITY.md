@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-21 (America/Bogota) — v0.10.44-beta.1; Draw Divide fixed targets extended to 480 FPS
+Last updated: 2026-12-22 (America/Bogota) — v0.10.47-beta.1; clean batched subtree CPU pruning enabled in Maximum Performance
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1945,3 +1945,11 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - Corrección: adaptar la guarda al nuevo reset indexado y confirmar que también reinicia PRE/AT. No cambia código runtime ni la lógica del hook.
 - Commit correctivo y nuevos Actions pendientes. No hay paquete `.geode` ni ZIP universal de v0.10.46-beta.1 hasta que ambas ejecuciones terminen correctamente.
 
+
+## v0.10.47-beta.1 — optimización CPU activa en Máxima potencia
+
+- El fast path ya presente para ramas batched limpias ahora se activa automáticamente con `performance-mode = Máxima potencia`; el ajuste manual sigue disponible en Estabilidad y permanece OFF por defecto.
+- La política está aislada en `shouldEnableCleanSpriteSubtreeOptimization`; cuatro pruebas host cubren activación automática, manual, apagado normal y fail-open tras fallo.
+- El tracker conserva priming y dirty propagation. Los frames recursivamente dirty fuerzan el recorrido completo; sprites o jerarquías desconocidos desactivan la poda y usan la ruta nativa.
+- La optimización elimina trabajo CPU de recorrido/transform no-op en escenas estáticas; no reduce fill-rate ni overdraw. No modifica orden Z, shader, blend, atlas, física o colisiones.
+- La versión 0.10.47-beta.1 debe compilar Android ARM64, Windows x64, iOS ARM64 y ZIP universal Geode 5/6 antes de entregar artefactos. La ganancia FPS real requiere A/B en dispositivo y no está cuantificada.
