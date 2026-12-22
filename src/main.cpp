@@ -4293,7 +4293,7 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
             && atlas->getTexture()
             && atlas->m_pBuffersVBO[0] != 0
             && atlas->m_pBuffersVBO[1] != 0
-            && this->m_bManualSortAllChildrenDirty == false
+            && !this->m_bManualSortAllChildrenDirty
             && this->getGrid() == nullptr) {
             auto* shaderCache = CCShaderCache::sharedShaderCache();
             auto* stockProgram = shaderCache
@@ -4368,9 +4368,10 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                 }
             }
         }
-        else if (g_cachedBatchQuadFilter && atlas->isDirty()) {
-            // Any changed vertex invalidates a cached visibility result. Let Cocos
-            // upload the complete native atlas before considering it again.
+        else if (g_cachedBatchQuadFilter) {
+            // Dirty geometry, unsupported GL storage, manual sorting, grids or
+            // custom shaders invalidate the cached slot. Rebuild only on a later
+            // clean frame with the stock passthrough vertex program.
             auto const cacheIndex =
                 (reinterpret_cast<std::uintptr_t>(atlas) >> 4u)
                 % kBatchQuadFilterCacheCapacity;
@@ -5076,6 +5077,9 @@ class $modify(RenderPlayLayer, PlayLayer) {
 #endif
         restoreObjectGlowReduction();
         g_governorGlowRelief = false;
+#if !defined(__APPLE__)
+        g_batchQuadFilterCache.fill({});
+#endif
         detectRenderDevice();
         m_fields->ldmLevel = nullptr;
         m_fields->changedLevelLdmToggle = false;
@@ -5260,6 +5264,9 @@ class $modify(RenderPlayLayer, PlayLayer) {
 
     void onExit() {
         g_performanceCaptureEnabled = false;
+#if !defined(__APPLE__)
+        g_batchQuadFilterCache.fill({});
+#endif
         g_visibilityBreakdownDepth = 0;
         g_gpuTimerResetPending = true;
         g_gpuCaptureThisFrame = false;
