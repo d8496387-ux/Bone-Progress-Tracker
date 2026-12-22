@@ -4209,50 +4209,47 @@ class $modify(RenderNodeSubtreeTraversal, CCNode) {
     }
 };
 
-// Reproduce the stock Cocos draw sequence while skipping only the per-root
-// virtual updateTransform dispatch for tracker-verified clean subtrees.
-// The 2.2091 iOS binding has no callable drawQuads address, so iOS stays native.
-#if !defined(__APPLE__)
-static void drawBatchWithCleanSubtreeFastPath(CCSpriteBatchNode* batch) {
-    auto* atlas = batch ? batch->getTextureAtlas() : nullptr;
-    auto* children = batch ? batch->getChildren() : nullptr;
-    if (!atlas || (children && (!children->data
-        || (children->data->num > 0 && !children->data->arr)))) {
-        if (batch) batch->CCSpriteBatchNode::draw();
-        return;
-    }
-
-    CC_PROFILER_START("CCSpriteBatchNode - draw");
-    if (atlas->getTotalQuads() == 0) {
-        return;
-    }
-
-    // This is the exact stock setup macro used by CCSpriteBatchNode::draw.
-    CC_NODE_DRAW_SETUP();
-
-    if (children) {
-        auto** objects = children->data->arr;
-        auto const count = children->data->num;
-        for (unsigned int i = 0; i < count; ++i) {
-            auto* child = static_cast<CCNode*>(objects[i]);
-            if (!RenderTrackedSprite::canSkipBatchRootUpdate(child, batch)) {
-                // Same virtual updateTransform call, same child-array order.
-                child->updateTransform();
-            }
-        }
-    }
-
-    auto const blend = batch->m_blendFunc;
-    ccGLBlendFunc(blend.src, blend.dst);
-    atlas->drawQuads();
-
-    CC_PROFILER_STOP("CCSpriteBatchNode - draw");
-}
-#endif
-
 // Sample at most one batch per capture frame, keyed by its original
 // index in PlayLayer::m_batchNodes. The atlas draw remains exactly once.
 class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
+#if !defined(__APPLE__)
+    void drawWithCleanSubtreeFastPath() {
+        auto* atlas = this->getTextureAtlas();
+        auto* children = this->getChildren();
+        if (!atlas || (children && (!children->data
+            || (children->data->num > 0 && !children->data->arr)))) {
+            CCSpriteBatchNode::draw();
+            return;
+        }
+
+        CC_PROFILER_START("CCSpriteBatchNode - draw");
+        if (atlas->getTotalQuads() == 0) {
+            return;
+        }
+
+        // Preserve the stock Cocos shader/server-state setup exactly.
+        CC_NODE_DRAW_SETUP();
+
+        if (children) {
+            auto** objects = children->data->arr;
+            auto const count = children->data->num;
+            for (unsigned int i = 0; i < count; ++i) {
+                auto* child = static_cast<CCNode*>(objects[i]);
+                if (!RenderTrackedSprite::canSkipBatchRootUpdate(child, this)) {
+                    // Same virtual updateTransform call, same child-array order.
+                    child->updateTransform();
+                }
+            }
+        }
+
+        auto const blend = this->m_blendFunc;
+        ccGLBlendFunc(blend.src, blend.dst);
+        atlas->drawQuads();
+
+        CC_PROFILER_STOP("CCSpriteBatchNode - draw");
+    }
+#endif
+
     void draw() {
         if (g_cachedSkipCleanSpriteSubtrees && g_spriteSubtreePrimePending)
             RenderTrackedSprite::primePlayLayer(PlayLayer::get());
@@ -4286,7 +4283,7 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                 LevelEditorLayer::get() != nullptr
             );
         if (useCleanSubtreeBatchPath) {
-            drawBatchWithCleanSubtreeFastPath(this);
+            this->drawWithCleanSubtreeFastPath();
         }
         else {
             CCSpriteBatchNode::draw();
