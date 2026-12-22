@@ -2030,3 +2030,11 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - Requisitos: Android/Windows, atlas limpio, shader stock, sin grid/sorting, total 256–16383, al menos 32 ocultos y 25% de descarte. El resto ejecuta el draw anterior.
 - CI y prueba visual/rendimiento en Adreno pendiente. No activar por defecto ni prometer FPS hasta tener A/B.
 
+
+## v0.10.54-beta.1 — dirty-range VBO y culling espacial
+
+- Dirty-range: la ruta experimental solo considera rangos escritos mediante CCTextureAtlas::updateQuad tras una sincronización completa conocida. getQuads() marca el atlas como raw-access y desactiva permanentemente el partial upload de ese atlas, porque el puntero puede retenerse; setQuads, insertar/eliminar/mover/resize/increaseTotal/fill y cambios de textura invalidan el seguimiento. Si identidad del atlas, puntero de quads, total, capacidad, VBO o contexto no coinciden, se usa el upload nativo completo.
+- El upload parcial se ejecuta dentro del hook de drawQuads antes del draw nativo, con glBufferSubData sobre el VBO original y el offset/rango en bytes; preserva el EBO original. Límite: solo builds Android/Windows no-VAO/no-triangle-strip, gameplay activo, rango contiguo <=75% del total. Riesgo conocido: el driver puede sincronizar con draws previos que aún usan ese VBO, así que el beneficio real depende del dispositivo.
+- Culling espacial: toma KM_GL_PROJECTION y KM_GL_MODELVIEW después de CC_NODE_DRAW_SETUP y del updateTransform de hijos; combina projection × modelview. Los quads solo se eliminan si sus cuatro puntos proyectados tienen w positivo/finito y su bounding XY queda completamente fuera de NDC con margen 0.02. El MVP se incluye en la clave de caché; al mover la cámara se recalcula. Casos dudosos conservan el draw.
+- Nuevas opciones independientes, apagadas por defecto: experimental-partial-atlas-upload y experimental-screen-quad-culling. Total: 120 pruebas host. Compilación/visual A/B de v0.10.54 pendiente.
+- Compute GPU aún no queda implementado en esta versión; requiere un contexto GL 4.3/GLES 3.1 real y una ruta de buffer/índices paralela compatible con los drivers disponibles.
