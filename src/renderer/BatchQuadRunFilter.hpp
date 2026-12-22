@@ -64,12 +64,20 @@ constexpr bool shouldFilterCollapsedQuadRuns(
     std::uint32_t total,
     BatchQuadRunScan const& scan
 ) noexcept {
-    return !scan.tooFragmented
-        && total >= kBatchQuadFilterMinTotal
-        && scan.hidden >= kBatchQuadFilterMinHidden
-        && static_cast<std::uint64_t>(scan.hidden) * 100u
-            >= static_cast<std::uint64_t>(total) * kBatchQuadFilterMinHiddenPercent
-        && scan.visible + scan.hidden == total;
+    if (scan.tooFragmented
+        || total < kBatchQuadFilterMinTotal
+        || scan.hidden < kBatchQuadFilterMinHidden
+        || scan.visible + scan.hidden != total) {
+        return false;
+    }
+
+    // More disjoint ranges mean more GL submissions. Demand a larger removed
+    // fraction to amortize each extra native atlas draw.
+    auto const requiredPercent = scan.runCount == 0
+        ? 100u
+        : 10u + static_cast<std::uint32_t>(scan.runCount) * 15u;
+    return static_cast<std::uint64_t>(scan.hidden) * 100u
+        >= static_cast<std::uint64_t>(total) * requiredPercent;
 }
 
 } // namespace rendercore
