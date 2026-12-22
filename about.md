@@ -1,5 +1,14 @@
 # Render
 
+## v0.10.57-beta.1 — detector de superposición exacta (fase 1)
+
+- Analiza los vértices reales de los quads de atlas limpios durante una captura explícita del perfilador.
+- Agrupa geometrías convexas, planas y bit-exactamente iguales solo dentro del mismo batch y atlas; usa el índice del atlas para distinguir el quad posterior.
+- Limita cada muestra a 8.192 quads y rota el tramo inspeccionado en niveles grandes.
+- Informa coincidencias geométricas, pero no las declara seguras mientras no se prueben alpha de textura, shader/blend, clipping y estabilidad.
+- No oculta sprites ni cambia GameObjects, colisiones, triggers, física u orden Z. El culling permanece desactivado.
+- Mantiene la contención beta.2: dibujo, subida y destrucción nativos del atlas; Move/Rotate nativos.
+
 ## v0.10.56-beta.2
 
 - Hotfix de contención: elimina el detour de Render sobre `CCTextureAtlas` y vuelve a uploads/draws/destrucción nativos.

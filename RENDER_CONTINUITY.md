@@ -1,23 +1,23 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-22 (America/Bogota) — v0.10.56-beta.2; beta.2 crash containment plus isolated read-only .gdlvl analyzer branch
+Last updated: 2026-12-22 (America/Bogota) — v0.10.57-beta.1; beta.2 crash containment plus exact-overlap diagnostic phase 1
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
 > **AVISO OBLIGATORIO:** also read `RENDER_AUDIT_2026-12-18.md` before touching versions, assets, packaging, installation, or testing. A ZIP-valid archive can still contain a Geode-invalid version tag or a corrupt PNG chunk.
 
 
-## Current incident status — v0.10.56-beta.2 (2026-12-22)
+## Current incident status — v0.10.57-beta.1 (2026-12-22)
 
 - User supplied an Android 13 / arm64-v8a SIGILL crash whose stack terminates inside `cocos2d::CCTextureAtlas::~CCTextureAtlas()`. Treat this as the failing frame, not definitive proof of root cause.
 - Experimental hotfix on `render-v0.10.54-experiment`: removes Render's `CCTextureAtlas` detours and atlas dirty-range cache; suspends custom atlas filtering/compute/partial upload, clean-subtree batch path, and custom Move/Rotate processing. Native Cocos atlas and native Geometry Dash Move/Rotate routines are restored. Particle/glow/ShaderLayer controls remain.
-- New package version: `v0.10.56-beta.2`. This is an isolation build, not a proven fix; Android device retest is mandatory before re-enabling any suspended optimization.
-- Do not merge this experimental hotfix into `render` until the affected Android device is retested. Do not claim the destructor was the root cause without a reproducible A/B.
+- Isolation baseline: `v0.10.56-beta.2`; diagnostic candidate: `v0.10.57-beta.1`. The crash remains unresolved until the affected Android device is retested.
+- Keep production branch `render` untouched. Do not re-enable atlas hooks, partial uploads, custom batch paths or custom Move/Rotate until the affected Android device is retested. Do not claim the destructor was the root cause without a reproducible A/B.
 
 ## 1. Repository and target environment
 
 - Repository: https://github.com/d8496387-ux/Bone-Progress-Tracker
-- Working branch: `render`
+- Production branch: `render` (untouched). Current working branch: `render-v0.10.57-object-analysis`.
 - Mod ID: `damian.render`
 - Project: Render, an experimental performance/diagnostics mod for Geometry Dash Android and Windows x64
 - Main test phone: Xiaomi 11 Lite 5G NE, 90 Hz
@@ -2066,4 +2066,12 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - Decision: do not delete, deduplicate, suppress, reorder, or merge GameObjects from record equality. Reuse can be considered only for immutable geometry templates while retaining each instance's transform, UV, color, alpha, Z and collision identity.
 - Draw-call analysis must use actual runtime batch state and order, not object ID. No GL/runtime optimization is activated by this branch.
 - The beta.2 Android crash-containment guards remain unchanged: stock CCTextureAtlas upload/draw and stock batch traversal remain in force. Do not re-enable suspended atlas hooks pending affected-device retest.
-- CI now runs the Python analyzer tests on this branch. No Geode version bump or new runtime binary is implied by the tooling-only step.
+- v0.10.57-beta.1 añade diagnóstico de superposición exacta sobre quads nativos de atlas limpios, con presupuesto de 8.192 por muestra y ventana rotatoria. Agrupa solo geometría convexa y plana bit-exacta dentro del mismo batch/atlas. Alpha de textura, shader/blend, clipping y estabilidad siguen sin probar; safeHiddenQuads permanece en cero. No cambia visibilidad, GameObjects, colisiones, triggers ni física. La contención beta.2 sigue activa.
+
+## 2026-12-22 — v0.10.57-beta.1 exact-overlap phase 1
+
+- Added `src/renderer/ExactOverlapDiagnostics.hpp`, a host-testable exact-geometry grouper. It rejects non-finite, non-planar, degenerate and non-convex quads; canonicalizes cyclic/reversed vertex order; and matches only within the same native batch and atlas.
+- Runtime inspects at most 8,192 quads from clean atlas storage during explicit performance capture, after native drawing. Larger workloads rotate their scan window and report skipped/remaining quads.
+- Runtime leaves texture-alpha, shader/blend, clipping and dynamic-stability proof flags false. It reports geometric coincidences only; no quad can be skipped.
+- Nine new host tests; total 145. CI/build result pending. No `.geode` or universal ZIP is deliverable until the exact commit passes full Actions and artifact verification.
+- Preserves beta.2 containment: no CCTextureAtlas detours/tracking, custom atlas draw, partial uploads, clean batch fast path, or custom Move/Rotate activation. Production branch remains untouched.

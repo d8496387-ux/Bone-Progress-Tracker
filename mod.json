@@ -7,9 +7,9 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.56-beta.2",
+  "version": "v0.10.57-beta.1",
   "developer": "Damian",
-  "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash. Hotfix de estabilidad: restaura rutas nativas de atlas y Move/Rotate mientras se investiga un cierre en Android.",
+  "description": "Optimizador de rendimiento para Geometry Dash. Fase 1 del detector de superposición exacta: diagnóstico acotado, sin ocultar objetos ni modificar el renderizado nativo.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },

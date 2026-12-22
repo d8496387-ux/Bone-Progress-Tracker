@@ -1,3 +1,17 @@
+## v0.10.57-beta.1 — detector de superposición exacta, fase 1 (solo diagnóstico)
+
+- Captura vértices reales de los quads de atlas limpios después del draw nativo y solo durante una captura explícita del perfilador.
+- Presupuesto máximo: 8.192 quads por muestra. Cuando hay más, rota el intervalo entre capturas; el reporte indica quads disponibles, examinados y pendientes.
+- Agrupa únicamente polígonos convexos, planares, no degenerados y bit-exactamente iguales. Canonicaliza rotaciones cíclicas y sentidos de vértices; no usa tolerancias ni ID del objeto.
+- Batch y atlas forman parte de la clave. El índice nativo del atlas define el orden interno; no extrapola orden entre batches.
+- El grupo informa cuántos quads anteriores tienen otro posterior con la misma geometría. Esto no demuestra oclusión efectiva si el fragmento superior es transparente.
+- Los flags de alpha de textura, shader/blend, clipping y estabilidad permanecen desconocidos en runtime. Por tanto `safeHiddenQuads` queda en cero y no existe ruta de culling.
+- Nueve pruebas host cubren igualdad geométrica, límites batch/atlas, comparación exacta, geometría inválida, NaN, prueba completa, alpha translúcido y orden ambiguo.
+- El análisis no cambia visibilidad, GameObjects, colisiones, triggers, física, Z-order ni llamadas de dibujo. La ruta nativa sigue siendo la única que dibuja.
+- Siguiente puerta: demostrar opacidad efectiva de región UV y equivalencia de shader/blend/clipping; revalidar estabilidad en cada frame. Solo luego diseñar una omisión de quad separada y opt-in.
+
+---
+
 # RenderCore — hoja de ruta del renderer propio
 
 ## v0.10.56-beta.1 — scheduler Move/Rotate propio

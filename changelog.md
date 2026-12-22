@@ -1,3 +1,11 @@
+## v0.10.57-beta.1 — detector de superposición exacta, fase 1 (diagnóstico)
+
+- Captura hasta 8.192 quads limpios por muestra después del dibujo nativo; rota el tramo analizado en niveles grandes.
+- Agrupa geometría convexa y plana bit-exacta únicamente dentro del mismo batch y atlas. Utiliza el índice del atlas para respetar el orden interno de dibujo.
+- Añade nueve regresiones host para igualdad geométrica, límites de batch/atlas, coordenadas exactas, geometría inválida, NaN, opacidad y orden ambiguo.
+- Los candidatos solo prueban coincidencia geométrica. No se infiere alpha opaco del atlas, del color ni del ID; shader/blend, clipping y estabilidad siguen sin demostrar.
+- No hay culling en esta fase: ningún sprite ni GameObject se oculta. Se conserva la ruta nativa de Cocos y la contención Android beta.2.
+
 ## v0.10.56-beta.2 — hotfix de contención de crash Android
 
 - La traza recibida termina en `CCTextureAtlas::~CCTextureAtlas()`; eso señala el punto del fallo, no demuestra por sí solo qué lo corrompió.
