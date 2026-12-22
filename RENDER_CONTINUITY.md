@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-22 (America/Bogota) — v0.10.56-beta.2; Android CCTextureAtlas crash-containment hotfix
+Last updated: 2026-12-22 (America/Bogota) — v0.10.56-beta.2; beta.2 crash containment plus isolated read-only .gdlvl analyzer branch
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -2056,3 +2056,14 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - Cada quad conserva su slot fijo: sobreviviente copia sus 6 índices originales; descartado escribe seis índices iguales al primer índice (dos triángulos degenerados). Esto mantiene el orden atlas/Z y no requiere prefix-sum, atomic append ni readback CPU. Compute dispatch es seguido por `GL_SHADER_STORAGE_BARRIER_BIT | GL_ELEMENT_ARRAY_BARRIER_BIT`; el stock shader se restaura antes de `glDrawElements`.
 - El input/output SSBO se conserva en caché de 8 atlas y se invalida en mutaciones estructurales y cambio de contexto. Cualquier fallo de gating/compilación/almacenamiento => devuelve Unavailable para que el caller use el filtro CPU (o el draw original). iOS no usa compute GPU y mantiene rutas previas.
 - Toggle independiente `experimental-gpu-quad-culling`, false por defecto; su activación también habilita el culling CPU screen-space como fallback. Tests host: 126, incluyendo los umbrales GLES3.1 / GL4.3, perfiles inferiores, falta de entry points, VAO y triangle-strip. Build de esta revisión pendiente.
+
+
+## Experimental level analysis — Laggy Wave 2 (2026-12-22)
+
+- Branch: `render-v0.10.57-object-analysis`, based on beta.2 commit `ae5c8284dd7786a43d6833f3064deaf65af5bddd`; production branch `render` is untouched.
+- Adds `tools/analyze_gdlvl.py` and six unit tests in `tools/test_analyze_gdlvl.py`. The tool is read-only; it parses .gdlvl records, exact/semantic duplicates, ID/X/Y stacks, priority-ID property variants, groups and trigger targets.
+- Findings are documented in `RENDER_LEVEL_ANALYSIS_2026-12-22.md`: 473,691 objects; 461,783 exact duplicate records; IDs 1/289/8/291 total 381,333 instances; 2,299 adjacent duplicate runs containing 5,297 records.
+- Decision: do not delete, deduplicate, suppress, reorder, or merge GameObjects from record equality. Reuse can be considered only for immutable geometry templates while retaining each instance's transform, UV, color, alpha, Z and collision identity.
+- Draw-call analysis must use actual runtime batch state and order, not object ID. No GL/runtime optimization is activated by this branch.
+- The beta.2 Android crash-containment guards remain unchanged: stock CCTextureAtlas upload/draw and stock batch traversal remain in force. Do not re-enable suspended atlas hooks pending affected-device retest.
+- CI now runs the Python analyzer tests on this branch. No Geode version bump or new runtime binary is implied by the tooling-only step.
