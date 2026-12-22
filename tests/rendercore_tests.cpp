@@ -773,6 +773,25 @@ void testAdaptiveGlowBudgetScalesOnlyDenseLevelsAndStaysBounded() {
     assert(effectiveGlowBudget(40, 150000, true) == 64);
     assert(effectiveGlowBudget(100, 150000, true) == 64);
     assert(effectiveGlowBudget(0, 150000, true) == 0);
+    assert(effectiveGlowBudget(20, 49999, true, true) == 40);
+    assert(effectiveGlowBudget(20, 50000, true, true) == 64);
+    assert(effectiveGlowBudget(0, 150000, true, true) == 0);
+}
+
+void testMaximumPowerPresetsReduceParticleAndShaderWork() {
+    using rendercore::DevicePerformanceTier;
+    using rendercore::maximumPowerPreset;
+    auto const low = maximumPowerPreset(DevicePerformanceTier::Low);
+    auto const medium = maximumPowerPreset(DevicePerformanceTier::Medium);
+    auto const high = maximumPowerPreset(DevicePerformanceTier::High);
+    assert(low.shaderLayerScale == 0.30 && low.particleCap == 16 && low.particleUpdateInterval == 4);
+    assert(medium.shaderLayerScale == 0.42 && medium.particleCap == 24 && medium.particleUpdateInterval == 3);
+    assert(high.shaderLayerScale == 0.58 && high.particleCap == 48 && high.particleUpdateInterval == 3);
+    assert(rendercore::shouldEnableShaderRenderTargetCap(false, true, true, false));
+    assert(!rendercore::shouldEnableShaderRenderTargetCap(false, true, false, false));
+    assert(!rendercore::shouldEnableShaderRenderTargetCap(false, false, true, false));
+    assert(rendercore::shouldEnableShaderRenderTargetCap(true, false, false, false));
+    assert(!rendercore::shouldEnableShaderRenderTargetCap(true, true, true, true));
 }
 
 void testDrawDivideSnapshotGeometryTracksViewportAndLogicalWindow() {
@@ -1280,6 +1299,18 @@ void testCleanSubtreeOptimizationFailsOpenAfterTrackerFault() {
     assert(!rendercore::shouldEnableCleanSpriteSubtreeOptimization(true, true, true));
 }
 
+void testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen() {
+    using rendercore::shouldSkipCleanBatchSubtreeTransform;
+    assert(shouldSkipCleanBatchSubtreeTransform(true, true, true, false, false, false, false));
+    assert(!shouldSkipCleanBatchSubtreeTransform(false, true, true, false, false, false, false));
+    assert(!shouldSkipCleanBatchSubtreeTransform(true, false, true, false, false, false, false));
+    assert(!shouldSkipCleanBatchSubtreeTransform(true, true, false, false, false, false, false));
+    assert(!shouldSkipCleanBatchSubtreeTransform(true, true, true, true, false, false, false));
+    assert(!shouldSkipCleanBatchSubtreeTransform(true, true, true, false, true, false, false));
+    assert(!shouldSkipCleanBatchSubtreeTransform(true, true, true, false, false, true, false));
+    assert(!shouldSkipCleanBatchSubtreeTransform(true, true, true, false, false, false, true));
+}
+
 void testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf() {
     assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, false, false, false, false, false) == true);
 }
@@ -1366,6 +1397,7 @@ int main() {
     testDrawDividePacerStartsWithFullFrameAndReanchorsOnRefreshChange();
     testDrawDividePacerFailsOpenForInvalidInputs();
     testAstralDivinityProfileMatchesOnlyItsOfficialLevelId();
+    testMaximumPowerPresetsReduceParticleAndShaderWork();
     testAdaptiveGlowBudgetScalesOnlyDenseLevelsAndStaysBounded();
     testDisplaySyncPlannerAlignsAcrossDisplayRates();
     testDisplaySyncPlannerAdaptiveGovernorStepsDownInSync();
@@ -1416,6 +1448,7 @@ int main() {
     testCleanSubtreeOptimizationCanBeEnabledManually();
     testCleanSubtreeOptimizationStaysOffInStabilityByDefault();
     testCleanSubtreeOptimizationFailsOpenAfterTrackerFault();
+    testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen();
     testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf();
     testCleanBatchLeafFastPathStaysNativeWhenDisabled();
     testCleanBatchLeafFastPathRequiresCleanSubtreeTracker();
@@ -1426,6 +1459,6 @@ int main() {
     testCleanBatchLeafFastPathDoesNotSkipRecursiveDirtySprite();
     testCleanBatchLeafFastPathDoesNotSkipSpriteWithChildren();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (91 cases).\n";
+    std::cout << "Render platform-neutral tests passed (93 cases).\n";
     return 0;
 }
