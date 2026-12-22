@@ -1,5 +1,13 @@
 # Render
 
+## v0.10.53-beta.1
+
+- Experimental opt-in: compacta los índices de quads retenidos en una sola lista de cliente y usa una única llamada GL, incluso cuando están dispersos por el atlas.
+- Mantiene el VBO original y los índices fuente en el mismo orden. No altera geometría, UV, color, Z ni blending.
+- Android/Windows, shader estándar, atlas limpio y hasta 16.383 quads; desactivado por defecto. A/B pendiente.
+
+# Render
+
 ## v0.10.52-beta.1
 
 - Acelera la clasificación CPU de quads degenerados: rechaza geometría normal al detectar una tercera posición XYZ distinta, sin arrays temporales ni bucles de conteo.
