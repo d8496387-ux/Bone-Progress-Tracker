@@ -131,6 +131,11 @@ if ("if (!g_performanceCaptureEnabled || g_performanceGraphVisible)" not in main
     or "g_moveActionsWindow.addMilliseconds(elapsedMs);" not in main_source
     or "g_rotationActionsWindow.addMilliseconds(elapsedMs);" not in main_source):
     raise SystemExit("Per-frame phase timers must aggregate only during hidden capture and reset each window")
+if ("rendercore::shouldEnableShaderRenderTargetCap(" not in main_source
+    or "rendercore::maximumPowerPreset(" not in main_source
+    or "rendercore::effectiveGlowBudget(" not in main_source):
+    raise SystemExit("Maximum-power ShaderLayer/particle/glow optimization policy is missing")
+
 if not re.search(
     r"#if defined\(__ANDROID__\)\s+if \(!g_glesCapabilities\.ready && now >= g_nextGlesProbe\)",
     main_source,
@@ -228,7 +233,7 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (91 cases)." not in tests_source:
+if "Render platform-neutral tests passed (93 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 
 
@@ -240,14 +245,15 @@ for draw_test in (
         raise SystemExit(f"Draw Divide high-rate profile regression test missing: {draw_test}")
 
 clean_batch_fast_path = (ROOT / "src/renderer/CleanBatchSpriteFastPath.hpp").read_text(encoding="utf-8")
-if "constexpr bool shouldSkipCleanBatchLeafTransform(" not in clean_batch_fast_path:
-    raise SystemExit("Clean batch leaf fast-path helper is missing")
-if '#include "renderer/CleanBatchSpriteFastPath.hpp"' not in main_source or "rendercore::shouldSkipCleanBatchLeafTransform(" not in main_source:
-    raise SystemExit("Clean batch leaf fast-path runtime gate is missing")
+if ("constexpr bool shouldSkipCleanBatchLeafTransform(" not in clean_batch_fast_path
+    or "constexpr bool shouldSkipCleanBatchSubtreeTransform(" not in clean_batch_fast_path):
+    raise SystemExit("Clean batch leaf/subtree fast-path helpers are missing")
+if ('#include "renderer/CleanBatchSpriteFastPath.hpp"' not in main_source
+    or "rendercore::shouldSkipCleanBatchSubtreeTransform(" not in main_source):
+    raise SystemExit("Clean batch subtree fast-path runtime gate is missing")
 for guard in ("this->shouldSkipCleanSubtree()", "this->getBatchNode() != nullptr",
               "g_spriteSubtreePrimePending", "g_spriteForceTraversalDepth != 0",
-              "this->isDirty()", "this->m_bRecursiveDirty", "this->getChildrenCount() != 0",
-              "#if !defined(CC_SPRITE_DEBUG_DRAW) || CC_SPRITE_DEBUG_DRAW == 0"):
+              "this->isDirty()", "this->m_bRecursiveDirty",               "#if !defined(CC_SPRITE_DEBUG_DRAW) || CC_SPRITE_DEBUG_DRAW == 0"):
     if guard not in main_source:
         raise SystemExit(f"Clean batch leaf fast path is missing safety guard: {guard}")
 if settings.get("skip-clean-sprite-subtrees", {}).get("default") is not False:
@@ -265,6 +271,10 @@ for policy_test in (
     if f"{policy_test}();" not in tests_source or f"void {policy_test}(" not in tests_source:
         raise SystemExit(f"Clean subtree activation policy regression test missing: {policy_test}")
 
+if ("testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen();" not in tests_source
+    or "void testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen(" not in tests_source):
+    raise SystemExit("Clean batch subtree fast-path regression test is missing or unregistered")
+
 for leaf_test in (
     "testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf",
     "testCleanBatchLeafFastPathStaysNativeWhenDisabled",
@@ -279,9 +289,12 @@ for leaf_test in (
     if f"{leaf_test}();" not in tests_source or f"void {leaf_test}(" not in tests_source:
         raise SystemExit(f"Clean batch leaf fast-path regression test missing: {leaf_test}")
 
+if ("testMaximumPowerPresetsReduceParticleAndShaderWork();" not in tests_source
+    or "void testMaximumPowerPresetsReduceParticleAndShaderWork(" not in tests_source):
+    raise SystemExit("Maximum-power tiered particle/shader policy regression test is missing")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (91 cases)." not in tests_source:
+if "Render platform-neutral tests passed (93 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
