@@ -719,3 +719,10 @@ La documentación oficial de Cocos2d-x 2.2.3 confirma que `CCTextureAtlas::drawN
 La optimización añadida no intenta resolver la colinealidad general (un predicado numérico más complejo podría producir falsos positivos). Solo marca un quad cuando sus cuatro posiciones XYZ son finitas y contienen como máximo dos posiciones distintas. Entonces cualquier triángulo que use tres de los cuatro vértices repite una posición y tiene área cero, con independencia de la diagonal. Es una condición suficiente, no necesaria: algunos quads degenerados con tres posiciones únicas permanecen dibujados.
 
 El runtime mantiene el shader stock, atlas limpio, allocations/contexto válidos, límites de rangos y fallback nativo. No modifica índices ni datos de vértices; los tramos conservan el orden original. Se agregan seis tests para ancho/alto cero, posiciones repetidas, geometría que debe conservarse y datos no finitos. La utilidad neta depende de cuántos quads así existan en niveles reales; A/B en Adreno 642L pendiente.
+
+
+## 2026-12-22 — optimización del coste de clasificación del atlas
+
+Investigación de Bismuth: su explicación técnica describe el procesamiento de transformaciones y visibilidad en GPU, agrupación de trabajo y reconstrucción de lotes ordenados. Es una arquitectura de renderer completo, no un hook aislado: necesita reproducir los efectos de triggers, alpha, transformaciones, blending y el orden exacto. Su repositorio además establece restricciones de distribución para binarios modificados con IA, por lo que Render no toma ni porta su código ni shaders.
+
+La implementación independiente inmediata acelera el filtro conservador existente: un quad ordinario se rechaza como candidato degenerado tan pronto como aparece una tercera posición XYZ distinta. El detector usa comparaciones directas, sin arrays temporales ni bucles. El coste ahorrado ocurre al crear/invalidar la caché de geometría estática; no se afirma que aumente FPS. La vía GPU compute queda como investigación separada hasta tener una implementación original compatible con GLES/GL, Windows/iOS, triggers y el orden Z.
