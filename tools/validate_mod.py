@@ -311,6 +311,16 @@ if ("CCShaderCache::sharedShaderCache()" not in main_source
     or "#include <Geode/cocos/shaders/CCShaderCache.h>" not in main_source
     or "#include <Geode/cocos/shaders/CCGLProgram.h>" not in main_source):
     raise SystemExit("Collapsed quad filter must require the stock passthrough shader program")
+if ("g_batchQuadFilterContextFaulted" not in main_source
+    or "g_batchQuadFilterContextIdentity != contextIdentity" not in main_source
+    or "g_batchQuadFilterContextFaulted = true;" not in main_source
+    or "cache.contextIdentity == contextIdentity" not in main_source
+    or "cache.quadDataIdentity == reinterpret_cast<std::uintptr_t>(atlas->m_pQuads)" not in main_source
+    or "cache.vertexVbo == atlas->m_pBuffersVBO[0]" not in main_source
+    or "cache.indexVbo == atlas->m_pBuffersVBO[1]" not in main_source
+    or "g_batchQuadFilterContextIdentity = 0;" not in main_source):
+    raise SystemExit("Collapsed quad filter must fail open and invalidate cache on GL context or atlas allocation changes")
+
 for quad_test in (
     "testCollapsedQuadRunFilterPreservesAtlasOrder",
     "testCollapsedQuadRunFilterRequiresMeaningfulSavings",
