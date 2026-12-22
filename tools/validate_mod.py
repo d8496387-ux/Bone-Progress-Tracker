@@ -399,7 +399,7 @@ gpu_gate = (ROOT / "src/renderer/GpuComputeGate.hpp").read_text(encoding="utf-8"
 gpu_cull = (ROOT / "src/renderer/GpuQuadCull.cpp").read_text(encoding="utf-8")
 if ("evaluateGpuComputeSupport(" not in gpu_gate
     or "trySubmitGpuQuadCull(" not in gpu_cull
-    or "GL_COMPUTE_SHADER" not in gpu_cull
+    or "kGlComputeShader" not in gpu_cull
     or "glDispatchCompute" not in gpu_cull
     or "glMemoryBarrier" not in gpu_cull
     or '#include "renderer/GpuQuadCull.hpp"' not in main_source
