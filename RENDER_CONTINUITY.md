@@ -1913,3 +1913,11 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - FPS del HUD/Render es la frecuencia de dibujos completos de escena; TPS es el ciclo nativo de actualización. Draw Divide reduce el primero, no aumenta directamente el FPS mostrado ni modifica scheduler/física.
 - Actualizados README, changelog, about, BUILD, TESTING y la investigación de sincronización.
 - Validación/compilación CI para este commit pendientes; no entregar paquetes de otro commit como si fueran de esta versión.
+
+
+### Corrección de validación durante v0.10.44-beta.1
+
+- Commit inicial de perfiles: `349d70f4df781f48cfb863d764ee26f384121fc7`.
+- La primera ejecución de Actions falló en `tools/validate_mod.py`: la comprobación de etiquetas de Draw Divide usó `main_source` antes de su asignación (NameError en la línea 67). No llegó a compilar ni empaquetar.
+- Corrección mínima: la comprobación temprana usa `source`, el conjunto de archivos C++ ya cargado antes del bloque de validación. No cambia el runtime, manifest ni comportamiento.
+- Commit correctivo y nuevas ejecuciones de Actions pendientes. No distribuir artefactos del commit fallido.

@@ -64,7 +64,7 @@ for label, enum_name in (
         raise SystemExit(f"Draw Divide profile option is missing: {label}")
     if f"DrawDivideProfile::{enum_name}" not in planner_source:
         raise SystemExit(f"Draw Divide planner enum is missing: {enum_name}")
-    if label not in main_source:
+    if label not in source:
         raise SystemExit(f"Draw Divide setting mapper is missing: {label}")
 if "std::min(refreshHz, requestedTarget)" not in planner_source:
     raise SystemExit("Draw Divide must clamp fixed targets to the physical display refresh")
