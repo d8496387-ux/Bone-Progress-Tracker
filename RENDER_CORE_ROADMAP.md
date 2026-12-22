@@ -312,3 +312,9 @@ Se optimiza el predicado CPU de geometría degenerada. La ruta común de quads n
 
 La nueva ruta opcional transforma el conjunto de quads supervivientes en un único stream de índices preservando su orden nativo. Se evita el límite de cuatro rangos y se envía un solo draw. La geometría, atlas, EBO original, blending y orden Z no se alteran. El toggle empieza desactivado; la compatibilidad real del puntero de índices cliente y el coste CPU/driver requieren pruebas en hardware. Prioridad posterior: dirty-range uploads con invalidación ante cualquier mutación estructural.
 
+
+## v0.10.54-beta.1 — dos experimentos de coste de dibujo
+
+La actualización parcial del atlas utiliza el rango min/max de updateQuad, conservando el VBO/EBO original. Estructura, resize, acceso bruto o cualquier identidad/contexto dudoso obligan al upload completo. El rango solo se sube en builds GLES/GL no-VAO/no-triangle-strip, gameplay y si cubre <=75% de quads. Debido a posibles sincronizaciones de glBufferSubData con frames previos, está desactivado por defecto.
+
+El culling por quad proyecta los cuatro vértices de cada quad a clip-space usando la matriz real del batch. Eliminar solo cuando todo el bounding box queda fuera de pantalla con margen de 2%; no se culla con datos no finitos, w<=0, shader custom, grid ni sorting manual. El MVP entra en la caché para rehacer el listado al cambiar la cámara. Ambos toggles son independientes y opt-in. 120 pruebas host; A/B pendiente.
