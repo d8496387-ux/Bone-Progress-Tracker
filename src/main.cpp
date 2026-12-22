@@ -6080,45 +6080,52 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processMoveActions() {
-        auto const capture = g_performanceCaptureEnabled && !g_performanceGraphVisible;
-        auto const started = capture ? std::chrono::steady_clock::now()
-                                     : std::chrono::steady_clock::time_point{};
 #if defined(GEODE_COMP_GD_VERSION) && GEODE_COMP_GD_VERSION >= 22091
+        auto const customCapture =
+            g_performanceCaptureEnabled && !g_performanceGraphVisible;
+        auto const customStarted = customCapture
+            ? std::chrono::steady_clock::now()
+            : std::chrono::steady_clock::time_point{};
         if (g_cachedCustomMoveRotate && processCustomMoveActions(this)) {
-            if (capture) g_moveActionsWindow.addMilliseconds(
-                std::chrono::duration<double, std::milli>(
-                    std::chrono::steady_clock::now() - started
-                ).count()
-            );
+            if (customCapture) {
+                auto const elapsedMs = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - customStarted
+                ).count();
+                g_moveActionsWindow.addMilliseconds(elapsedMs);
+            }
             return;
         }
         if (m_effectManager && !rendercore::shouldProcessMoveActions(
                 m_effectManager->m_moveActionVector.size(),
-                m_effectManager->m_moveActionMap.size())) return;
+                m_effectManager->m_moveActionMap.size()
+                    + m_effectManager->m_dynamicMoveCalculations.size())) return;
 #endif
-        if (!capture) {
+        if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
             GJBaseGameLayer::processMoveActions();
             return;
         }
+        auto const started = std::chrono::steady_clock::now();
         GJBaseGameLayer::processMoveActions();
-        g_moveActionsWindow.addMilliseconds(
-            std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - started
-            ).count()
-        );
+        auto const elapsedMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - started
+        ).count();
+        g_moveActionsWindow.addMilliseconds(elapsedMs);
     }
 
     void processRotationActions() {
-        auto const capture = g_performanceCaptureEnabled && !g_performanceGraphVisible;
-        auto const started = capture ? std::chrono::steady_clock::now()
-                                     : std::chrono::steady_clock::time_point{};
 #if defined(GEODE_COMP_GD_VERSION) && GEODE_COMP_GD_VERSION >= 22091
+        auto const customCapture =
+            g_performanceCaptureEnabled && !g_performanceGraphVisible;
+        auto const customStarted = customCapture
+            ? std::chrono::steady_clock::now()
+            : std::chrono::steady_clock::time_point{};
         if (g_cachedCustomMoveRotate && processCustomRotationActions(this)) {
-            if (capture) g_rotationActionsWindow.addMilliseconds(
-                std::chrono::duration<double, std::milli>(
-                    std::chrono::steady_clock::now() - started
-                ).count()
-            );
+            if (customCapture) {
+                auto const elapsedMs = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - customStarted
+                ).count();
+                g_rotationActionsWindow.addMilliseconds(elapsedMs);
+            }
             return;
         }
         if (m_effectManager && !rendercore::shouldProcessRotationActions(
@@ -6126,15 +6133,15 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
                 m_effectManager->m_rotationActionMap.size(),
                 m_effectManager->m_rotationActionCenterMap.size())) return;
 #endif
-        if (!capture) {
+        if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
             GJBaseGameLayer::processRotationActions();
             return;
         }
+        auto const started = std::chrono::steady_clock::now();
         GJBaseGameLayer::processRotationActions();
-        g_rotationActionsWindow.addMilliseconds(
-            std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - started
-            ).count()
-        );
+        auto const elapsedMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - started
+        ).count();
+        g_rotationActionsWindow.addMilliseconds(elapsedMs);
     }
 };
