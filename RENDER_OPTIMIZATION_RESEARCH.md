@@ -634,3 +634,21 @@ Cambio de política v0.10.47-beta.1:
 - Se mantiene la llamada nativa para actualizaciones y el orden de visita de hijos; la poda solo elimina trabajo de exploración/transformación que el tracker acredita como no-op.
 
 Esta es una optimización CPU de recorrido de escena, no culling gráfico ni ahorro de fragmentos. El beneficio es más probable en niveles con muchos sprites batched estáticos; puede ser menor cuando la escena cambia de forma continua. Se valida en PC y Android antes de cuantificar cualquier FPS. No se altera Z, shader, blending, VBO/FBO, simulación o colisiones.
+
+## Investigación adicional — rutas de CPU y transparencia (2026-12-22)
+
+### Hallazgos externos
+
+- Android Developers define overdraw como dibujar el mismo píxel más de una vez y advierte que los píxeles transparentes requieren preservar capas previas para alpha blending. Reducir capas alfa superpuestas puede ahorrar fragment work; reordenar objetos transparentes no es una alternativa segura cuando la composición/Z importa. Fuente: https://developer.android.com/topic/performance/rendering/overdraw?hl=en
+- Frame Guard publica un fast path de CCSpriteBatchNode que omite sprites limpios, pero usa offsets crudos específicos de GD 2.2081 Windows y verifica esos offsets periódicamente. No es portable al target 2.2091 Android/iOS. Render mantiene hooks de mutadores/bindings y fail-open sin offsets privados. Fuente: https://github.com/Hornlime12/Frame-guard
+- LiteObject (MIT) aplica perfiles simplificados desactivando glow y partículas mediante variables de juego; confirma que esos efectos son un frente de optimización habitual, pero no se importa código ni se reemplaza la ruta granular de Render. Fuente: https://github.com/frostre1997/LiteObject
+- Bismuth es un renderer alternativo experimental, con licencia que prohíbe distribuir un binario modificado mediante IA. Se estudia solo como referencia arquitectónica; no se copia ni se enlaza código al build de Render. Fuente: https://github.com/iliasHDZ/Bismuth
+
+### Implementación v0.10.48-beta.1
+
+1. **Sprite subtrees:** además de detener la recursión desde `CCNode::updateTransform()`, se retorna antes de entrar a la función nativa de CCSprite si la rama completa está marcada limpia. La llamada se permite solo si el tracker está inicializado/sano, el sprite pertenece a un batch y no hay dirty propio/recursivo, priming o forced traversal. El atlas sigue dibujándose exactamente en la llamada nativa del batch.
+2. **Overdraw de glow:** el presupuesto se multiplica por 2 en Máxima potencia, y por 2 adicional en niveles >=50.000 objetos con adaptive activo; máximo 64. Esto elimina hasta 64 quads transparentes de glow seleccionados por área, no objetos completos ni colisiones.
+3. **Partículas:** Máxima potencia automática usa 16/24/48 partículas por sistema en gama baja/media/alta, con update interval 4/3/3 y delta acumulado. Se reducen tanto el pool/draw como la frecuencia de simulación, sacrificando densidad/fluidez visual.
+4. **ShaderLayer:** Máxima potencia y perfil automático activan el cap ya existente con escala lineal 0.30/0.42/0.58. Las áreas relativas son 9%, 17.64% y 33.64% del target original antes de redondeos; esto solo aplica al RT de ShaderLayer, no a toda la escena. El cap mantiene validación, backup y restauración ante fallo.
+
+La ruta normal/Estabilidad conserva el cap ShaderLayer manual y presets de partículas previos. No se introduce culling de partículas fuera de pantalla (la prueba anterior del usuario encontró más lag) ni render backend nuevo. FPS real no se estima sin el A/B del dispositivo.
