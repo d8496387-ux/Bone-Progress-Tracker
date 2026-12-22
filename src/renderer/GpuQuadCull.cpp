@@ -590,7 +590,14 @@ bool trySubmitGpuQuadCull(
     (void)mvp;
     (void)contextIdentity;
     return false;
-#endif
+#endif // no-VAO / no-triangle-strip build
+#else
+    (void)atlas;
+    (void)stockProgram;
+    (void)mvp;
+    (void)contextIdentity;
+    return false;
+#endif // Android / Windows platform
 }
 
 void invalidateGpuQuadCullAtlas(cocos2d::CCTextureAtlas* atlas) noexcept {
