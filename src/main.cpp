@@ -5408,6 +5408,14 @@ class $modify(RenderLabelFastPath, CCLabelBMFont) {
         CCLabelBMFont::setString(newString);
     }
 
+    void setString(char const* newString, bool needUpdateLabel) {
+        if (needUpdateLabel && newString) {
+            auto const* current = this->getString();
+            if (current && std::strcmp(current, newString) == 0) return;
+        }
+        CCLabelBMFont::setString(newString, needUpdateLabel);
+    }
+
     void setString(unsigned short* newString, bool needUpdateLabel) {
         // Wide-character updates cannot be compared safely with the UTF-8 string
         // returned by getString(); preserve the native implementation.
@@ -5867,9 +5875,11 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processMoveActions() {
+#if defined(GEODE_COMP_GD_VERSION) && GEODE_COMP_GD_VERSION >= 22091
         if (m_effectManager && !rendercore::shouldProcessMoveActions(
                 m_effectManager->m_moveActionVector.size(),
                 m_effectManager->m_moveActionMap.size())) return;
+#endif
         if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
             GJBaseGameLayer::processMoveActions();
             return;
@@ -5883,10 +5893,12 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processRotationActions() {
+#if defined(GEODE_COMP_GD_VERSION) && GEODE_COMP_GD_VERSION >= 22091
         if (m_effectManager && !rendercore::shouldProcessRotationActions(
                 m_effectManager->m_rotationActionVector.size(),
                 m_effectManager->m_rotationActionMap.size(),
                 m_effectManager->m_rotationActionCenterMap.size())) return;
+#endif
         if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
             GJBaseGameLayer::processRotationActions();
             return;
