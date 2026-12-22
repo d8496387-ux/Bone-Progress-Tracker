@@ -1686,6 +1686,6 @@ int main() {
     testCleanBatchLeafFastPathDoesNotSkipRecursiveDirtySprite();
     testCleanBatchLeafFastPathDoesNotSkipSpriteWithChildren();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (98 cases).\n";
+    std::cout << "Render platform-neutral tests passed (109 cases).\n";
     return 0;
 }
