@@ -33,30 +33,35 @@ inline bool isDegenerateBatchQuad(
         return std::isfinite(point.x) && std::isfinite(point.y)
             && std::isfinite(point.z);
     };
-    std::array<BatchQuadPosition, 4> const vertices{{
-        topLeft, bottomLeft, topRight, bottomRight
-    }};
-    for (auto const& point : vertices) {
-        if (!isFinite(point)) return false;
+    if (!isFinite(topLeft) || !isFinite(bottomLeft)
+        || !isFinite(topRight) || !isFinite(bottomRight)) {
+        return false;
     }
 
-    // Count distinct positions without heap allocation. With at most two,
-    // every triangle made from the four vertices necessarily repeats one.
-    std::array<BatchQuadPosition, 2> uniquePositions{};
-    std::size_t uniqueCount = 0;
-    for (auto const& vertex : vertices) {
-        bool alreadySeen = false;
-        for (std::size_t i = 0; i < uniqueCount; ++i) {
-            if (sameBatchQuadPosition(vertex, uniquePositions[i])) {
-                alreadySeen = true;
-                break;
-            }
-        }
-        if (alreadySeen) continue;
-        if (uniqueCount == uniquePositions.size()) return false;
-        uniquePositions[uniqueCount++] = vertex;
+    // Fast common case: ordinary quads usually expose a third distinct
+    // position at topRight, so reject after only two comparisons. Degenerate
+    // quads need at most one alternate position; no temporary arrays/loops.
+    BatchQuadPosition const* second = nullptr;
+    if (!sameBatchQuadPosition(bottomLeft, topLeft)) {
+        second = &bottomLeft;
     }
-    return true;
+    else if (!sameBatchQuadPosition(topRight, topLeft)) {
+        second = &topRight;
+    }
+    else if (!sameBatchQuadPosition(bottomRight, topLeft)) {
+        second = &bottomRight;
+    }
+
+    if (!second) return true;
+
+    // Every vertex must equal the anchor or the one alternate position.
+    // This is exactly the same conservative <=2-unique-XYZ condition.
+    return (sameBatchQuadPosition(bottomLeft, topLeft)
+            || sameBatchQuadPosition(bottomLeft, *second))
+        && (sameBatchQuadPosition(topRight, topLeft)
+            || sameBatchQuadPosition(topRight, *second))
+        && (sameBatchQuadPosition(bottomRight, topLeft)
+            || sameBatchQuadPosition(bottomRight, *second));
 }
 
 inline constexpr std::size_t kBatchQuadFilterMaxRuns = 4;
