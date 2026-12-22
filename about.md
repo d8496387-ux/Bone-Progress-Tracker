@@ -1,5 +1,15 @@
 # Render
 
+## v0.10.49-beta.1
+
+- CPU batch fast path: Android/Windows omite el despacho virtual `updateTransform()` de raíces cuyo subárbol batched está verificado limpio.
+- Conserva array de hijos en orden, setup de shader, blend y llamada única al atlas; cualquier estado desconocido vuelve a la ruta nativa.
+- iOS conserva el draw stock por falta del binding 2.2091 de `drawQuads()`.
+- Mantiene las optimizaciones de Máxima potencia de v0.10.48: partículas 16/24/48, glow adicional y ShaderLayer reducido por gama.
+- No altera Z, geometría, física ni colisiones. La ganancia FPS requiere A/B real.
+
+# Render
+
 ## v0.10.48-beta.1
 
 - CPU: salta la llamada completa `updateTransform()` para subárboles batched verificados limpios.
