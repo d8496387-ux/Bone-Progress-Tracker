@@ -1,11 +1,12 @@
 # Render
 
-## v0.10.47-beta.1
+## v0.10.48-beta.1
 
-- Optimización real de CPU: Máxima potencia activa automáticamente la poda de subárboles batched verificados como limpios.
-- Evita recorridos recursivos `updateTransform()` en ramas estáticas y omite el transform no-op de hojas limpias.
-- Si hay un cambio, un estado desconocido o un fallo del tracker, conserva el recorrido nativo.
-- Estabilidad sin caídas mantiene activación manual. No cambia Z, shaders, blending, física ni colisiones.
+- CPU: salta la llamada completa `updateTransform()` para subárboles batched verificados limpios.
+- GPU: Máxima potencia duplica el presupuesto de glow decorativo (tope 64), usa pools de partículas 16/24/48 y activa ShaderLayer a escala lineal 0.30/0.42/0.58 según gama.
+- ShaderLayer solo se autoescala con perfil automático; Manual y Estabilidad conservan control explícito.
+- Cualquier fallo del tracker/RT usa la ruta nativa o restaura el target original. No cambia Z, blending de gameplay, física ni colisiones.
+- La calidad de efectos puede reducirse; ganancia FPS pendiente de A/B.
 
 ## v0.10.46-beta.1
 
