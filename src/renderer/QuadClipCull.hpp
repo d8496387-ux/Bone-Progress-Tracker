@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 
 namespace rendercore {
 
@@ -22,10 +24,10 @@ inline bool isQuadFullyOutsideClip(
         return false;
     }
 
-    double minX = INFINITY;
-    double maxX = -INFINITY;
-    double minY = INFINITY;
-    double maxY = -INFINITY;
+    double minX = std::numeric_limits<double>::infinity();
+    double maxX = -std::numeric_limits<double>::infinity();
+    double minY = std::numeric_limits<double>::infinity();
+    double maxY = -std::numeric_limits<double>::infinity();
 
     for (auto const& vertex : vertices) {
         if (!std::isfinite(vertex.x) || !std::isfinite(vertex.y)
