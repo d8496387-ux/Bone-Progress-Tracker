@@ -17,6 +17,7 @@
 #include <Geode/cocos/textures/CCTexture2D.h>
 #include <Geode/cocos/include/ccMacros.h>
 #include <Geode/cocos/shaders/ccGLStateCache.h>
+#include <Geode/cocos/support/CCProfiling.h>
 #include <Geode/cocos/layers_scenes_transitions_nodes/CCTransition.h>
 #include <Geode/cocos/CCCamera.h>
 #include <Geode/modify/PauseLayer.hpp>
