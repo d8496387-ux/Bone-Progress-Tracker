@@ -129,6 +129,7 @@ bool g_cachedDrawDivideEnabled = false;
 bool g_confirmedDrawDivideEnabled = false;
 #if !defined(__APPLE__)
 bool g_cachedBatchQuadFilter = false;
+bool g_cachedCompactAtlasDraw = false;
 constexpr std::size_t kBatchQuadFilterCacheCapacity = 256;
 struct BatchQuadFilterCacheEntry {
     CCSpriteBatchNode* batch = nullptr;
@@ -145,6 +146,9 @@ struct BatchQuadFilterCacheEntry {
     std::uint32_t hiddenQuads = 0;
     std::size_t runCount = 0;
     std::array<rendercore::BatchQuadRun, rendercore::kBatchQuadFilterMaxRuns> runs{};
+    std::uintptr_t indexDataIdentity = 0;
+    std::vector<GLushort> compactIndices;
+    bool compactIndicesBuilt = false;
     bool valid = false;
     bool enabled = false;
 };
@@ -1137,6 +1141,7 @@ void refreshRuntimeSettings() {
         g_cachedDrawDivideEnabled = false;
 #if !defined(__APPLE__)
         g_cachedBatchQuadFilter = false;
+        g_cachedCompactAtlasDraw = false;
         g_batchQuadFilterCache.fill({});
 #endif
         g_cachedSkipCleanSpriteSubtrees = false;
@@ -1164,9 +1169,15 @@ void refreshRuntimeSettings() {
         mod->getSettingValue<std::string>("device-profile") != "Manual";
 #if !defined(__APPLE__)
     bool const wasBatchQuadFilterEnabled = g_cachedBatchQuadFilter;
+    bool const wasCompactAtlasDrawEnabled = g_cachedCompactAtlasDraw;
+    g_cachedCompactAtlasDraw =
+        mod->getSettingValue<bool>("experimental-compact-atlas-draw")
+        && !g_batchQuadFilterContextFaulted;
     g_cachedBatchQuadFilter =
-        maximumPowerMode && !g_batchQuadFilterContextFaulted;
-    if (!g_cachedBatchQuadFilter || !wasBatchQuadFilterEnabled) {
+        (maximumPowerMode || g_cachedCompactAtlasDraw)
+        && !g_batchQuadFilterContextFaulted;
+    if (!g_cachedBatchQuadFilter || !wasBatchQuadFilterEnabled
+        || wasCompactAtlasDrawEnabled != g_cachedCompactAtlasDraw) {
         g_batchQuadFilterCache.fill({});
     }
 #endif
@@ -4253,6 +4264,54 @@ class $modify(RenderNodeSubtreeTraversal, CCNode) {
 
 // Sample at most one batch per capture frame, keyed by its original
 // index in PlayLayer::m_batchNodes. The atlas draw remains exactly once.
+
+#if !defined(__APPLE__)
+// Experimental compact path: one GL draw for an arbitrarily fragmented keep-list.
+// The atlas VBO is read-only and must already be clean. The native EBO is never
+// modified; client-side indices are used for this draw and the prior EBO binding
+// is restored immediately afterwards.
+bool drawAtlasWithCompactIndices(
+    CCTextureAtlas* atlas,
+    std::vector<GLushort> const& indices
+) {
+    if (!atlas || indices.empty() || !atlas->getTexture()
+        || atlas->m_pBuffersVBO[0] == 0 || indices.size() >
+            static_cast<std::size_t>(std::numeric_limits<GLsizei>::max())) {
+        return false;
+    }
+
+    ccGLBindTexture2D(atlas->getTexture()->getName());
+    glBindBuffer(GL_ARRAY_BUFFER, atlas->m_pBuffersVBO[0]);
+    ccGLEnableVertexAttribs(kCCVertexAttribFlag_PosColorTex);
+
+    GLsizei const stride = static_cast<GLsizei>(sizeof(ccV3F_C4B_T2F));
+    glVertexAttribPointer(
+        kCCVertexAttrib_Position, 3, GL_FLOAT, GL_FALSE, stride,
+        reinterpret_cast<void const*>(offsetof(ccV3F_C4B_T2F, vertices))
+    );
+    glVertexAttribPointer(
+        kCCVertexAttrib_Color, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride,
+        reinterpret_cast<void const*>(offsetof(ccV3F_C4B_T2F, colors))
+    );
+    glVertexAttribPointer(
+        kCCVertexAttrib_TexCoords, 2, GL_FLOAT, GL_FALSE, stride,
+        reinterpret_cast<void const*>(offsetof(ccV3F_C4B_T2F, texCoords))
+    );
+
+    GLint previousElementBuffer = 0;
+    glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &previousElementBuffer);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    glDrawElements(
+        GL_TRIANGLES, static_cast<GLsizei>(indices.size()),
+        GL_UNSIGNED_SHORT, indices.data()
+    );
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLuint>(previousElementBuffer));
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    CC_INCREMENT_GL_DRAWS(1);
+    return true;
+}
+#endif
+
 class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
 #if !defined(__APPLE__)
     bool drawWithCleanSubtreeFastPath() {
@@ -4314,7 +4373,7 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
         }
 
         bool filteredDraw = false;
-        if (g_cachedBatchQuadFilter && !g_batchQuadFilterContextFaulted
+        if ((g_cachedBatchQuadFilter || g_cachedCompactAtlasDraw) && !g_batchQuadFilterContextFaulted
             && !g_gpuCaptureThisFrame
             && total >= rendercore::kBatchQuadFilterMinTotal
             && !atlas->isDirty()
@@ -4351,7 +4410,9 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                     && cache.contextIdentity == contextIdentity
                     && cache.quadDataIdentity == reinterpret_cast<std::uintptr_t>(atlas->m_pQuads)
                     && cache.vertexVbo == atlas->m_pBuffersVBO[0]
-                    && cache.indexVbo == atlas->m_pBuffersVBO[1];
+                    && cache.indexVbo == atlas->m_pBuffersVBO[1]
+                    && cache.indexDataIdentity == reinterpret_cast<std::uintptr_t>(atlas->m_pIndices)
+                    && cache.compactIndicesBuilt == (g_cachedCompactAtlasDraw && total <= rendercore::kCompactAtlasMaxQuads && atlas->m_pIndices != nullptr);
 
                 if (!cacheMatches) {
                     cache = {};
@@ -4365,8 +4426,45 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                     cache.quadDataIdentity = reinterpret_cast<std::uintptr_t>(atlas->m_pQuads);
                     cache.vertexVbo = atlas->m_pBuffersVBO[0];
                     cache.indexVbo = atlas->m_pBuffersVBO[1];
+                    cache.indexDataIdentity = reinterpret_cast<std::uintptr_t>(atlas->m_pIndices);
                     cache.valid = true;
 
+                    if (g_cachedCompactAtlasDraw
+                        && total <= rendercore::kCompactAtlasMaxQuads
+                        && atlas->m_pIndices) {
+                        auto const scan = rendercore::buildCollapsedQuadIndices(
+                            total,
+                            [atlas](std::uint32_t index) {
+                                auto const& quad = atlas->m_pQuads[index];
+                                auto const& tl = quad.tl.vertices;
+                                auto const& bl = quad.bl.vertices;
+                                auto const& tr = quad.tr.vertices;
+                                auto const& br = quad.br.vertices;
+                                auto const toPosition = [](auto const& vertex) {
+                                    return rendercore::BatchQuadPosition{
+                                        static_cast<double>(vertex.x),
+                                        static_cast<double>(vertex.y),
+                                        static_cast<double>(vertex.z)
+                                    };
+                                };
+                                return rendercore::isDegenerateBatchQuad(
+                                    toPosition(tl), toPosition(bl),
+                                    toPosition(tr), toPosition(br)
+                                );
+                            },
+                            [atlas](std::uint32_t quad, std::uint32_t element) {
+                                return atlas->m_pIndices[quad * 6u + element];
+                            },
+                            cache.compactIndices
+                        );
+                        cache.visibleQuads = scan.visible;
+                        cache.hiddenQuads = scan.hidden;
+                        cache.compactIndicesBuilt = true;
+                        cache.enabled = rendercore::shouldUseCompactAtlasIndices(
+                            total, scan, cache.compactIndices.size()
+                        );
+                    }
+                    else {
                     auto const scan = rendercore::buildCollapsedQuadRuns(
                         total,
                         [atlas](std::uint32_t index) {
@@ -4393,6 +4491,7 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                     cache.hiddenQuads = scan.hidden;
                     cache.runCount = scan.runCount;
                     cache.enabled = rendercore::shouldFilterCollapsedQuadRuns(total, scan);
+                    }
                 }
 
                 if (cache.enabled) {
@@ -4400,6 +4499,9 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                         // No non-degenerate quad can contribute pixels with the stock
                         // position/texture/color vertex program.
                         filteredDraw = true;
+                    }
+                    else if (cache.compactIndicesBuilt) {
+                        filteredDraw = drawAtlasWithCompactIndices(atlas, cache.compactIndices);
                     }
                     else {
                         for (std::size_t i = 0; i < cache.runCount; ++i) {
