@@ -114,6 +114,7 @@ bool g_cachedShaderRtEnabled = false;
 bool g_cachedSkipCleanSpriteSubtrees = false;
 bool g_spriteSubtreePrimePending = false;
 bool g_spriteSubtreeFaulted = false;
+thread_local std::uint32_t g_spriteForceTraversalDepth = 0;
 bool g_cachedDrawDivideEnabled = false;
 bool g_confirmedDrawDivideEnabled = false;
 #if !defined(__APPLE__)
@@ -3829,12 +3830,77 @@ public:
         return true;
     }
 
-    void setDirty(bool dirty) {
-        CCSprite::setDirty(dirty);
-        if (dirty && g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted)
+    void markDirtyIfEnabled() {
+        if (g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted)
             this->markSubtreeDirty();
     }
 
+    // These public virtual mutators are present in the Geometry Dash 2.2091
+    // bindings. setDirty itself is inline and intentionally not hooked.
+    void setPosition(CCPoint const& value) {
+        CCSprite::setPosition(value);
+        markDirtyIfEnabled();
+    }
+    void setRotation(float value) {
+        CCSprite::setRotation(value);
+        markDirtyIfEnabled();
+    }
+    void setRotationX(float value) {
+        CCSprite::setRotationX(value);
+        markDirtyIfEnabled();
+    }
+    void setRotationY(float value) {
+        CCSprite::setRotationY(value);
+        markDirtyIfEnabled();
+    }
+    void setSkewX(float value) {
+        CCSprite::setSkewX(value);
+        markDirtyIfEnabled();
+    }
+    void setSkewY(float value) {
+        CCSprite::setSkewY(value);
+        markDirtyIfEnabled();
+    }
+    void setScaleX(float value) {
+        CCSprite::setScaleX(value);
+        markDirtyIfEnabled();
+    }
+    void setScaleY(float value) {
+        CCSprite::setScaleY(value);
+        markDirtyIfEnabled();
+    }
+    void setScale(float value) {
+        CCSprite::setScale(value);
+        markDirtyIfEnabled();
+    }
+    void setVertexZ(float value) {
+        CCSprite::setVertexZ(value);
+        markDirtyIfEnabled();
+    }
+    void setAnchorPoint(CCPoint const& value) {
+        CCSprite::setAnchorPoint(value);
+        markDirtyIfEnabled();
+    }
+    void setVisible(bool value) {
+        CCSprite::setVisible(value);
+        markDirtyIfEnabled();
+    }
+    void setDirtyRecursively(bool value) {
+        CCSprite::setDirtyRecursively(value);
+        if (value) markDirtyIfEnabled();
+    }
+    void setTextureRect(CCRect const& value) {
+        CCSprite::setTextureRect(value);
+        markDirtyIfEnabled();
+    }
+    void setTextureRect(CCRect const& value, bool rotated, CCSize const& size) {
+        CCSprite::setTextureRect(value, rotated, size);
+        markDirtyIfEnabled();
+    }
+    void setDisplayFrame(CCSpriteFrame* frame) {
+        CCSprite::setDisplayFrame(frame);
+        markDirtyIfEnabled();
+    }
     void setBatchNode(CCSpriteBatchNode* batchNode) {
         CCSprite::setBatchNode(batchNode);
         if (!batchNode) m_fields->subtree.resetForPrime();
@@ -3842,6 +3908,13 @@ public:
             m_fields->subtree.resetForPrime();
             this->markSubtreeDirty();
         }
+    }
+
+    void updateTransform() {
+        bool const forceDescendants = this->getBatchNode() && this->m_bRecursiveDirty;
+        if (forceDescendants) ++g_spriteForceTraversalDepth;
+        CCSprite::updateTransform();
+        if (forceDescendants) --g_spriteForceTraversalDepth;
     }
 
     bool shouldSkipCleanSubtree() const {
@@ -3901,7 +3974,8 @@ public:
 
 class $modify(RenderNodeSubtreeTraversal, CCNode) {
     void updateTransform() {
-        if (g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted) {
+        if (g_spriteForceTraversalDepth == 0
+            && g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted) {
             auto* sprite = typeinfo_cast<CCSprite*>(this);
             if (sprite && sprite->getBatchNode()) {
                 auto* trackedSprite = static_cast<RenderTrackedSprite*>(sprite);

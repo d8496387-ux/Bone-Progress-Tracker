@@ -284,3 +284,8 @@ Esta subfase no relaja orden Z, transparencia, shaders, geometría ni estados GL
 El primer cambio práctico no necesita sustituir el renderer ni capturar geometría completa: poda recorridos recursivos de subárboles de sprites batched completamente limpios. Cocos ya evita recalcular el quad de un sprite no dirty, pero su `CCNode::updateTransform()` todavía visita los descendientes. El hook de Render omite únicamente esa recursión de hijos; mantiene intacto `CCSprite::updateTransform()`. Render añade un tracker por sprite, propagación de dirty a ancestros, priming al activar y fail-open si la jerarquía no coincide.
 
 Ajuste `skip-clean-sprite-subtrees` desactivado por defecto. No cambia el trabajo GPU, draw calls, el orden Z ni los estados de render. Su potencial es CPU y depende de cuántos subárboles permanezcan estáticos en el nivel. La fase debe superar CI y validación visual antes de considerar activarla.
+
+
+### Nota de compatibilidad de hooks
+
+Geode 6.1.0 no expone una dirección hookeable para `CCSprite::setDirty(bool)`; no usar ese método en `$modify`. El tracker ahora se alimenta desde setters públicos virtuales y `setDirtyRecursively(bool)`. En una rama con `m_bRecursiveDirty`, Render fuerza el recorrido completo de todos los descendientes durante ese frame; solo las ramas limpias fuera de ese caso se pueden podar.

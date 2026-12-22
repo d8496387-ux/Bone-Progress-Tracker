@@ -1879,8 +1879,8 @@ Motivo: Cocos2d-x 2.2.6 muestra que `CCSprite::updateTransform()` recalcula el q
 
 Cambio opt-in:
 - Se añade `skip-clean-sprite-subtrees`, OFF por defecto.
-- Un estado auxiliar por CCSprite rastrea si él o algún descendiente necesita recorrido. `CCSprite::setDirty(true)` propaga la marca hacia sus ancestros hasta el batch; al retirar del batch, el estado de propagación se reinicia.
-- Se intercepta la recursión base `CCNode::updateTransform()` y se omite solo el recorrido de hijos de una rama batched confirmada limpia. `CCSprite::updateTransform()` siempre ejecuta su implementación nativa, incluidos sus bloques posteriores al recorrido.
+- Un estado auxiliar por CCSprite rastrea si él o algún descendiente necesita recorrido. Como `CCSprite::setDirty(bool)` es inline y Geode no ofrece una dirección hookeable, Render engancha los mutadores virtuales exportados (`setPosition`, rotación, escala, skew, vertexZ, ancla, visibilidad, rectángulo/textura) y `setDirtyRecursively(bool)`; cada cambio marca la cadena de ancestros hasta el batch.
+- Se intercepta la recursión base `CCNode::updateTransform()` y se omite solo el recorrido de hijos de una rama batched confirmada limpia. `CCSprite::updateTransform()` siempre ejecuta su implementación nativa. Cuando `m_bRecursiveDirty` señala que toda la rama cambió, un guard de profundidad fuerza la recursión nativa completa y evita cualquier poda en descendientes.
 - La activación inicializa los descendientes de todos los batch nodes de PlayLayer; si se detecta un padre/descendiente desconocido, la opción se desactiva para el proceso y continúa el recorrido nativo.
 - No se evita el draw del atlas ni se modifican vértices, índices, shaders, UV, color, Z, blending, VBO/FBO, partículas, física o colisiones. Todas las llamadas nativas de draw permanecen intactas.
 

@@ -510,6 +510,33 @@ if ("class $modify(RenderTrackedSprite, CCSprite)" not in main_source
 if "g_spriteSubtreeFaulted" not in main_source or "non-sprite parent in batch tree" not in main_source:
     raise SystemExit("Unknown sprite tree structure must fail open")
 
+if ("void setDirty(bool dirty)" in main_source
+    or "CCSprite::setDirty(dirty);" in main_source):
+    raise SystemExit("Do not hook inline CCSprite::setDirty; use exported mutation methods")
+required_sprite_mutators = (
+    "void setPosition(CCPoint const& value)",
+    "void setRotation(float value)",
+    "void setRotationX(float value)",
+    "void setRotationY(float value)",
+    "void setSkewX(float value)",
+    "void setSkewY(float value)",
+    "void setScaleX(float value)",
+    "void setScaleY(float value)",
+    "void setScale(float value)",
+    "void setVertexZ(float value)",
+    "void setAnchorPoint(CCPoint const& value)",
+    "void setVisible(bool value)",
+    "void setDirtyRecursively(bool value)",
+    "void setTextureRect(CCRect const& value)",
+    "void setTextureRect(CCRect const& value, bool rotated, CCSize const& size)",
+    "void setDisplayFrame(CCSpriteFrame* frame)",
+)
+for method in required_sprite_mutators:
+    if method not in main_source:
+        raise SystemExit(f"Dirty-subtree mutation hook is missing: {method}")
+if "g_spriteForceTraversalDepth == 0" not in main_source:
+    raise SystemExit("Native recursive dirty traversal must be preserved for dirty subtrees")
+
 required_gpu_region_probe_tests = (
     "testGpuRegionProbeAttemptGateIsSingleShot",
 )
