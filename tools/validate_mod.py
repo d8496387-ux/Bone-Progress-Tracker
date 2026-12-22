@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / "mod.json").read_text(encoding="utf-8"))
 version = manifest.get("version", "")
+CRASH_CONTAINMENT_BUILD = version == "v0.10.56-beta.2"
 if not re.fullmatch(r"v\d+\.\d+\.\d+(-(alpha|beta|prerelease)(\.\d+)?)?", version):
     raise SystemExit(f"Invalid Geode version: {version!r}")
 if manifest.get("id") != "damian.render" or manifest.get("name") != "Render":
@@ -270,10 +271,15 @@ for guard in ("this->shouldSkipCleanSubtree()", "this->getBatchNode() != nullptr
         raise SystemExit(f"Clean batch leaf fast path is missing safety guard: {guard}")
 if settings.get("skip-clean-sprite-subtrees", {}).get("default") is not False:
     raise SystemExit("Manual clean-sprite fast path toggle must remain off by default")
-if ("shouldEnableCleanSpriteSubtreeOptimization(" not in clean_batch_fast_path
-    or "rendercore::shouldEnableCleanSpriteSubtreeOptimization(" not in main_source
-    or "maximumPowerMode" not in main_source):
-    raise SystemExit("Maximum-performance mode must activate the guarded clean-sprite CPU fast path")
+if CRASH_CONTAINMENT_BUILD:
+    if ("g_cachedSkipCleanSpriteSubtrees = false;" not in main_source
+        or '(void)mod->getSettingValue<bool>("skip-clean-sprite-subtrees");' not in main_source):
+        raise SystemExit("Crash-containment build must keep the native transform/batch traversal active")
+else:
+    if ("shouldEnableCleanSpriteSubtreeOptimization(" not in clean_batch_fast_path
+        or "rendercore::shouldEnableCleanSpriteSubtreeOptimization(" not in main_source
+        or "maximumPowerMode" not in main_source):
+        raise SystemExit("Maximum-performance mode must activate the guarded clean-sprite CPU fast path")
 for policy_test in (
     "testCleanSubtreeOptimizationEnablesForMaximumPowerMode",
     "testCleanSubtreeOptimizationCanBeEnabledManually",
@@ -374,14 +380,21 @@ if (settings.get("experimental-compact-atlas-draw", {}).get("default") is not Fa
 
 atlas_dirty_range = (ROOT / "src/renderer/AtlasDirtyRange.hpp").read_text(encoding="utf-8")
 quad_clip_cull = (ROOT / "src/renderer/QuadClipCull.hpp").read_text(encoding="utf-8")
-if ("AtlasDirtyRangeTracker" not in atlas_dirty_range
-    or "planPartialUpload(" not in atlas_dirty_range
-    or "markRawAccess()" not in atlas_dirty_range
-    or '#include "renderer/AtlasDirtyRange.hpp"' not in main_source
-    or "uploadTrackedAtlasDirtyRange(" not in main_source
-    or "noteAtlasQuadUpdate(" not in main_source
-    or "markAtlasRawQuadAccess(" not in main_source):
-    raise SystemExit("Atlas partial VBO update tracking or structural/raw-access invalidation is missing")
+if CRASH_CONTAINMENT_BUILD:
+    if ('#include <Geode/modify/CCTextureAtlas.hpp>' in main_source
+        or "class $modify(RenderTextureAtlas, CCTextureAtlas)" in main_source
+        or "uploadTrackedAtlasDirtyRange(" in main_source
+        or "AtlasDirtyRangeTracker" in main_source):
+        raise SystemExit("Crash-containment build must not install CCTextureAtlas detours or atlas tracking")
+else:
+    if ("AtlasDirtyRangeTracker" not in atlas_dirty_range
+        or "planPartialUpload(" not in atlas_dirty_range
+        or "markRawAccess()" not in atlas_dirty_range
+        or '#include "renderer/AtlasDirtyRange.hpp"' not in main_source
+        or "uploadTrackedAtlasDirtyRange(" not in main_source
+        or "noteAtlasQuadUpdate(" not in main_source
+        or "markAtlasRawQuadAccess(" not in main_source):
+        raise SystemExit("Atlas partial VBO update tracking or structural/raw-access invalidation is missing")
 if ("isQuadFullyOutsideClip(" not in quad_clip_cull
     or '#include "renderer/QuadClipCull.hpp"' not in main_source
     or "currentBatchClipMvp(" not in main_source
@@ -415,9 +428,14 @@ if ("evaluateGpuComputeSupport(" not in gpu_gate
     or "glDispatchCompute" not in gpu_cull
     or "glMemoryBarrier" not in gpu_cull
     or '#include "renderer/GpuQuadCull.hpp"' not in main_source
-    or "rendercore::trySubmitGpuQuadCull(" not in main_source
+    or (not CRASH_CONTAINMENT_BUILD and "rendercore::trySubmitGpuQuadCull(" not in main_source)
     or "rendercore::resetGpuQuadCullForCurrentContext(" not in main_source):
     raise SystemExit("Runtime-guarded GPU compute quad culling path is incomplete")
+if CRASH_CONTAINMENT_BUILD and (
+    "g_cachedGpuQuadCull = false;" not in main_source
+    or '(void)mod->getSettingValue<bool>("experimental-gpu-quad-culling");' not in main_source
+):
+    raise SystemExit("Crash-containment build must leave GPU atlas culling disabled")
 if (settings.get("experimental-gpu-quad-culling", {}).get("default") is not False
     or 'getSettingValue<bool>("experimental-gpu-quad-culling")' not in main_source):
     raise SystemExit("GPU compute quad culling must have a separate opt-in toggle defaulting off")
@@ -514,17 +532,22 @@ for metadata_test in (
 ):
     if f"{metadata_test}();" not in tests_source or f"void {metadata_test}(" not in tests_source:
         raise SystemExit(f"GPU batch metadata regression test is missing or unregistered: {metadata_test}")
-atlas_hook_start = main_source.find("class $modify(RenderTextureAtlas, CCTextureAtlas)")
-atlas_hook_end = main_source.find("// ShaderLayer compatibility path:", atlas_hook_start)
-if atlas_hook_start < 0 or atlas_hook_end <= atlas_hook_start:
-    raise SystemExit("TextureAtlas drawQuads diagnostic hook is missing")
-atlas_hook = main_source[atlas_hook_start:atlas_hook_end]
-if (atlas_hook.count("CCTextureAtlas::drawQuads();") != 2
-    or "this->isDirty()" not in atlas_hook
-    or "g_batchAtlasProbeAttemptedThisFrame" not in atlas_hook):
-    raise SystemExit("TextureAtlas hook must preserve one native call and capture VBO dirty state")
-if "#if !defined(__APPLE__)\nclass $modify(RenderTextureAtlas, CCTextureAtlas)" not in main_source:
-    raise SystemExit("TextureAtlas hook must be excluded from iOS")
+if CRASH_CONTAINMENT_BUILD:
+    if ("class $modify(RenderTextureAtlas, CCTextureAtlas)" in main_source
+        or "CCTextureAtlas::drawQuads();" in main_source):
+        raise SystemExit("Crash-containment build must preserve the native CCTextureAtlas vtable path")
+else:
+    atlas_hook_start = main_source.find("class $modify(RenderTextureAtlas, CCTextureAtlas)")
+    atlas_hook_end = main_source.find("// ShaderLayer compatibility path:", atlas_hook_start)
+    if atlas_hook_start < 0 or atlas_hook_end <= atlas_hook_start:
+        raise SystemExit("TextureAtlas drawQuads diagnostic hook is missing")
+    atlas_hook = main_source[atlas_hook_start:atlas_hook_end]
+    if (atlas_hook.count("CCTextureAtlas::drawQuads();") != 2
+        or "this->isDirty()" not in atlas_hook
+        or "g_batchAtlasProbeAttemptedThisFrame" not in atlas_hook):
+        raise SystemExit("TextureAtlas hook must preserve one native call and capture VBO dirty state")
+    if "#if !defined(__APPLE__)\nclass $modify(RenderTextureAtlas, CCTextureAtlas)" not in main_source:
+        raise SystemExit("TextureAtlas hook must be excluded from iOS")
 if ("g_activeBatchAtlasProbe = g_gpuBatchProbeAtlas;" not in main_source
     or "g_batchProbeStart = cpuDrawStart;" not in main_source
     or "g_gpuBatchProbeAtlas = g_gpuBatchProfileAtlases[g_gpuBatchProbeTarget];" not in main_source
