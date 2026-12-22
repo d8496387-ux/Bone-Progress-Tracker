@@ -1299,6 +1299,16 @@ void testCleanSubtreeOptimizationFailsOpenAfterTrackerFault() {
     assert(!rendercore::shouldEnableCleanSpriteSubtreeOptimization(true, true, true));
 }
 
+void testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen() {
+    using rendercore::shouldUseCleanSubtreeBatchDrawPath;
+    assert(shouldUseCleanSubtreeBatchDrawPath(true, false, false, true, false));
+    assert(!shouldUseCleanSubtreeBatchDrawPath(false, false, false, true, false));
+    assert(!shouldUseCleanSubtreeBatchDrawPath(true, true, false, true, false));
+    assert(!shouldUseCleanSubtreeBatchDrawPath(true, false, true, true, false));
+    assert(!shouldUseCleanSubtreeBatchDrawPath(true, false, false, false, false));
+    assert(!shouldUseCleanSubtreeBatchDrawPath(true, false, false, true, true));
+}
+
 void testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen() {
     using rendercore::shouldSkipCleanBatchSubtreeTransform;
     assert(shouldSkipCleanBatchSubtreeTransform(true, true, true, false, false, false, false));
@@ -1448,6 +1458,7 @@ int main() {
     testCleanSubtreeOptimizationCanBeEnabledManually();
     testCleanSubtreeOptimizationStaysOffInStabilityByDefault();
     testCleanSubtreeOptimizationFailsOpenAfterTrackerFault();
+    testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen();
     testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen();
     testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf();
     testCleanBatchLeafFastPathStaysNativeWhenDisabled();
@@ -1459,6 +1470,6 @@ int main() {
     testCleanBatchLeafFastPathDoesNotSkipRecursiveDirtySprite();
     testCleanBatchLeafFastPathDoesNotSkipSpriteWithChildren();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (93 cases).\n";
+    std::cout << "Render platform-neutral tests passed (94 cases).\n";
     return 0;
 }
