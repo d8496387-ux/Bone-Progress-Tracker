@@ -1,5 +1,14 @@
 # Render
 
+## v0.10.46-beta.1
+
+- Separa el tiempo CPU previo al atlas (`PRE`) de la llamada completa `CCTextureAtlas::drawQuads()` (`AT`).
+- Añade `D:x/y`, muestras con `isDirty()` activo antes del draw.
+- Solo mide el atlas del lote seleccionado durante CAPTURA; el método nativo se ejecuta una vez.
+- Hook Android/Windows; omitido en iOS por falta del binding 2.2091.
+- Diagnóstico: no promete FPS ni mide bytes VBO.
+
+
 ## v0.10.45-beta.1
 
 - Grafica M/R con promedio, pico y cantidad de llamadas de movimiento y rotacion por ventana.

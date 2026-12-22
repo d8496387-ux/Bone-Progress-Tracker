@@ -602,3 +602,21 @@ Android documenta que los objetivos fluidos dependen de los modos de refresco ad
 - https://developer.android.com/games/optimize/adpf/gamemode/fps-throttling
 - https://support.microsoft.com/en-us/windows/hardware/display-graphics/change-the-refresh-rate-on-your-monitor
 
+
+
+## v0.10.46-beta.1 — separar preparación de lote y llamada del atlas
+
+Se instrumenta el límite `CCTextureAtlas::drawQuads()`:
+- `PRE`: desde la entrada de `CCSpriteBatchNode::draw()` hasta entrar al atlas; incluye shader/blend y trabajo de sprites, no solo transforms.
+- `AT`: duración completa de la llamada nativa del atlas; puede incluir upload VBO, draw y esperas.
+- `D:x/y`: muestras donde `isDirty()` estaba activo. No cuantifica bytes ni ancho de banda.
+
+Usa la identidad del atlas del batch seleccionado B0–B111 y solo captura en el frame de sondeo. No hay segundo recorrido de sprites ni llamadas GL extra; drawQuads se ejecuta exactamente una vez. Descarta ventanas si cambia nodo, atlas o carga. Los bindings Geode 6.1.0 / GD 2.2091 no publican dirección iOS, por lo que el hook se omite en esa plataforma.
+
+**Límite:** se añade un hook/branch por draw del atlas aun con CAPTURA cerrada. Medir overhead; no es una optimización ni garantiza FPS.
+
+Fuentes:
+- https://github.com/geode-sdk/bindings/blob/main/bindings/2.2091/Cocos2d.bro
+- https://github.com/geode-sdk/bindings/blob/main/bindings/2.2081/Cocos2d.bro
+- https://github.com/geode-sdk/geode/blob/v6.1.0/loader/include/Geode/cocos/textures/CCTextureAtlas.h
+

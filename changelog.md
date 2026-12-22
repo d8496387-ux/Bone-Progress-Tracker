@@ -1,3 +1,12 @@
+## v0.10.46-beta.1 — perfilado CPU previo y dentro de TextureAtlas
+
+- Separa PRE (entrada de batch hasta el atlas) y AT (duración completa de `CCTextureAtlas::drawQuads()`) para el mismo lote B0–B111 elegido por CAPTURA.
+- Cuenta si `CCTextureAtlas::isDirty()` estaba activo antes del draw; no mide bytes transferidos ni demuestra un upload costoso.
+- Solo mide el atlas exacto del lote seleccionado. El método nativo `drawQuads()` se ejecuta exactamente una vez.
+- Hook Android/Windows; excluido de iOS por ausencia de dirección en Geode 6.1.0 / GD 2.2091.
+- Descarta ventanas al cambiar identidad de lote, atlas o carga. No añade GL, segundo recorrido, upload manual o draw extra; no cambia Z, shaders, blending, buffers, físicas o colisiones.
+- Diagnóstico, no promesa de FPS.
+
 ## v0.10.45-beta.1 — perfilado de triggers M/R
 
 - Acumula el tiempo de cada llamada nativa a processMoveActions y processRotationActions durante la ventana de captura.

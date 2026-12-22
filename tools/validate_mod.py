@@ -317,6 +317,25 @@ for metadata_test in (
 ):
     if f"{metadata_test}();" not in tests_source or f"void {metadata_test}(" not in tests_source:
         raise SystemExit(f"GPU batch metadata regression test is missing or unregistered: {metadata_test}")
+atlas_hook_start = main_source.find("class $modify(RenderTextureAtlas, CCTextureAtlas)")
+atlas_hook_end = main_source.find("// ShaderLayer compatibility path:", atlas_hook_start)
+if atlas_hook_start < 0 or atlas_hook_end <= atlas_hook_start:
+    raise SystemExit("TextureAtlas drawQuads diagnostic hook is missing")
+atlas_hook = main_source[atlas_hook_start:atlas_hook_end]
+if (atlas_hook.count("CCTextureAtlas::drawQuads();") != 2
+    or "this->isDirty()" not in atlas_hook
+    or "g_batchAtlasProbeAttemptedThisFrame" not in atlas_hook):
+    raise SystemExit("TextureAtlas hook must preserve one native call and capture VBO dirty state")
+if "#if !defined(__APPLE__)\nclass $modify(RenderTextureAtlas, CCTextureAtlas)" not in main_source:
+    raise SystemExit("TextureAtlas hook must be excluded from iOS")
+if ("g_activeBatchAtlasProbe = g_gpuBatchProbeAtlas;" not in main_source
+    or "g_batchProbeStart = cpuDrawStart;" not in main_source
+    or "g_gpuBatchProbeAtlas = g_gpuBatchProfileAtlases[g_gpuBatchProbeTarget];" not in main_source
+    or "g_cpuBatchPreAtlasTimeWindows" not in main_source
+    or "g_cpuAtlasDrawTimeWindows" not in main_source
+    or "batchPreAtlasWeightedMs" not in main_source):
+    raise SystemExit("Selected atlas phase timing is incomplete")
+
 batch_capture_start = main_source.find("void captureGpuBatchNodes(PlayLayer* layer)")
 batch_capture_end = main_source.find("void captureNativeRenderStats(PlayLayer* layer)", batch_capture_start)
 if batch_capture_start < 0 or batch_capture_end <= batch_capture_start:

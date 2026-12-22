@@ -23,6 +23,9 @@
 #include <Geode/modify/CCSprite.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 #include <Geode/modify/CCSpriteBatchNode.hpp>
+#if !defined(__APPLE__)
+#include <Geode/modify/CCTextureAtlas.hpp>
+#endif
 #include <Geode/modify/ShaderLayer.hpp>
 #include <Geode/cocos/misc_nodes/CCRenderTexture.h>
 #if defined(__ANDROID__)
@@ -196,6 +199,17 @@ std::array<rendercore::GpuTimeWindow, rendercore::kGpuBatchProfileCapacity> g_gp
 std::array<rendercore::CpuPhaseWindow, rendercore::kGpuBatchProfileCapacity> g_cpuBatchTimeWindows{};
 std::array<CCSpriteBatchNode*, rendercore::kGpuBatchProfileCapacity> g_gpuBatchProfileNodes{};
 CCSpriteBatchNode* g_gpuBatchProbeNode = nullptr;
+std::array<CCTextureAtlas*, rendercore::kGpuBatchProfileCapacity> g_gpuBatchProfileAtlases{};
+std::array<rendercore::CpuPhaseWindow, rendercore::kGpuBatchProfileCapacity> g_cpuBatchPreAtlasTimeWindows{};
+std::array<rendercore::CpuPhaseWindow, rendercore::kGpuBatchProfileCapacity> g_cpuAtlasDrawTimeWindows{};
+std::array<std::uint32_t, rendercore::kGpuBatchProfileCapacity> g_cpuAtlasDirtySamples{};
+std::array<std::uint32_t, rendercore::kGpuBatchProfileCapacity> g_cpuAtlasProbeSamples{};
+#if !defined(__APPLE__)
+CCTextureAtlas* g_gpuBatchProbeAtlas = nullptr;
+CCTextureAtlas* g_activeBatchAtlasProbe = nullptr;
+std::chrono::steady_clock::time_point g_batchProbeStart{};
+bool g_batchAtlasProbeAttemptedThisFrame = false;
+#endif
 std::array<rendercore::GpuBatchMetadata, rendercore::kGpuBatchProfileCapacity> g_gpuBatchMetadata{};
 std::size_t g_gpuBatchProfileNodeCount = 0;
 rendercore::GpuTimeWindow g_gpuParticleTimeWindow{};
@@ -282,6 +296,12 @@ struct PerformanceSample {
     std::array<std::uint32_t, rendercore::kGpuBatchProfileCapacity> gpuBatchSampleCounts{};
     std::array<double, rendercore::kGpuBatchProfileCapacity> cpuBatchMs{};
     std::array<std::uint32_t, rendercore::kGpuBatchProfileCapacity> cpuBatchSampleCounts{};
+    std::array<double, rendercore::kGpuBatchProfileCapacity> cpuBatchPreAtlasMs{};
+    std::array<std::uint32_t, rendercore::kGpuBatchProfileCapacity> cpuBatchPreAtlasSampleCounts{};
+    std::array<double, rendercore::kGpuBatchProfileCapacity> cpuAtlasDrawMs{};
+    std::array<std::uint32_t, rendercore::kGpuBatchProfileCapacity> cpuAtlasDrawSampleCounts{};
+    std::array<std::uint32_t, rendercore::kGpuBatchProfileCapacity> cpuAtlasDirtySamples{};
+    std::array<std::uint32_t, rendercore::kGpuBatchProfileCapacity> cpuAtlasProbeSamples{};
     std::uint32_t gpuBatchProfileNodeCount = 0;
     std::array<rendercore::GpuBatchMetadata, rendercore::kGpuBatchProfileCapacity> gpuBatchMetadata{};
     double gpuParticleMs = 0.0;
@@ -1595,6 +1615,13 @@ void updateAdaptiveParticleInterval(unsigned int fps) {
     }
 }
 
+void discardCpuAtlasProbeWindows(std::size_t index) noexcept {
+    if (index >= rendercore::kGpuBatchProfileCapacity) return;
+    g_cpuBatchPreAtlasTimeWindows[index].discard();
+    g_cpuAtlasDrawTimeWindows[index].discard();
+    g_cpuAtlasDirtySamples[index] = 0;
+    g_cpuAtlasProbeSamples[index] = 0;
+}
 void captureGpuBatchNodes(PlayLayer* layer) {
     auto const sourceCount = layer && layer->m_batchNodes
         ? static_cast<std::size_t>(layer->m_batchNodes->count())
@@ -1617,22 +1644,28 @@ void captureGpuBatchNodes(PlayLayer* layer) {
     for (std::size_t i = 0; i < rendercore::kGpuBatchProfileCapacity; ++i) {
         if (i >= trackedCount) {
             g_gpuBatchProfileNodes[i] = nullptr;
+            g_gpuBatchProfileAtlases[i] = nullptr;
             g_gpuBatchMetadata[i] = {};
             discardGpuRegionTimingWindow(g_gpuBatchTimeWindows[i]);
             g_gpuBatchTimeWindows[i].discard();
             g_cpuBatchTimeWindows[i].discard();
+            discardCpuAtlasProbeWindows(i);
             continue;
         }
 
         auto* batch = static_cast<CCSpriteBatchNode*>(
             layer->m_batchNodes->objectAtIndex(static_cast<unsigned int>(i))
         );
-        if (g_gpuBatchProfileNodes[i] != batch) {
-            // Never combine timings from two different node instances.
+        auto* const currentAtlas = batch ? batch->getTextureAtlas() : nullptr;
+        if (g_gpuBatchProfileNodes[i] != batch
+            || g_gpuBatchProfileAtlases[i] != currentAtlas) {
+            // Never combine timings from different batch or atlas instances.
             g_gpuBatchTimeWindows[i].discard();
             g_cpuBatchTimeWindows[i].discard();
+            discardCpuAtlasProbeWindows(i);
         }
         g_gpuBatchProfileNodes[i] = batch;
+        g_gpuBatchProfileAtlases[i] = currentAtlas;
 
         rendercore::GpuBatchMetadata metadata{};
         if (batch) {
@@ -1665,6 +1698,7 @@ void captureGpuBatchNodes(PlayLayer* layer) {
             discardGpuRegionTimingWindow(g_gpuBatchTimeWindows[i]);
             g_gpuBatchTimeWindows[i].discard();
             g_cpuBatchTimeWindows[i].discard();
+            discardCpuAtlasProbeWindows(i);
         }
         g_gpuBatchMetadata[i] = metadata;
     }
@@ -1797,9 +1831,13 @@ void recordPerformanceSample() {
     auto const rotationActions = g_rotationActionsWindow.consume();
     std::array<rendercore::GpuTimeWindowResult, rendercore::kGpuBatchProfileCapacity> gpuBatches{};
     std::array<rendercore::CpuPhaseWindowResult, rendercore::kGpuBatchProfileCapacity> cpuBatches{};
+    std::array<rendercore::CpuPhaseWindowResult, rendercore::kGpuBatchProfileCapacity> preAtlasBatches{};
+    std::array<rendercore::CpuPhaseWindowResult, rendercore::kGpuBatchProfileCapacity> atlasDrawBatches{};
     for (std::size_t i = 0; i < gpuBatches.size(); ++i) {
         gpuBatches[i] = g_gpuBatchTimeWindows[i].consume();
         cpuBatches[i] = g_cpuBatchTimeWindows[i].consume();
+        preAtlasBatches[i] = g_cpuBatchPreAtlasTimeWindows[i].consume();
+        atlasDrawBatches[i] = g_cpuAtlasDrawTimeWindows[i].consume();
     }
     auto const gpuParticle = g_gpuParticleTimeWindow.consume();
     auto const gpuShader = g_gpuShaderTimeWindow.consume();
@@ -1891,6 +1929,14 @@ void recordPerformanceSample() {
         sample.gpuBatchSampleCounts[i] = gpuBatches[i].sampleCount;
         sample.cpuBatchMs[i] = cpuBatches[i].averageMilliseconds;
         sample.cpuBatchSampleCounts[i] = cpuBatches[i].sampleCount;
+        sample.cpuBatchPreAtlasMs[i] = preAtlasBatches[i].averageMilliseconds;
+        sample.cpuBatchPreAtlasSampleCounts[i] = preAtlasBatches[i].sampleCount;
+        sample.cpuAtlasDrawMs[i] = atlasDrawBatches[i].averageMilliseconds;
+        sample.cpuAtlasDrawSampleCounts[i] = atlasDrawBatches[i].sampleCount;
+        sample.cpuAtlasDirtySamples[i] = g_cpuAtlasDirtySamples[i];
+        sample.cpuAtlasProbeSamples[i] = g_cpuAtlasProbeSamples[i];
+        g_cpuAtlasDirtySamples[i] = 0;
+        g_cpuAtlasProbeSamples[i] = 0;
     }
     sample.gpuParticleMs = gpuParticle.averageMilliseconds;
     sample.gpuParticleSampleCount = gpuParticle.sampleCount;
@@ -2147,9 +2193,19 @@ void resetPerformanceCaptureData() {
     g_renderCoreBlockers = {};
     g_batchOrderDiagnostics = {};
     discardGpuTimingWindows();
-    for (auto& window : g_cpuBatchTimeWindows) window.discard();
+    for (std::size_t i = 0; i < rendercore::kGpuBatchProfileCapacity; ++i) {
+        g_cpuBatchTimeWindows[i].discard();
+        discardCpuAtlasProbeWindows(i);
+    }
     g_gpuBatchProfileNodes.fill(nullptr);
+    g_gpuBatchProfileAtlases.fill(nullptr);
     g_gpuBatchProbeNode = nullptr;
+#if !defined(__APPLE__)
+    g_gpuBatchProbeAtlas = nullptr;
+    g_activeBatchAtlasProbe = nullptr;
+    g_batchProbeStart = {};
+    g_batchAtlasProbeAttemptedThisFrame = false;
+#endif
     g_gpuBatchMetadata.fill({});
     g_gpuBatchProfileNodeCount = 0;
     g_gpuCaptureFrameCounter = 0;
@@ -2281,6 +2337,12 @@ void updatePerformanceGraph() {
     std::array<std::uint64_t, rendercore::kGpuBatchProfileCapacity> batchSamples{};
     std::array<double, rendercore::kGpuBatchProfileCapacity> batchCpuWeightedMs{};
     std::array<std::uint64_t, rendercore::kGpuBatchProfileCapacity> batchCpuSamples{};
+    std::array<double, rendercore::kGpuBatchProfileCapacity> batchPreAtlasWeightedMs{};
+    std::array<std::uint64_t, rendercore::kGpuBatchProfileCapacity> batchPreAtlasSamples{};
+    std::array<double, rendercore::kGpuBatchProfileCapacity> batchAtlasDrawWeightedMs{};
+    std::array<std::uint64_t, rendercore::kGpuBatchProfileCapacity> batchAtlasDrawSamples{};
+    std::array<std::uint64_t, rendercore::kGpuBatchProfileCapacity> batchAtlasDirtySamples{};
+    std::array<std::uint64_t, rendercore::kGpuBatchProfileCapacity> batchAtlasProbeSamples{};
     // Aggregate retained gameplay history; a 0.5 s interval is too short
     // to produce a sample for every batch when the list contains 112 entries.
     for (std::size_t sampleOffset = 0; sampleOffset < count; ++sampleOffset) {
@@ -2303,6 +2365,20 @@ void updatePerformanceGraph() {
                 batchCpuWeightedMs[i] += cpuMilliseconds * static_cast<double>(cpuSamples);
                 batchCpuSamples[i] += cpuSamples;
             }
+            auto const preSamples = historical.cpuBatchPreAtlasSampleCounts[i];
+            auto const preMilliseconds = historical.cpuBatchPreAtlasMs[i];
+            if (preSamples > 0 && std::isfinite(preMilliseconds) && preMilliseconds > 0.0) {
+                batchPreAtlasWeightedMs[i] += preMilliseconds * static_cast<double>(preSamples);
+                batchPreAtlasSamples[i] += preSamples;
+            }
+            auto const atlasSamples = historical.cpuAtlasDrawSampleCounts[i];
+            auto const atlasMilliseconds = historical.cpuAtlasDrawMs[i];
+            if (atlasSamples > 0 && std::isfinite(atlasMilliseconds) && atlasMilliseconds > 0.0) {
+                batchAtlasDrawWeightedMs[i] += atlasMilliseconds * static_cast<double>(atlasSamples);
+                batchAtlasDrawSamples[i] += atlasSamples;
+            }
+            batchAtlasDirtySamples[i] += historical.cpuAtlasDirtySamples[i];
+            batchAtlasProbeSamples[i] += historical.cpuAtlasProbeSamples[i];
             auto const samples = historical.gpuBatchSampleCounts[i];
             auto const milliseconds = historical.gpuBatchMs[i];
             if (samples == 0 || !std::isfinite(milliseconds) || milliseconds <= 0.0)
@@ -2387,6 +2463,26 @@ void updatePerformanceGraph() {
             static_cast<unsigned long long>(batchCpuSamples[index]));
         if (written > 0) batchGpuOffset = std::min(sizeof(batchGpu) - 1,
             batchGpuOffset + static_cast<std::size_t>(written));
+        auto const preSamples = batchPreAtlasSamples[index];
+        auto const atlasSamples = batchAtlasDrawSamples[index];
+        auto const probeSamples = batchAtlasProbeSamples[index];
+        if (batchGpuOffset < sizeof(batchGpu) - 1) {
+            int phaseWritten = 0;
+            if (preSamples > 0 && atlasSamples > 0) {
+                auto const preAverage = batchPreAtlasWeightedMs[index] / static_cast<double>(preSamples);
+                auto const atlasAverage = batchAtlasDrawWeightedMs[index] / static_cast<double>(atlasSamples);
+                phaseWritten = std::snprintf(batchGpu + batchGpuOffset, sizeof(batchGpu) - batchGpuOffset,
+                    " PRE:%.3f/%llu AT:%.3f/%llu D:%llu/%llu", preAverage,
+                    static_cast<unsigned long long>(preSamples), atlasAverage,
+                    static_cast<unsigned long long>(atlasSamples),
+                    static_cast<unsigned long long>(batchAtlasDirtySamples[index]),
+                    static_cast<unsigned long long>(probeSamples));
+            } else {
+                phaseWritten = std::snprintf(batchGpu + batchGpuOffset, sizeof(batchGpu) - batchGpuOffset, " PRE/AT:N/D");
+            }
+            if (phaseWritten > 0) batchGpuOffset = std::min(sizeof(batchGpu) - 1,
+                batchGpuOffset + static_cast<std::size_t>(phaseWritten));
+        }
     }
     if (latest.gpuParticleSampleCount > 0) {
         std::snprintf(particleGpu, sizeof(particleGpu), "%.2f/%u",
@@ -3534,6 +3630,12 @@ class $modify(RenderDirector, CCDirector) {
         }
         g_gpuMeasureWholeSceneThisFrame = false;
         g_gpuBatchProbeNode = nullptr;
+#if !defined(__APPLE__)
+        g_gpuBatchProbeAtlas = nullptr;
+        g_activeBatchAtlasProbe = nullptr;
+        g_batchProbeStart = {};
+        g_batchAtlasProbeAttemptedThisFrame = false;
+#endif
         g_gpuBatchProbeAttemptedThisFrame = false;
         g_gpuParticleTimerAttemptedThisFrame = false;
         g_gpuShaderTimerAttemptedThisFrame = false;
@@ -3558,6 +3660,9 @@ class $modify(RenderDirector, CCDirector) {
                 );
                 if (g_gpuBatchProbeTarget < trackedCount) {
                     g_gpuBatchProbeNode = g_gpuBatchProfileNodes[g_gpuBatchProbeTarget];
+#if !defined(__APPLE__)
+                    g_gpuBatchProbeAtlas = g_gpuBatchProfileAtlases[g_gpuBatchProbeTarget];
+#endif
                 }
             }
         }
@@ -4077,16 +4182,56 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
             g_gpuBatchProbeAttemptedThisFrame = true;
             gpuStarted = beginGpuRegionTimer(g_gpuBatchTimeWindows[g_gpuBatchProbeTarget]);
             cpuDrawStart = std::chrono::steady_clock::now();
+#if !defined(__APPLE__)
+            g_activeBatchAtlasProbe = g_gpuBatchProbeAtlas;
+            g_batchProbeStart = cpuDrawStart;
+#endif
         }
         CCSpriteBatchNode::draw();
         if (selectedForCapture) {
             auto const cpuDrawEnd = std::chrono::steady_clock::now();
             auto const elapsedMs = std::chrono::duration<double, std::milli>(cpuDrawEnd - cpuDrawStart).count();
             g_cpuBatchTimeWindows[g_gpuBatchProbeTarget].addMilliseconds(elapsedMs);
+#if !defined(__APPLE__)
+            g_activeBatchAtlasProbe = nullptr;
+            g_batchProbeStart = {};
+#endif
         }
         if (gpuStarted) finishGpuRegionTimer(true);
     }
 };
+
+
+#if !defined(__APPLE__)
+class $modify(RenderTextureAtlas, CCTextureAtlas) {
+    void drawQuads() {
+        auto const index = static_cast<std::size_t>(g_gpuBatchProbeTarget);
+        bool const selectedForCapture =
+            g_gpuCaptureThisFrame && !g_gpuMeasureWholeSceneThisFrame
+            && g_activeBatchAtlasProbe == this
+            && reinterpret_cast<std::uintptr_t>(this) == reinterpret_cast<std::uintptr_t>(g_gpuBatchProbeAtlas)
+            && !g_batchAtlasProbeAttemptedThisFrame
+            && index < rendercore::kGpuBatchProfileCapacity;
+        if (!selectedForCapture) {
+            CCTextureAtlas::drawQuads();
+            return;
+        }
+        g_batchAtlasProbeAttemptedThisFrame = true;
+        auto const atlasStart = std::chrono::steady_clock::now();
+        if (g_batchProbeStart.time_since_epoch().count() != 0) {
+            auto const preAtlasMs = std::chrono::duration<double, std::milli>(atlasStart - g_batchProbeStart).count();
+            g_cpuBatchPreAtlasTimeWindows[index].addMilliseconds(preAtlasMs);
+        }
+        bool const vboWasDirty = this->isDirty();
+        CCTextureAtlas::drawQuads();
+        auto const atlasEnd = std::chrono::steady_clock::now();
+        auto const atlasDrawMs = std::chrono::duration<double, std::milli>(atlasEnd - atlasStart).count();
+        g_cpuAtlasDrawTimeWindows[index].addMilliseconds(atlasDrawMs);
+        if (g_cpuAtlasProbeSamples[index] != std::numeric_limits<std::uint32_t>::max()) ++g_cpuAtlasProbeSamples[index];
+        if (vboWasDirty && g_cpuAtlasDirtySamples[index] != std::numeric_limits<std::uint32_t>::max()) ++g_cpuAtlasDirtySamples[index];
+    }
+};
+#endif
 
 // ShaderLayer compatibility path:
 // setupShader(bool) is not exposed as a stable hook in the 2.2091 bindings, so this

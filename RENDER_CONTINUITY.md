@@ -1924,3 +1924,15 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - La primera ejecución de Actions falló en `tools/validate_mod.py`: la comprobación de etiquetas de Draw Divide usó `main_source` antes de su asignación (NameError en la línea 67). No llegó a compilar ni empaquetar.
 - Corrección mínima: la comprobación temprana usa `source`, el conjunto de archivos C++ ya cargado antes del bloque de validación. No cambia el runtime, manifest ni comportamiento.
 - Commit correctivo y nuevas ejecuciones de Actions pendientes. No distribuir artefactos del commit fallido.
+
+
+## Change log — v0.10.46-beta.1: perfilado PRE/AT de TextureAtlas
+
+- Padre: `866486d8b10741a7c5e83d38a42112fc68d5e9a1`; versión `v0.10.46-beta.1`.
+- Separa `PRE` desde el inicio de `CCSpriteBatchNode::draw()` hasta entrar a `CCTextureAtlas::drawQuads()`, y `AT` para la llamada nativa completa.
+- Cuenta `isDirty()` antes del draw y conserva los conteos por lote B0–B111. Elige el atlas desde el snapshot del mismo batch.
+- Descarta ventanas al cambiar identidad de lote/atlas o la carga. El hook invoca el draw nativo exactamente una vez, sin GL extra ni recorridos adicionales.
+- Se excluye de iOS por ausencia de dirección en Geode 6.1.0 / GD 2.2091.
+- `PRE` no es tiempo puro de transforms; `AT` puede contener upload/draw/espera; `isDirty()` no mide bytes. El hook añade overhead por llamada aun con captura inactiva.
+- CI y A/B físico pendientes al crear el commit; no se atribuye ganancia FPS.
+
