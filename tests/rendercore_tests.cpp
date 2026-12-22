@@ -1,4 +1,5 @@
 #include "RenderCore.hpp"
+#include "ExactOverlapDiagnostics.hpp"
 #include "RenderCapabilities.hpp"
 #include "PerformanceExtremes.hpp"
 #include "MobileRenderOptimizations.hpp"
@@ -1781,6 +1782,80 @@ void testCustomRotationGateRejectsMixedActionsAndStaleCommands() {
     assert(!rendercore::shouldProcessRotationCommand(7, 7, true));
 }
 
+rendercore::ExactOverlapQuadSample makeExactOverlapQuad(std::uintptr_t batch, std::uintptr_t atlas, std::uint32_t order) {
+    rendercore::ExactOverlapQuadSample sample{};
+    sample.batchIdentity = batch; sample.atlasIdentity = atlas; sample.drawOrder = order;
+    sample.perimeter = {{{0.f,1.f,0.f},{0.f,0.f,0.f},{1.f,0.f,0.f},{1.f,1.f,0.f}}};
+    sample.vertexAlphaOpaque = true;
+    return sample;
+}
+
+void testExactOverlapFindsOnlyLaterIdenticalGeometry() {
+    auto first = makeExactOverlapQuad(1,2,4); auto second = makeExactOverlapQuad(1,2,9);
+    std::reverse(second.perimeter.begin(), second.perimeter.end());
+    std::vector<rendercore::ExactOverlapQuadSample> samples{first,second};
+    auto const report = rendercore::analyzeExactOverlapQuads(samples);
+    assert(report.scannedQuads==2 && report.validQuads==2 && report.duplicateGroups==1);
+    assert(report.geometryHiddenQuads==1 && report.safeHiddenQuads==0);
+    assert(report.blockedTextureAlpha==1);
+}
+
+void testExactOverlapSeparatesDifferentBatches() {
+    std::vector<rendercore::ExactOverlapQuadSample> samples{makeExactOverlapQuad(1,3,1),makeExactOverlapQuad(2,3,2)};
+    auto const report=rendercore::analyzeExactOverlapQuads(samples);
+    assert(report.duplicateGroups==0 && report.geometryHiddenQuads==0);
+}
+
+void testExactOverlapSeparatesDifferentAtlases() {
+    std::vector<rendercore::ExactOverlapQuadSample> samples{makeExactOverlapQuad(1,3,1),makeExactOverlapQuad(1,4,2)};
+    auto const report=rendercore::analyzeExactOverlapQuads(samples);
+    assert(report.duplicateGroups==0);
+}
+
+void testExactOverlapRequiresBitExactCoordinates() {
+    auto first=makeExactOverlapQuad(1,3,1); auto second=makeExactOverlapQuad(1,3,2);
+    second.perimeter[2].x=std::nextafter(1.f,2.f);
+    std::vector<rendercore::ExactOverlapQuadSample> samples{first,second};
+    assert(rendercore::analyzeExactOverlapQuads(samples).duplicateGroups==0);
+}
+
+void testExactOverlapRejectsDegenerateAndNonConvexGeometry() {
+    auto degenerate=makeExactOverlapQuad(1,3,1); degenerate.perimeter[3]=degenerate.perimeter[2];
+    auto nonConvex=makeExactOverlapQuad(1,3,2);
+    nonConvex.perimeter={{{0.f,1.f,0.f},{0.f,0.f,0.f},{0.25f,0.25f,0.f},{1.f,1.f,0.f}}};
+    std::vector<rendercore::ExactOverlapQuadSample> samples{degenerate,nonConvex};
+    auto const report=rendercore::analyzeExactOverlapQuads(samples);
+    assert(report.validQuads==0 && report.rejectedGeometry==2);
+}
+
+void testExactOverlapRejectsNonFiniteGeometry() {
+    auto invalid=makeExactOverlapQuad(1,3,1); invalid.perimeter[2].x=std::numeric_limits<float>::quiet_NaN();
+    std::vector<rendercore::ExactOverlapQuadSample> samples{invalid};
+    auto const report=rendercore::analyzeExactOverlapQuads(samples);
+    assert(report.validQuads==0 && report.rejectedGeometry==1);
+}
+
+void testExactOverlapProvesOnlyWhenEveryRenderConditionIsKnown() {
+    auto first=makeExactOverlapQuad(1,3,1); auto second=makeExactOverlapQuad(1,3,2);
+    for(auto* item : {&first,&second}) { item->textureAlphaKnownOpaque=true; item->shaderBlendKnownOpaque=true; item->clipStateKnownEquivalent=true; item->stableForFrame=true; }
+    std::vector<rendercore::ExactOverlapQuadSample> samples{first,second};
+    auto const report=rendercore::analyzeExactOverlapQuads(samples);
+    assert(report.geometryHiddenQuads==1 && report.safeHiddenQuads==1);
+}
+
+void testExactOverlapRejectsTranslucentVertexAlpha() {
+    auto first=makeExactOverlapQuad(1,3,1); auto second=makeExactOverlapQuad(1,3,2); second.vertexAlphaOpaque=false;
+    std::vector<rendercore::ExactOverlapQuadSample> samples{first,second};
+    auto const report=rendercore::analyzeExactOverlapQuads(samples);
+    assert(report.geometryHiddenQuads==1 && report.safeHiddenQuads==0 && report.blockedVertexAlpha==1);
+}
+
+void testExactOverlapRejectsAmbiguousAtlasOrder() {
+    std::vector<rendercore::ExactOverlapQuadSample> samples{makeExactOverlapQuad(1,3,7),makeExactOverlapQuad(1,3,7)};
+    auto const report=rendercore::analyzeExactOverlapQuads(samples);
+    assert(report.duplicateGroups==1 && report.ambiguousOrderGroups==1 && report.geometryHiddenQuads==0);
+}
+
 int main() {
 
     testCompatibleAdjacentBatchesMerge();
@@ -1919,6 +1994,15 @@ int main() {
     testCustomMoveApplyGatePreservesForcedZeroDelta();
     testCustomRotationGateRejectsMixedActionsAndStaleCommands();
     testParticleCullDiagnosticsIdentifiesDominantReason();
-    std::cout << "Render platform-neutral tests passed (136 cases).\n";
+    testExactOverlapFindsOnlyLaterIdenticalGeometry();
+    testExactOverlapSeparatesDifferentBatches();
+    testExactOverlapSeparatesDifferentAtlases();
+    testExactOverlapRequiresBitExactCoordinates();
+    testExactOverlapRejectsDegenerateAndNonConvexGeometry();
+    testExactOverlapRejectsNonFiniteGeometry();
+    testExactOverlapProvesOnlyWhenEveryRenderConditionIsKnown();
+    testExactOverlapRejectsTranslucentVertexAlpha();
+    testExactOverlapRejectsAmbiguousAtlasOrder();
+    std::cout << "Render platform-neutral tests passed (145 cases).\n";
     return 0;
 }

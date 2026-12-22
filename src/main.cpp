@@ -66,6 +66,7 @@
 #include <thread>
 #include <utility>
 #include "renderer/RenderCore.hpp"
+#include "renderer/ExactOverlapDiagnostics.hpp"
 #include "renderer/PerformanceExtremes.hpp"
 #include "renderer/MobileRenderOptimizations.hpp"
 #include "renderer/DisplaySyncPlanner.hpp"
@@ -302,6 +303,9 @@ std::uint32_t g_renderCoreCandidateDraws = 0;
 std::uint32_t g_renderCoreMergeSavings = 0;
 std::array<std::uint32_t, rendercore::kMergeBlockerCount> g_renderCoreBlockers{};
 rendercore::BatchOrderDiagnostics g_batchOrderDiagnostics{};
+rendercore::ExactOverlapReport g_exactOverlapReport{};
+std::uint64_t g_exactOverlapScanCursor = 0;
+constexpr std::uint32_t kExactOverlapScanBudget = 8192;
 rendercore::GlesCapabilities g_glesCapabilities{};
 std::chrono::steady_clock::time_point g_nextGlesProbe{};
 rendercore::GpuTimeWindow g_gpuTimeWindow{};
@@ -1968,6 +1972,104 @@ void captureNativeRenderStats(PlayLayer* layer) {
     g_batchOrderDiagnostics = orderTrace.diagnostics();
 }
 
+#if !defined(__APPLE__)
+void captureExactOverlapDiagnostics(PlayLayer* layer) {
+    struct AtlasSpan {
+        CCSpriteBatchNode* batch = nullptr;
+        CCTextureAtlas* atlas = nullptr;
+        std::uint64_t first = 0;
+        std::uint32_t count = 0;
+    };
+
+    std::vector<AtlasSpan> spans;
+    if (!layer || !layer->m_batchNodes) {
+        g_exactOverlapReport = {};
+        return;
+    }
+
+    auto const batchCount = layer->m_batchNodes->count();
+    spans.reserve(batchCount);
+    std::uint64_t totalQuads = 0;
+    std::uint32_t dirtyAtlases = 0;
+    for (unsigned int i = 0; i < batchCount; ++i) {
+        auto* batch = static_cast<CCSpriteBatchNode*>(
+            layer->m_batchNodes->objectAtIndex(i)
+        );
+        if (!batch || !batch->isVisible()) continue;
+        auto* atlas = batch->getTextureAtlas();
+        if (!atlas || !atlas->m_pQuads || !batch->getTexture()) continue;
+        if (atlas->isDirty()) {
+            if (dirtyAtlases < std::numeric_limits<std::uint32_t>::max()) ++dirtyAtlases;
+            continue;
+        }
+        auto const count = static_cast<std::uint32_t>(atlas->getTotalQuads());
+        if (count == 0) continue;
+        spans.push_back({batch, atlas, totalQuads, count});
+        totalQuads += count;
+    }
+
+    if (totalQuads == 0) {
+        g_exactOverlapReport = {};
+        g_exactOverlapReport.skippedDirtyAtlases = dirtyAtlases;
+        return;
+    }
+
+    auto const scanCount = std::min<std::uint64_t>(
+        totalQuads, kExactOverlapScanBudget
+    );
+    auto const start = g_exactOverlapScanCursor % totalQuads;
+    std::vector<rendercore::ExactOverlapQuadSample> samples;
+    samples.reserve(static_cast<std::size_t>(scanCount));
+
+    auto appendRange = [&](std::uint64_t rangeStart, std::uint64_t rangeEnd) {
+        for (auto const& span : spans) {
+            auto const spanEnd = span.first + span.count;
+            auto const first = std::max(rangeStart, span.first);
+            auto const last = std::min(rangeEnd, spanEnd);
+            if (first >= last) continue;
+
+            for (auto flat = first; flat < last; ++flat) {
+                auto const index = static_cast<std::uint32_t>(flat - span.first);
+                auto const& quad = span.atlas->m_pQuads[index];
+                rendercore::ExactOverlapQuadSample sample{};
+                sample.batchIdentity = reinterpret_cast<std::uintptr_t>(span.batch);
+                sample.atlasIdentity = reinterpret_cast<std::uintptr_t>(span.atlas);
+                sample.drawOrder = index;
+                sample.perimeter = {{
+                    {quad.tl.vertices.x, quad.tl.vertices.y, quad.tl.vertices.z},
+                    {quad.bl.vertices.x, quad.bl.vertices.y, quad.bl.vertices.z},
+                    {quad.br.vertices.x, quad.br.vertices.y, quad.br.vertices.z},
+                    {quad.tr.vertices.x, quad.tr.vertices.y, quad.tr.vertices.z}
+                }};
+                sample.vertexAlphaOpaque =
+                    quad.tl.colors.a == 255
+                    && quad.bl.colors.a == 255
+                    && quad.br.colors.a == 255
+                    && quad.tr.colors.a == 255;
+
+                // Phase 1 never infers texture opacity or render-state equivalence.
+                sample.textureAlphaKnownOpaque = false;
+                sample.shaderBlendKnownOpaque = false;
+                sample.clipStateKnownEquivalent = false;
+                sample.stableForFrame = false;
+                samples.push_back(sample);
+            }
+        }
+    };
+
+    auto const firstSegment = std::min(scanCount, totalQuads - start);
+    appendRange(start, start + firstSegment);
+    if (firstSegment < scanCount) {
+        appendRange(0, scanCount - firstSegment);
+    }
+
+    g_exactOverlapReport = rendercore::analyzeExactOverlapQuads(
+        samples, totalQuads, dirtyAtlases, totalQuads > scanCount
+    );
+    g_exactOverlapScanCursor = totalQuads > scanCount
+        ? (start + scanCount) % totalQuads : 0;
+}
+#endif
 void recordPerformanceSample() {
     auto const gpuScene = g_gpuTimeWindow.consume();
     auto const moveActions = g_moveActionsWindow.consume();
@@ -2155,6 +2257,9 @@ void updateFpsCounter(
             if (Mod::get()
                 && Mod::get()->getSettingValue<bool>("renderer-shadow-analysis")) {
                 captureNativeRenderStats(PlayLayer::get());
+#if !defined(__APPLE__)
+                captureExactOverlapDiagnostics(PlayLayer::get());
+#endif
             }
             recordPerformanceSample();
         }
@@ -2366,10 +2471,32 @@ void togglePerformanceCapture() {
     if (g_performanceCaptureEnabled) {
         if (g_captureFramesSinceSample > 0) recordPerformanceSample();
         g_performanceCaptureEnabled = false;
+#if !defined(__APPLE__)
+        log::info(
+            "Render exact-overlap diagnostics: scanned {}/{} clean quads; {} exact geometry groups; {} earlier quads have a later identical quad; {} proven safe (no culling active); blockers vertex-alpha {}, texture-alpha {}, shader/blend {}, clip {}, dynamic {}; truncated={}, unscanned={}, dirty atlases {}",
+            g_exactOverlapReport.scannedQuads,
+            g_exactOverlapReport.availableQuads,
+            g_exactOverlapReport.duplicateGroups,
+            g_exactOverlapReport.geometryHiddenQuads,
+            g_exactOverlapReport.safeHiddenQuads,
+            g_exactOverlapReport.blockedVertexAlpha,
+            g_exactOverlapReport.blockedTextureAlpha,
+            g_exactOverlapReport.blockedShaderBlend,
+            g_exactOverlapReport.blockedClipState,
+            g_exactOverlapReport.blockedDynamicState,
+            g_exactOverlapReport.scanTruncated,
+            g_exactOverlapReport.unscannedQuads,
+            g_exactOverlapReport.skippedDirtyAtlases
+        );
+#endif
         g_gpuTimerResetPending = true;
     }
     else {
         resetPerformanceCaptureData();
+#if !defined(__APPLE__)
+        g_exactOverlapReport = {};
+        g_exactOverlapScanCursor = 0;
+#endif
         g_performanceCaptureEnabled = true;
     }
     updatePerformanceGraph();

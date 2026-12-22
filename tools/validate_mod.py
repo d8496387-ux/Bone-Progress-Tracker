@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / "mod.json").read_text(encoding="utf-8"))
 version = manifest.get("version", "")
-CRASH_CONTAINMENT_BUILD = version == "v0.10.56-beta.2"
+CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1"}
 if not re.fullmatch(r"v\d+\.\d+\.\d+(-(alpha|beta|prerelease)(\.\d+)?)?", version):
     raise SystemExit(f"Invalid Geode version: {version!r}")
 if manifest.get("id") != "damian.render" or manifest.get("name") != "Render":
@@ -246,7 +246,7 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (136 cases)." not in tests_source:
+if "Render platform-neutral tests passed (145 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 
 
@@ -483,7 +483,7 @@ if ("testMaximumPowerPresetsReduceParticleAndShaderWork();" not in tests_source
     raise SystemExit("Maximum-power tiered particle/shader policy regression test is missing")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (136 cases)." not in tests_source:
+if "Render platform-neutral tests passed (145 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
@@ -780,6 +780,23 @@ if not (main_graph_position >= 0 and 0 <= cull_graph_position < visibility_graph
     raise SystemExit("Particle cull graph label must be a separate block before the visibility row")
 if main_source.count("bool const gpuTimerStarted = beginGpuFrameTimer();") != 1:
     raise SystemExit("The Director must declare exactly one whole-scene GPU timer per frame")
+
+exact_overlap_header = (ROOT / "src/renderer/ExactOverlapDiagnostics.hpp").read_text(encoding="utf-8")
+for marker in ("analyzeExactOverlapQuads(", "validConvexPerimeter(", "textureAlphaKnownOpaque", "shaderBlendKnownOpaque", "clipStateKnownEquivalent", "stableForFrame", "safeHiddenQuads", "ambiguousOrderGroups"):
+    if marker not in exact_overlap_header: raise SystemExit(f"Exact-overlap proof gate missing: {marker}")
+for test_name in ("testExactOverlapFindsOnlyLaterIdenticalGeometry","testExactOverlapSeparatesDifferentBatches","testExactOverlapSeparatesDifferentAtlases","testExactOverlapRequiresBitExactCoordinates","testExactOverlapRejectsDegenerateAndNonConvexGeometry","testExactOverlapRejectsNonFiniteGeometry","testExactOverlapProvesOnlyWhenEveryRenderConditionIsKnown","testExactOverlapRejectsTranslucentVertexAlpha","testExactOverlapRejectsAmbiguousAtlasOrder"):
+    if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source: raise SystemExit(f"Exact-overlap test missing or unregistered: {test_name}")
+capture_start = main_source.find("void captureExactOverlapDiagnostics(")
+capture_end = main_source.find("void recordPerformanceSample()", capture_start)
+capture_source = main_source[capture_start:capture_end]
+if (capture_start < 0 or capture_end <= capture_start or "kExactOverlapScanBudget = 8192" not in main_source
+    or "captureExactOverlapDiagnostics(PlayLayer::get());" not in main_source
+    or "sample.textureAlphaKnownOpaque = false;" not in capture_source
+    or "sample.shaderBlendKnownOpaque = false;" not in capture_source
+    or "sample.clipStateKnownEquivalent = false;" not in capture_source
+    or "sample.stableForFrame = false;" not in capture_source
+    or "setVisible(false)" in capture_source):
+    raise SystemExit("Exact-overlap phase 1 must be bounded, diagnostic-only and fail closed")
 
 print(f"{version}")
 print(f"Validated {len(settings)} settings; Android ARM64 + Windows x64 metadata and platform guards are consistent.", file=sys.stderr)
