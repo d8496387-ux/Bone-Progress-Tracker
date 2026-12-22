@@ -318,3 +318,8 @@ La nueva ruta opcional transforma el conjunto de quads supervivientes en un úni
 La actualización parcial del atlas utiliza el rango min/max de updateQuad, conservando el VBO/EBO original. Estructura, resize, acceso bruto o cualquier identidad/contexto dudoso obligan al upload completo. El rango solo se sube en builds GLES/GL no-VAO/no-triangle-strip, gameplay y si cubre <=75% de quads. Debido a posibles sincronizaciones de glBufferSubData con frames previos, está desactivado por defecto.
 
 El culling por quad proyecta los cuatro vértices de cada quad a clip-space usando la matriz real del batch. Eliminar solo cuando todo el bounding box queda fuera de pantalla con margen de 2%; no se culla con datos no finitos, w<=0, shader custom, grid ni sorting manual. El MVP entra en la caché para rehacer el listado al cambiar la cámara. Ambos toggles son independientes y opt-in. 120 pruebas host; A/B pendiente.
+
+
+## v0.10.54-beta.1 — compute GPU en slots fijos
+
+Render incorpora una tercera ruta para el mismo test screen-space: compute shader con un invocation por quad, SSBO de vértices y salida de índices en slots deterministas. Para no cambiar el blending, no usa atomic append ni compaction prefix-sum; deja el índice original por quad o repite el primer índice seis veces para producir área cero. No altera atlas, UV, color, Z, blend o física y no requiere readback CPU. GLES 3.1+ / GL 4.3+ únicamente; iOS y otros contextos caen al CPU/native. Off por defecto, caché de buffers para 8 atlas; resultados en hardware aún no medidos.
