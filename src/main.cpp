@@ -150,6 +150,7 @@ struct BatchQuadFilterCacheEntry {
 };
 std::array<BatchQuadFilterCacheEntry, kBatchQuadFilterCacheCapacity> g_batchQuadFilterCache{};
 std::uintptr_t g_batchQuadFilterContextIdentity = 0;
+CCGLProgram* g_batchQuadFilterStockProgram = nullptr;
 bool g_batchQuadFilterContextFaulted = false;
 #endif
 #if !defined(__APPLE__)
@@ -4323,10 +4324,13 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
             && atlas->m_pBuffersVBO[1] != 0
             && !this->m_bManualSortAllChildrenDirty
             && this->getGrid() == nullptr) {
-            auto* shaderCache = CCShaderCache::sharedShaderCache();
-            auto* stockProgram = shaderCache
-                ? shaderCache->programForKey(kCCShader_PositionTextureColor)
-                : nullptr;
+            if (!g_batchQuadFilterStockProgram) {
+                auto* shaderCache = CCShaderCache::sharedShaderCache();
+                g_batchQuadFilterStockProgram = shaderCache
+                    ? shaderCache->programForKey(kCCShader_PositionTextureColor)
+                    : nullptr;
+            }
+            auto* stockProgram = g_batchQuadFilterStockProgram;
             auto* currentProgram = this->getShaderProgram();
 
             if (stockProgram && currentProgram == stockProgram) {
@@ -5127,6 +5131,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
 #if !defined(__APPLE__)
         g_batchQuadFilterCache.fill({});
         g_batchQuadFilterContextIdentity = 0;
+        g_batchQuadFilterStockProgram = nullptr;
         g_batchQuadFilterContextFaulted = false;
 #endif
         detectRenderDevice();
