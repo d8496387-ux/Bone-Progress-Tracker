@@ -338,3 +338,25 @@ El culling por quad proyecta los cuatro vértices de cada quad a clip-space usan
 ## v0.10.54-beta.1 — compute GPU en slots fijos
 
 Render incorpora una tercera ruta para el mismo test screen-space: compute shader con un invocation por quad, SSBO de vértices y salida de índices en slots deterministas. Para no cambiar el blending, no usa atomic append ni compaction prefix-sum; deja el índice original por quad o repite el primer índice seis veces para producir área cero. No altera atlas, UV, color, Z, blend o física y no requiere readback CPU. GLES 3.1+ / GL 4.3+ únicamente; iOS y otros contextos caen al CPU/native. Off por defecto, caché de buffers para 8 atlas; resultados en hardware aún no medidos.
+
+
+## Laggy Wave 2 — objeto duplicado, geometría y batches (2026-12-22)
+
+El archivo `Laggy Wave 2.gdlvl` contiene 473,691 objetos, 49 IDs y 5,916 coordenadas X/Y distintas. Se identifican 461,783 registros exactos repetidos (97.486%). Los IDs 1, 289, 8 y 291 suman 381,333 objetos (~80.5%). La tabla y las variaciones de sus propiedades están en `RENDER_LEVEL_ANALYSIS_2026-12-22.md`.
+
+### Por qué no deduplicar GameObjects
+
+- Una instancia igual en el archivo no es una referencia compartida a un mismo objeto del motor. Cada instancia puede contribuir al recorrido de escena, blending, orden Z, visibilidad, grupos, triggers y colisiones.
+- Los cuatro IDs principales presentan múltiples variantes serializadas, especialmente flips, rotación, canal de color y metadatos de editor/grupo. La igualdad de ID no es identidad de geometría/render state.
+- Solo 2,299 runs consecutivos contienen 5,297 registros. La mayoría de los registros repetidos no son contiguos; una compactación local en el parser tampoco reduce el coste de las instancias que el motor ya creó.
+- Las propiedades de escala 32/128/129 no están serializadas para esos cuatro IDs en este nivel; no asumir escalas distintas ni inyectar valores.
+
+### Reutilización segura de datos
+
+La única hipótesis que debe investigarse primero es reutilizar datos inmutables de plantilla (por ejemplo, la región de atlas/UV o topología local de quad) y mantener por instancia sus vértices transformados, color, alpha, Z, visibilidad y objeto de colisión. No compartir ni sobrescribir los slots de atlas de las instancias. Cocos ya agrupa sprites compatibles por nodo de batch/atlas; el recuento de IDs del archivo no corresponde al número de draw calls.
+
+### Draw calls y siguiente paso
+
+No combinar lotes por ID. Cualquier reducción real debe conservar secuencia nativa y solo puede considerar entradas adyacentes con estado completo compatible: atlas/textura, shader, blend, parent/grid, transform, cámara, vertex-Z y Z-order. RenderCore sigue siendo un planner sombra y no debe presentarse como reducción real de GL draws. La siguiente evidencia necesaria es una correlación en gameplay entre IDs/objetos cargados y metadatos B0–B111 del batch, más APA/Adreno para separar CPU submit, vertex, fragment y ancho de banda.
+
+**Estado:** herramienta de análisis y pruebas host añadidas en la rama experimental; ningún hook de atlas ni draw custom reactivado. La prueba en el teléfono afectado para beta.2 sigue siendo la puerta previa a cualquier reactivación.
