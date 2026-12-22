@@ -3903,9 +3903,11 @@ public:
     }
     void setBatchNode(CCSpriteBatchNode* batchNode) {
         CCSprite::setBatchNode(batchNode);
-        // Cocos may call setBatchNode before it attaches the sprite's parent.
-        // The node remains dirty until a later traversal; do not walk ancestors here.
-        m_fields->subtree.resetForPrime();
+        // Avoid allocating per-sprite tracker fields while the optimization is off.
+        // When enabled, the one-time PlayLayer priming pass initializes every descendant.
+        if (g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted) {
+            m_fields->subtree.resetForPrime();
+        }
     }
 
     void addChild(CCNode* child) {

@@ -528,3 +528,6 @@ El primer intento de hook a `CCSprite::setDirty(bool)` no compila: la generació
 La instrumentación de mutaciones también cubre la jerarquía del sprite: `addChild`, `removeChild`, `removeAllChildrenWithCleanup` y `reorderChild`. En Cocos 2.2.6, un hijo puede pasar por `setBatchNode()` antes de que `CCNode::addChild()` lo conecte al parent; por eso el hook de attach reinicia el tracker sin recorrer ancestros, y el hook de addChild marca el padre solo después de que el vínculo está establecido.
 
 El wrapper nativo de `CCSprite::updateTransform()` lee `m_bRecursiveDirty` antes de que la implementación nativa lo limpie. Si está activo, aumenta un guard de profundidad; el hook de `CCNode::updateTransform()` no poda durante esa recursión y limpia cada tracker que atraviesa. Esto deja que cualquier subárbol marcado recursivamente se actualice íntegro en el mismo frame.
+
+
+Se evita reservar `m_fields` por cada sprite mientras la optimización está desactivada: `setBatchNode()` solo reinicia el estado si el ajuste está activo. La activación posterior inicializa todos los descendientes en el priming de una sola vez.

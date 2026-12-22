@@ -1887,3 +1887,8 @@ Cambio opt-in:
 Riesgo principal: un camino de mutación que omita el marcado virtual `setDirty(true)`, o una clase derivada con `updateTransform` que no delegue a CCSprite, podría invalidar el supuesto de rama limpia. Por eso la opción permanece experimental y OFF por defecto. La primera prueba debe revisar sprites animados, movimiento de grupos, triggers, visibilidad, color/alpha, portales, cámara, partículas y Platformer.
 
 CI y pruebas host pendientes para el commit de esta versión. No se afirma ganancia de FPS hasta prueba A/B en Xiaomi.
+
+
+### Ajuste de coste en modo desactivado
+
+`setBatchNode()` no accede a `m_fields` cuando `skip-clean-sprite-subtrees=false`. La reserva del tracker queda diferida hasta el priming opt-in del PlayLayer; el modo normal no crea esos campos por cada sprite solo por entrar en un nivel.

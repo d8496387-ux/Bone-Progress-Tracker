@@ -548,8 +548,9 @@ if ("void updateTransform() {" not in main_source
     or "if (g_spriteForceTraversalDepth == 0" not in main_source):
     raise SystemExit("Dirty-recursive frames must force complete native descendant traversal")
 if ("m_fields->subtree.resetForPrime();" not in main_source
+    or "if (g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted) {\n            m_fields->subtree.resetForPrime();\n        }" not in main_source
     or "markDirtyIfEnabled();" not in main_source):
-    raise SystemExit("Sprite attach/detach and public mutators must update the subtree cache")
+    raise SystemExit("Sprite tracker must allocate lazily only when the optimization is enabled")
 
 
 if main_source.count("void updateTransform() {") < 2:
