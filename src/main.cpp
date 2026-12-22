@@ -33,6 +33,9 @@
 #endif
 #include <Geode/modify/ShaderLayer.hpp>
 #include <Geode/cocos/misc_nodes/CCRenderTexture.h>
+#include <Geode/cocos/kazmath/include/kazmath/GL/matrix.h>
+#include <Geode/cocos/kazmath/include/kazmath/mat4.h>
+
 #if defined(__ANDROID__)
 #include <GLES2/gl2.h>
 #include <EGL/egl.h>
@@ -77,6 +80,8 @@
 #include "renderer/DirtySubtreeGate.hpp"
 #include "renderer/CleanBatchSpriteFastPath.hpp"
 #include "renderer/BatchQuadRunFilter.hpp"
+#include "renderer/AtlasDirtyRange.hpp"
+#include "renderer/QuadClipCull.hpp"
 #include <vector>
 
 using namespace geode::prelude;
@@ -130,6 +135,8 @@ bool g_confirmedDrawDivideEnabled = false;
 #if !defined(__APPLE__)
 bool g_cachedBatchQuadFilter = false;
 bool g_cachedCompactAtlasDraw = false;
+bool g_cachedPartialAtlasUpload = false;
+bool g_cachedScreenQuadCull = false;
 constexpr std::size_t kBatchQuadFilterCacheCapacity = 256;
 constexpr std::size_t kCompactAtlasIndexCacheCapacity = 8;
 struct BatchQuadFilterCacheEntry {
@@ -155,9 +162,160 @@ struct BatchQuadFilterCacheEntry {
     bool enabled = false;
 };
 std::array<BatchQuadFilterCacheEntry, kBatchQuadFilterCacheCapacity> g_batchQuadFilterCache{};
+constexpr std::size_t kAtlasDirtyRangeCacheCapacity = 256;
+struct AtlasDirtyRangeCacheEntry {
+    CCTextureAtlas* atlas = nullptr;
+    rendercore::AtlasDirtyRangeTracker tracker{};
+};
+std::array<AtlasDirtyRangeCacheEntry, kAtlasDirtyRangeCacheCapacity> g_atlasDirtyRangeCache{};
 std::uintptr_t g_batchQuadFilterContextIdentity = 0;
 CCGLProgram* g_batchQuadFilterStockProgram = nullptr;
 bool g_batchQuadFilterContextFaulted = false;
+
+rendercore::AtlasBufferIdentity atlasBufferIdentity(
+    CCTextureAtlas* atlas, std::uintptr_t context
+) noexcept {
+    if (!atlas) return {};
+    return {
+        reinterpret_cast<std::uintptr_t>(atlas),
+        reinterpret_cast<std::uintptr_t>(atlas->m_pQuads),
+        context,
+        atlas->getTotalQuads(),
+        atlas->getCapacity(),
+        static_cast<std::uint32_t>(atlas->m_pBuffersVBO[0])
+    };
+}
+
+AtlasDirtyRangeCacheEntry& atlasDirtyRangeEntry(CCTextureAtlas* atlas) noexcept {
+    auto const address = reinterpret_cast<std::uintptr_t>(atlas);
+    auto const index = ((address >> 4u) ^ (address >> 13u) ^ (address >> 21u))
+        % kAtlasDirtyRangeCacheCapacity;
+    auto& entry = g_atlasDirtyRangeCache[index];
+    if (entry.atlas != atlas) {
+        entry = {};
+        entry.atlas = atlas;
+    }
+    return entry;
+}
+
+void invalidateAtlasDirtyRange(CCTextureAtlas* atlas) noexcept {
+    if (atlas) atlasDirtyRangeEntry(atlas).tracker.markStructuralMutation();
+}
+
+void markAtlasRawQuadAccess(CCTextureAtlas* atlas) noexcept {
+    if (atlas) atlasDirtyRangeEntry(atlas).tracker.markRawAccess();
+}
+
+void noteAtlasQuadUpdate(CCTextureAtlas* atlas, unsigned int index) noexcept {
+    if (!atlas) return;
+    auto const identity = atlasBufferIdentity(atlas, 0);
+    atlasDirtyRangeEntry(atlas).tracker.noteQuadUpdate(identity, index);
+}
+
+bool uploadTrackedAtlasDirtyRange(CCTextureAtlas* atlas) noexcept {
+#if !CC_TEXTURE_ATLAS_USE_VAO && !CC_TEXTURE_ATLAS_USE_TRIANGLE_STRIP
+    if (!g_cachedPartialAtlasUpload || !atlas || !atlas->isDirty()
+        || !atlas->m_pQuads || atlas->getTotalQuads() == 0
+        || atlas->getTotalQuads() > atlas->getCapacity()
+        || atlas->m_pBuffersVBO[0] == 0) {
+        return false;
+    }
+
+    auto& entry = atlasDirtyRangeEntry(atlas);
+    auto const identity = atlasBufferIdentity(atlas, currentDrawDivideContextIdentity());
+    auto const plan = entry.tracker.planPartialUpload(identity, 75);
+    if (!plan.partial || plan.firstQuad >= identity.totalQuads
+        || plan.quadCount == 0
+        || plan.quadCount > identity.totalQuads - plan.firstQuad) {
+        return false;
+    }
+
+    auto constexpr quadBytes = sizeof(ccV3F_C4B_T2F_Quad);
+    auto const byteOffset = static_cast<std::size_t>(plan.firstQuad) * quadBytes;
+    auto const byteCount = static_cast<std::size_t>(plan.quadCount) * quadBytes;
+    if (byteOffset > static_cast<std::size_t>(std::numeric_limits<GLintptr>::max())
+        || byteCount > static_cast<std::size_t>(std::numeric_limits<GLsizeiptr>::max())) {
+        return false;
+    }
+
+    GLint previousArrayBuffer = 0;
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &previousArrayBuffer);
+    glBindBuffer(GL_ARRAY_BUFFER, atlas->m_pBuffersVBO[0]);
+    glBufferSubData(
+        GL_ARRAY_BUFFER,
+        static_cast<GLintptr>(byteOffset),
+        static_cast<GLsizeiptr>(byteCount),
+        atlas->m_pQuads + plan.firstQuad
+    );
+    glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(previousArrayBuffer));
+
+    atlas->setDirty(false);
+    entry.tracker.completePartialUpload();
+    return true;
+#else
+    (void)atlas;
+    return false;
+#endif
+}
+
+bool currentBatchClipMvp(std::array<float, 16>& out) noexcept {
+    kmMat4 projection{};
+    kmMat4 modelView{};
+    kmMat4 combined{};
+    kmGLGetMatrix(KM_GL_PROJECTION, &projection);
+    kmGLGetMatrix(KM_GL_MODELVIEW, &modelView);
+    kmMat4Multiply(&combined, &projection, &modelView);
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        auto const value = static_cast<float>(combined.mat[i]);
+        if (!std::isfinite(value)) return false;
+        out[i] = value;
+    }
+    return true;
+}
+
+bool batchQuadIsDiscardable(
+    CCTextureAtlas* atlas,
+    std::uint32_t index,
+    bool screenCull,
+    std::array<float, 16> const& mvp
+) noexcept {
+    if (!atlas || !atlas->m_pQuads || index >= atlas->getTotalQuads()) return false;
+    auto const& quad = atlas->m_pQuads[index];
+    auto const& tl = quad.tl.vertices;
+    auto const& bl = quad.bl.vertices;
+    auto const& tr = quad.tr.vertices;
+    auto const& br = quad.br.vertices;
+    auto const toPosition = [](auto const& vertex) {
+        return rendercore::BatchQuadPosition{
+            static_cast<double>(vertex.x),
+            static_cast<double>(vertex.y),
+            static_cast<double>(vertex.z)
+        };
+    };
+    if (rendercore::isDegenerateBatchQuad(
+        toPosition(tl), toPosition(bl), toPosition(tr), toPosition(br))) {
+        return true;
+    }
+    if (!screenCull) return false;
+
+    std::array<rendercore::QuadClipPosition, 4> clip{};
+    auto project = [&mvp](auto const& vertex) {
+        auto const x = static_cast<double>(vertex.x);
+        auto const y = static_cast<double>(vertex.y);
+        auto const z = static_cast<double>(vertex.z);
+        return rendercore::QuadClipPosition{
+            mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12],
+            mvp[1] * x + mvp[5] * y + mvp[9] * z + mvp[13],
+            mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15]
+        };
+    };
+    clip[0] = project(tl);
+    clip[1] = project(bl);
+    clip[2] = project(tr);
+    clip[3] = project(br);
+    return rendercore::isQuadFullyOutsideClip(clip, 0.02);
+}
+
 #endif
 #if !defined(__APPLE__)
 std::string g_drawDivideConfirmedVersion;
@@ -1144,7 +1302,10 @@ void refreshRuntimeSettings() {
 #if !defined(__APPLE__)
         g_cachedBatchQuadFilter = false;
         g_cachedCompactAtlasDraw = false;
+        g_cachedPartialAtlasUpload = false;
+        g_cachedScreenQuadCull = false;
         g_batchQuadFilterCache.fill({});
+        g_atlasDirtyRangeCache.fill({});
 #endif
         g_cachedSkipCleanSpriteSubtrees = false;
         g_spriteSubtreePrimePending = false;
@@ -1175,8 +1336,12 @@ void refreshRuntimeSettings() {
     g_cachedCompactAtlasDraw =
         mod->getSettingValue<bool>("experimental-compact-atlas-draw")
         && !g_batchQuadFilterContextFaulted;
+    g_cachedPartialAtlasUpload =
+        mod->getSettingValue<bool>("experimental-partial-atlas-upload");
+    g_cachedScreenQuadCull =
+        mod->getSettingValue<bool>("experimental-screen-quad-culling");
     g_cachedBatchQuadFilter =
-        (maximumPowerMode || g_cachedCompactAtlasDraw)
+        (maximumPowerMode || g_cachedCompactAtlasDraw || g_cachedScreenQuadCull)
         && !g_batchQuadFilterContextFaulted;
     if (!g_cachedBatchQuadFilter || !wasBatchQuadFilterEnabled
         || wasCompactAtlasDrawEnabled != g_cachedCompactAtlasDraw) {
