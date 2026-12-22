@@ -17,6 +17,8 @@
 #include <Geode/cocos/textures/CCTexture2D.h>
 #include <Geode/cocos/include/ccMacros.h>
 #include <Geode/cocos/shaders/ccGLStateCache.h>
+#include <Geode/cocos/shaders/CCShaderCache.h>
+#include <Geode/cocos/shaders/CCGLProgram.h>
 #include <Geode/cocos/support/CCProfiling.h>
 #include <Geode/cocos/layers_scenes_transitions_nodes/CCTransition.h>
 #include <Geode/cocos/CCCamera.h>
@@ -74,6 +76,7 @@
 #include "renderer/ParticleCullDiagnostics.hpp"
 #include "renderer/DirtySubtreeGate.hpp"
 #include "renderer/CleanBatchSpriteFastPath.hpp"
+#include "renderer/BatchQuadRunFilter.hpp"
 #include <vector>
 
 using namespace geode::prelude;
@@ -124,6 +127,25 @@ bool g_spriteSubtreeFaulted = false;
 thread_local std::uint32_t g_spriteForceTraversalDepth = 0;
 bool g_cachedDrawDivideEnabled = false;
 bool g_confirmedDrawDivideEnabled = false;
+#if !defined(__APPLE__)
+bool g_cachedBatchQuadFilter = false;
+constexpr std::size_t kBatchQuadFilterCacheCapacity = 128;
+struct BatchQuadFilterCacheEntry {
+    CCSpriteBatchNode* batch = nullptr;
+    CCTextureAtlas* atlas = nullptr;
+    CCTexture2D* texture = nullptr;
+    CCGLProgram* shader = nullptr;
+    std::uint32_t totalQuads = 0;
+    std::uint32_t atlasCapacity = 0;
+    std::uint32_t visibleQuads = 0;
+    std::uint32_t hiddenQuads = 0;
+    std::size_t runCount = 0;
+    std::array<rendercore::BatchQuadRun, rendercore::kBatchQuadFilterMaxRuns> runs{};
+    bool valid = false;
+    bool enabled = false;
+};
+std::array<BatchQuadFilterCacheEntry, kBatchQuadFilterCacheCapacity> g_batchQuadFilterCache{};
+#endif
 #if !defined(__APPLE__)
 std::string g_drawDivideConfirmedVersion;
 #endif
@@ -1106,6 +1128,10 @@ void refreshRuntimeSettings() {
         g_cachedParticleInterval = g_ultraLowDetailActive ? 4u : 1u;
         g_cachedShaderRtEnabled = false;
         g_cachedDrawDivideEnabled = false;
+#if !defined(__APPLE__)
+        g_cachedBatchQuadFilter = false;
+        g_batchQuadFilterCache.fill({});
+#endif
         g_cachedSkipCleanSpriteSubtrees = false;
         g_spriteSubtreePrimePending = false;
         return;
@@ -1129,6 +1155,9 @@ void refreshRuntimeSettings() {
         mod->getSettingValue<std::string>("performance-mode") == "Máxima potencia";
     auto const automaticDeviceProfile =
         mod->getSettingValue<std::string>("device-profile") != "Manual";
+#if !defined(__APPLE__)
+    g_cachedBatchQuadFilter = maximumPowerMode;
+#endif
     g_cachedShaderRtEnabled =
         !g_ultraLowDetailActive
         && rendercore::shouldEnableShaderRenderTargetCap(
@@ -4242,9 +4271,112 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
             }
         }
 
+        // Re-read after child transforms: atlas membership can change during the
+        // update pass. Invalid bounds use the one native batch fallback.
+        auto const total = atlas->getTotalQuads();
+        if (total > atlas->getCapacity()) {
+            CC_PROFILER_STOP("CCSpriteBatchNode - draw");
+            return false;
+        }
+
         auto const blend = this->m_blendFunc;
         ccGLBlendFunc(blend.src, blend.dst);
-        atlas->drawQuads();
+
+        bool filteredDraw = false;
+        if (g_cachedBatchQuadFilter && total >= rendercore::kBatchQuadFilterMinTotal
+            && !atlas->isDirty()
+            && atlas->m_pQuads
+            && atlas->m_pBuffersVBO[1] != 0
+            && this->m_bManualSortAllChildrenDirty == false
+            && this->getGrid() == nullptr) {
+            auto* shaderCache = CCShaderCache::sharedShaderCache();
+            auto* stockProgram = shaderCache
+                ? shaderCache->programForKey(kCCShader_PositionTextureColor)
+                : nullptr;
+            auto* currentProgram = this->getShaderProgram();
+
+            if (stockProgram && currentProgram == stockProgram) {
+                auto const cacheIndex =
+                    (reinterpret_cast<std::uintptr_t>(atlas) >> 4u)
+                    % kBatchQuadFilterCacheCapacity;
+                auto& cache = g_batchQuadFilterCache[cacheIndex];
+                auto* texture = atlas->getTexture();
+                bool const cacheMatches =
+                    cache.valid
+                    && cache.batch == this
+                    && cache.atlas == atlas
+                    && cache.texture == texture
+                    && cache.shader == currentProgram
+                    && cache.totalQuads == total
+                    && cache.atlasCapacity == atlas->getCapacity();
+
+                if (!cacheMatches) {
+                    cache = {};
+                    cache.batch = this;
+                    cache.atlas = atlas;
+                    cache.texture = texture;
+                    cache.shader = currentProgram;
+                    cache.totalQuads = total;
+                    cache.atlasCapacity = atlas->getCapacity();
+                    cache.valid = true;
+
+                    auto const scan = rendercore::buildCollapsedQuadRuns(
+                        total,
+                        [atlas](std::uint32_t index) {
+                            auto const& quad = atlas->m_pQuads[index];
+                            auto const& tl = quad.tl.vertices;
+                            auto const& bl = quad.bl.vertices;
+                            auto const& tr = quad.tr.vertices;
+                            auto const& br = quad.br.vertices;
+                            if (!std::isfinite(tl.x) || !std::isfinite(tl.y) || !std::isfinite(tl.z)
+                                || !std::isfinite(bl.x) || !std::isfinite(bl.y) || !std::isfinite(bl.z)
+                                || !std::isfinite(tr.x) || !std::isfinite(tr.y) || !std::isfinite(tr.z)
+                                || !std::isfinite(br.x) || !std::isfinite(br.y) || !std::isfinite(br.z)) {
+                                return false;
+                            }
+                            return bl.x == tl.x && bl.y == tl.y && bl.z == tl.z
+                                && tr.x == tl.x && tr.y == tl.y && tr.z == tl.z
+                                && br.x == tl.x && br.y == tl.y && br.z == tl.z;
+                        },
+                        cache.runs
+                    );
+                    cache.visibleQuads = scan.visible;
+                    cache.hiddenQuads = scan.hidden;
+                    cache.runCount = scan.runCount;
+                    cache.enabled = rendercore::shouldFilterCollapsedQuadRuns(total, scan);
+                }
+
+                if (cache.enabled) {
+                    if (cache.visibleQuads == 0) {
+                        // No non-degenerate quad can contribute pixels with the stock
+                        // position/texture/color vertex program.
+                        filteredDraw = true;
+                    }
+                    else {
+                        for (std::size_t i = 0; i < cache.runCount; ++i) {
+                            auto const& run = cache.runs[i];
+                            atlas->drawNumberOfQuads(run.count, run.start);
+                        }
+                        filteredDraw = true;
+                    }
+                }
+            }
+        }
+        else if (g_cachedBatchQuadFilter && atlas->isDirty()) {
+            // Any changed vertex invalidates a cached visibility result. Let Cocos
+            // upload the complete native atlas before considering it again.
+            auto const cacheIndex =
+                (reinterpret_cast<std::uintptr_t>(atlas) >> 4u)
+                % kBatchQuadFilterCacheCapacity;
+            auto& cache = g_batchQuadFilterCache[cacheIndex];
+            if (cache.atlas == atlas) cache = {};
+        }
+
+        if (!filteredDraw) {
+            // Atlas dirty, non-stock vertex shader, too-fragmented atlas, or too
+            // little hidden geometry: keep Cocos' single native atlas draw.
+            atlas->drawQuads();
+        }
 
         CC_PROFILER_STOP("CCSpriteBatchNode - draw");
         return true;
