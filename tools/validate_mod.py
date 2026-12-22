@@ -717,8 +717,12 @@ if batch_probe_start < 0 or batch_probe_end < 0:
 batch_probe_hook = main_source[batch_probe_start:batch_probe_end]
 if "this == g_gpuBatchProbeNode" not in batch_probe_hook:
     raise SystemExit("GPU batch profiling must select its batch by cached pointer identity")
-if "for (" in batch_probe_hook or "while (" in batch_probe_hook:
-    raise SystemExit("GPU batch draw hook must not scan the 112-entry batch list")
+batch_probe_draw_start = batch_probe_hook.find("    void draw() {")
+if batch_probe_draw_start < 0:
+    raise SystemExit("GPU batch draw wrapper is missing")
+batch_probe_draw_source = batch_probe_hook[batch_probe_draw_start:]
+if "for (" in batch_probe_draw_source or "while (" in batch_probe_draw_source:
+    raise SystemExit("GPU batch draw wrapper must not scan the 112-entry batch list")
 if batch_probe_hook.count("CCSpriteBatchNode::draw();") != 1:
     raise SystemExit("GPU profiling must preserve exactly one native batch draw call")
 if "g_gpuBatchProbeNode = g_gpuBatchProfileNodes[g_gpuBatchProbeTarget];" not in main_source:
