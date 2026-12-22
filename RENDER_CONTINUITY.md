@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-22 (America/Bogota) — v0.10.49-beta.1; batch loop skips virtual updateTransform for clean roots
+Last updated: 2026-12-22 (America/Bogota) — v0.10.50-beta.1; cached collapsed-quad range filtering in clean batches
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -1970,4 +1970,17 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - Si array storage es desconocido/inválido, la rutina llama al método stock. Si el tracker falla, el ajuste se apaga y no se usa el loop. En iOS se compila y usa únicamente el método stock porque falta la dirección del binding `CCTextureAtlas::drawQuads()` en 2.2091.
 - La fase de GL reproduce `CC_NODE_DRAW_SETUP()` y la llamada original de blend. No hay ordenación, cambios de quads ni draw adicional.
 - 94 casos host cubren helper/subtree/política. Compilación final pendiente antes de entrega.
+
+
+## v0.10.50-beta.1 — filtrado de quads colapsados por rangos nativos
+
+- Solo Android/Windows, dentro de `drawWithCleanSubtreeFastPath`, cuando Máxima potencia está activa y el batch se encuentra en gameplay con tracker sano.
+- Requiere shader actual idéntico por puntero a `CCShaderCache::programForKey(kCCShader_PositionTextureColor)`, atlas `isDirty()==false`, `m_pQuads` válido, textura, VBO de vértices e índices no nulos, sin grid ni ordenación manual pendiente.
+- La prueba define un quad colapsado únicamente cuando sus cuatro posiciones XYZ son finitas y exactamente iguales. No usa culling de coordenadas de cámara ni intenta adivinar shaders custom.
+- `BatchQuadRunFilter.hpp` produce rangos contiguos de quads no colapsados en orden ascendente. Requiere 256 quads, 32 ocultos y 25/40/55/70% de ocultos según 1–4 rangos. Si se supera el máximo de rangos, usa draw nativo.
+- El atlas se escanea una vez por generación estable; cache directo de 256 entradas keyed por atlas/batch/texture/program/total/capacity. Se invalida cuando dirty, sorting/grid/GL storage cambia, al cambiar el modo o al entrar/salir de nivel.
+- Los rangos se emiten usando `CCTextureAtlas::drawNumberOfQuads(count,start)` sobre los índices/EBO originales. No se editan quads, índices, UV, textura, orden, Z o blending. Una llamada por rango; máximo cuatro. Si ninguna geometría visible sobrevive, se omite el draw de atlas.
+- Durante CAPTURA la optimización de rangos queda desactivada para que el hook de `drawQuads()` mida la ruta completa original.
+- iOS conserva el draw stock porque el binding Geode 6.1.0 / GD 2.2091 mantiene `CCTextureAtlas` fuera de la lista de link para iOS pese a que el archivo de bindings expone direcciones aisladas; no asumir que están habilitadas en el SDK.
+- Tests host: 98 casos, incluidos orden/rangos, ahorro mínimo y fail-open por fragmentación. Build Android/Windows/iOS y universal Geode5/6 pendientes. FPS real requiere A/B.
 
