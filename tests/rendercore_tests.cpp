@@ -1419,6 +1419,23 @@ void testDegenerateQuadFilterFailsOpenForNonFinitePosition() {
     ));
 }
 
+
+void testDegenerateQuadFastClassifierFindsAlternateAtLastVertex() {
+    using Position = rendercore::BatchQuadPosition;
+    assert(rendercore::isDegenerateBatchQuad(
+        Position{1.0, 2.0, 0.0}, Position{1.0, 2.0, 0.0},
+        Position{1.0, 2.0, 0.0}, Position{4.0, 5.0, 0.0}
+    ));
+}
+
+void testDegenerateQuadFastClassifierRejectsThirdUniquePosition() {
+    using Position = rendercore::BatchQuadPosition;
+    assert(!rendercore::isDegenerateBatchQuad(
+        Position{0.0, 0.0, 0.0}, Position{1.0, 0.0, 0.0},
+        Position{0.0, 1.0, 0.0}, Position{0.0, 0.0, 0.0}
+    ));
+}
+
 void testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen() {
     using rendercore::shouldUseCleanSubtreeBatchDrawPath;
     assert(shouldUseCleanSubtreeBatchDrawPath(true, false, false, true, false));
@@ -1588,6 +1605,8 @@ int main() {
     testDegenerateQuadFilterDetectsOppositeDuplicatePairs();
     testDegenerateQuadFilterKeepsQuadWhenOnlyOneTriangleIsDegenerate();
     testDegenerateQuadFilterFailsOpenForNonFinitePosition();
+    testDegenerateQuadFastClassifierFindsAlternateAtLastVertex();
+    testDegenerateQuadFastClassifierRejectsThirdUniquePosition();
     testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen();
     testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen();
     testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf();
