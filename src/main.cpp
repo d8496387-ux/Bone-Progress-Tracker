@@ -4287,7 +4287,8 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
         ccGLBlendFunc(blend.src, blend.dst);
 
         bool filteredDraw = false;
-        if (g_cachedBatchQuadFilter && total >= rendercore::kBatchQuadFilterMinTotal
+        if (g_cachedBatchQuadFilter && !g_gpuCaptureThisFrame
+            && total >= rendercore::kBatchQuadFilterMinTotal
             && !atlas->isDirty()
             && atlas->m_pQuads
             && atlas->getTexture()
@@ -4368,10 +4369,11 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                 }
             }
         }
-        else if (g_cachedBatchQuadFilter) {
+        else if (g_cachedBatchQuadFilter
+            && (!g_gpuCaptureThisFrame || atlas->isDirty())) {
             // Dirty geometry, unsupported GL storage, manual sorting, grids or
-            // custom shaders invalidate the cached slot. Rebuild only on a later
-            // clean frame with the stock passthrough vertex program.
+            // custom shaders invalidate the cached slot. Capture-only bypass keeps
+            // a clean cache warm; a dirty atlas always invalidates it.
             auto const cacheIndex =
                 (reinterpret_cast<std::uintptr_t>(atlas) >> 4u)
                 % kBatchQuadFilterCacheCapacity;
