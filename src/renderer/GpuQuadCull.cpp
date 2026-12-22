@@ -448,7 +448,14 @@ AtlasGpuBuffers* buffersForAtlas(CCTextureAtlas* atlas) noexcept {
         slot = {};
         return nullptr;
     }
-    std::vector<std::uint32_t> packedIndices(words);
+    std::vector<std::uint32_t> packedIndices;
+    try {
+        packedIndices.resize(words);
+    }
+    catch (...) {
+        slot = {};
+        return nullptr;
+    }
     for (std::size_t i = 0; i < words; ++i) {
         auto const first = atlas->m_pIndices[i * 2u];
         auto const second = atlas->m_pIndices[i * 2u + 1u];
@@ -471,11 +478,13 @@ AtlasGpuBuffers* buffersForAtlas(CCTextureAtlas* atlas) noexcept {
     }
 
     auto const byteCount = static_cast<std::ptrdiff_t>(words * sizeof(std::uint32_t));
+    GLint previousGenericSsbo = 0;
+    glGetIntegerv(kGlShaderStorageBufferBinding, &previousGenericSsbo);
     g_gl.bindBuffer(kGlShaderStorageBuffer, slot.inputIndices);
     g_gl.bufferData(kGlShaderStorageBuffer, byteCount, packedIndices.data(), kStaticDraw);
     g_gl.bindBuffer(kGlShaderStorageBuffer, slot.outputIndices);
     g_gl.bufferData(kGlShaderStorageBuffer, byteCount, nullptr, kDynamicDraw);
-    g_gl.bindBuffer(kGlShaderStorageBuffer, 0);
+    g_gl.bindBuffer(kGlShaderStorageBuffer, static_cast<GLuint>(previousGenericSsbo));
     return &slot;
 }
 
