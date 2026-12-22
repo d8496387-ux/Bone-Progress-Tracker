@@ -129,7 +129,7 @@ bool g_cachedDrawDivideEnabled = false;
 bool g_confirmedDrawDivideEnabled = false;
 #if !defined(__APPLE__)
 bool g_cachedBatchQuadFilter = false;
-constexpr std::size_t kBatchQuadFilterCacheCapacity = 128;
+constexpr std::size_t kBatchQuadFilterCacheCapacity = 256;
 struct BatchQuadFilterCacheEntry {
     CCSpriteBatchNode* batch = nullptr;
     CCTextureAtlas* atlas = nullptr;
@@ -4303,9 +4303,10 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
             auto* currentProgram = this->getShaderProgram();
 
             if (stockProgram && currentProgram == stockProgram) {
-                auto const cacheIndex =
-                    (reinterpret_cast<std::uintptr_t>(atlas) >> 4u)
-                    % kBatchQuadFilterCacheCapacity;
+                auto const atlasAddress = reinterpret_cast<std::uintptr_t>(atlas);
+                auto const cacheHash = (atlasAddress >> 4u)
+                    ^ (atlasAddress >> 13u) ^ (atlasAddress >> 21u);
+                auto const cacheIndex = cacheHash % kBatchQuadFilterCacheCapacity;
                 auto& cache = g_batchQuadFilterCache[cacheIndex];
                 auto* texture = atlas->getTexture();
                 bool const cacheMatches =
@@ -4368,15 +4369,24 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                     }
                 }
             }
+            else {
+                auto const atlasAddress = reinterpret_cast<std::uintptr_t>(atlas);
+                auto const cacheHash = (atlasAddress >> 4u)
+                    ^ (atlasAddress >> 13u) ^ (atlasAddress >> 21u);
+                auto const cacheIndex = cacheHash % kBatchQuadFilterCacheCapacity;
+                auto& cache = g_batchQuadFilterCache[cacheIndex];
+                if (cache.atlas == atlas) cache = {};
+            }
         }
         else if (g_cachedBatchQuadFilter
             && (!g_gpuCaptureThisFrame || atlas->isDirty())) {
             // Dirty geometry, unsupported GL storage, manual sorting, grids or
             // custom shaders invalidate the cached slot. Capture-only bypass keeps
             // a clean cache warm; a dirty atlas always invalidates it.
-            auto const cacheIndex =
-                (reinterpret_cast<std::uintptr_t>(atlas) >> 4u)
-                % kBatchQuadFilterCacheCapacity;
+            auto const atlasAddress = reinterpret_cast<std::uintptr_t>(atlas);
+            auto const cacheHash = (atlasAddress >> 4u)
+                ^ (atlasAddress >> 13u) ^ (atlasAddress >> 21u);
+            auto const cacheIndex = cacheHash % kBatchQuadFilterCacheCapacity;
             auto& cache = g_batchQuadFilterCache[cacheIndex];
             if (cache.atlas == atlas) cache = {};
         }
