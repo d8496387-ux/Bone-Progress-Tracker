@@ -1,7 +1,7 @@
 ## v0.10.42-beta.1 — poda experimental de subárboles de sprites limpios
 
 - Añade `skip-clean-sprite-subtrees`, desactivado por defecto, para evitar la recursión CPU de `CCNode::updateTransform()` en ramas batched completamente limpias; conserva el método nativo `CCSprite::updateTransform()`.
-- Rastrea dirty propio/descendiente mediante setters virtuales exportados y `setDirtyRecursively`; primea el árbol al activar y falla abierto ante jerarquías no reconocidas. No engancha el método inline `setDirty`.
+- Rastrea dirty propio/descendiente mediante setters virtuales exportados, `setDirtyRecursively` y cambios de jerarquía; fuerza el recorrido completo en frames `m_bRecursiveDirty`, primea al activar y falla abierto ante jerarquías no reconocidas. No engancha el método inline `setDirty`.
 - Los sprites modificados conservan la implementación nativa de actualización de transforms y atlas.
 - No cambia orden Z, shader, blending, UV/color, GL state, buffers, FBO, físicas o colisiones.
 - Cuatro pruebas host nuevas. A/B visual y de rendimiento en Xiaomi pendiente; no se afirma mejora de FPS.

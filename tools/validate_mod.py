@@ -530,12 +530,26 @@ required_sprite_mutators = (
     "void setTextureRect(CCRect const& value)",
     "void setTextureRect(CCRect const& value, bool rotated, CCSize const& size)",
     "void setDisplayFrame(CCSpriteFrame* frame)",
+    "void addChild(CCNode* child)",
+    "void addChild(CCNode* child, int zOrder)",
+    "void addChild(CCNode* child, int zOrder, int tag)",
+    "void removeChild(CCNode* child, bool cleanup)",
+    "void removeAllChildrenWithCleanup(bool cleanup)",
+    "void reorderChild(CCNode* child, int zOrder)",
 )
 for method in required_sprite_mutators:
     if method not in main_source:
         raise SystemExit(f"Dirty-subtree mutation hook is missing: {method}")
 if "g_spriteForceTraversalDepth == 0" not in main_source:
     raise SystemExit("Native recursive dirty traversal must be preserved for dirty subtrees")
+if ("void updateTransform() {" not in main_source
+    or "bool const forceDescendants =" not in main_source
+    or "g_spriteForceTraversalDepth" not in main_source
+    or "if (g_spriteForceTraversalDepth == 0" not in main_source):
+    raise SystemExit("Dirty-recursive frames must force complete native descendant traversal")
+if ("m_fields->subtree.resetForPrime();" not in main_source
+    or "markDirtyIfEnabled();" not in main_source):
+    raise SystemExit("Sprite attach/detach and public mutators must update the subtree cache")
 
 required_gpu_region_probe_tests = (
     "testGpuRegionProbeAttemptGateIsSingleShot",

@@ -504,7 +504,7 @@ Fuentes adicionales:
 Fuente de oportunidad: la implementación Cocos2d-x 2.2.6 de `CCSprite::updateTransform()` recalcula la matriz/quad dentro del bloque `if (isDirty())`, pero luego llama a `CCNode::updateTransform()` para recorrer los hijos aun cuando el propio sprite está limpio. `CCNode::updateTransform()` implementa una visita recursiva a todos los hijos. El dirty flag nativo evita matemáticas de vértices, no el coste de descubrir que una rama completa está limpia.
 
 Implementación Render:
-- Añade un estado auxiliar por sprite para identificar dirty propio/descendiente. `setDirty(bool)` no se intercepta porque el método inline no tiene binding hookeable en Geode 6.1.0. En su lugar, se enganchan los mutadores virtuales exportados y `setDirtyRecursively(bool)` para propagar los cambios hacia ancestros.
+- Añade un estado auxiliar por sprite para identificar dirty propio/descendiente. `setDirty(bool)` no se intercepta porque el método inline no tiene binding hookeable en Geode 6.1.0. En su lugar, se enganchan los mutadores virtuales exportados, `setDirtyRecursively(bool)` y los métodos de jerarquía `addChild/removeChild/reorderChild` para propagar cambios hacia ancestros. `setBatchNode()` reinicia el estado, pero no propaga marcas antes de que Cocos asigne el parent.
 - El hook de `CCNode::updateTransform()` retorna antes de la recursión únicamente cuando el objeto actual es un CCSprite batched y el tracker confirma que su subárbol está limpio.
 - `CCSprite::updateTransform()` siempre ejecuta su implementación nativa, incluido el trabajo posterior a la recursión (por ejemplo, el bloque de depuración si está compilado). Si `m_bRecursiveDirty` está activo, un contador de profundidad obliga a que todos los descendientes sigan la recursión original y se limpien sus estados de tracker.
 - La activación inicializa todos los descendientes desde `PlayLayer::m_batchNodes`; nodos no reconocidos hacen fail-open y apagan la opción.
@@ -523,3 +523,8 @@ Hipótesis de beneficio: niveles con grandes grupos de sprites estáticos pueden
 ### Ajuste tras la validación de Geode 6.1.0
 
 El primer intento de hook a `CCSprite::setDirty(bool)` no compila: la generación de bindings marca que esa función inline no tiene una dirección disponible para hook. Se eliminó ese hook. La implementación actual marca las ramas mediante los mutadores virtuales exportados por los bindings de GD 2.2091 y `setDirtyRecursively(bool)`; el recorrido completo se fuerza cuando `m_bRecursiveDirty` indica un cambio recursivo. Se mantiene OFF por defecto hasta que la nueva compilación confirme todas las plataformas.
+
+
+La instrumentación de mutaciones también cubre la jerarquía del sprite: `addChild`, `removeChild`, `removeAllChildrenWithCleanup` y `reorderChild`. En Cocos 2.2.6, un hijo puede pasar por `setBatchNode()` antes de que `CCNode::addChild()` lo conecte al parent; por eso el hook de attach reinicia el tracker sin recorrer ancestros, y el hook de addChild marca el padre solo después de que el vínculo está establecido.
+
+El wrapper nativo de `CCSprite::updateTransform()` lee `m_bRecursiveDirty` antes de que la implementación nativa lo limpie. Si está activo, aumenta un guard de profundidad; el hook de `CCNode::updateTransform()` no poda durante esa recursión y limpia cada tracker que atraviesa. Esto deja que cualquier subárbol marcado recursivamente se actualice íntegro en el mismo frame.

@@ -289,3 +289,8 @@ Ajuste `skip-clean-sprite-subtrees` desactivado por defecto. No cambia el trabaj
 ### Nota de compatibilidad de hooks
 
 Geode 6.1.0 no expone una dirección hookeable para `CCSprite::setDirty(bool)`; no usar ese método en `$modify`. El tracker ahora se alimenta desde setters públicos virtuales y `setDirtyRecursively(bool)`. En una rama con `m_bRecursiveDirty`, Render fuerza el recorrido completo de todos los descendientes durante ese frame; solo las ramas limpias fuera de ese caso se pueden podar.
+
+
+### Cambios de jerarquía y dirty-recursive
+
+La optimización ya considera `addChild`, `removeChild`, `removeAllChildrenWithCleanup` y `reorderChild`. El enlace `setBatchNode()` no sube por parent porque Cocos lo invoca durante algunos attach antes de establecer el parent; `addChild()` marca el padre tras completar la operación. `CCSprite::updateTransform()` observa `m_bRecursiveDirty` y fuerza el recorrido completo de todos los descendientes en el frame de un cambio recursivo, luego deja que el tracker se limpie nodo por nodo.

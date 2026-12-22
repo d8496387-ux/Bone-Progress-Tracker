@@ -3,7 +3,7 @@
 ## v0.10.42-beta.1
 
 - Añade poda experimental de la recursión CPU de `CCNode::updateTransform()` para subárboles de sprites batched completamente limpios; `CCSprite::updateTransform()` sigue ejecutándose.
-- Un tracker por sprite recibe cambios de setters públicos y `setDirtyRecursively`; el motor nativo sigue actualizando los sprites modificados y dibujando los atlas.
+- Un tracker por sprite recibe cambios de setters públicos, `setDirtyRecursively` y cambios de jerarquía; el motor nativo sigue actualizando los sprites modificados y dibujando los atlas.
 - OFF por defecto y fail-open para estructuras no reconocidas.
 - No cambia Z, shaders, blending, draw calls, buffers, física o colisiones.
 - Cuatro pruebas host nuevas; prueba de rendimiento y visual en Xiaomi pendiente.

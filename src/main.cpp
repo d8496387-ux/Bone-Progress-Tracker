@@ -3903,15 +3903,49 @@ public:
     }
     void setBatchNode(CCSpriteBatchNode* batchNode) {
         CCSprite::setBatchNode(batchNode);
-        if (!batchNode) m_fields->subtree.resetForPrime();
-        else if (g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted) {
-            m_fields->subtree.resetForPrime();
-            this->markSubtreeDirty();
-        }
+        // Cocos may call setBatchNode before it attaches the sprite's parent.
+        // The node remains dirty until a later traversal; do not walk ancestors here.
+        m_fields->subtree.resetForPrime();
+    }
+
+    void addChild(CCNode* child) {
+        CCSprite::addChild(child);
+        markDirtyIfEnabled();
+    }
+    void addChild(CCNode* child, int zOrder) {
+        CCSprite::addChild(child, zOrder);
+        markDirtyIfEnabled();
+    }
+    void addChild(CCNode* child, int zOrder, int tag) {
+        CCSprite::addChild(child, zOrder, tag);
+        markDirtyIfEnabled();
+    }
+    void removeChild(CCNode* child, bool cleanup) {
+        CCSprite::removeChild(child, cleanup);
+        markDirtyIfEnabled();
+    }
+    void removeAllChildrenWithCleanup(bool cleanup) {
+        CCSprite::removeAllChildrenWithCleanup(cleanup);
+        markDirtyIfEnabled();
+    }
+    void reorderChild(CCNode* child, int zOrder) {
+        CCSprite::reorderChild(child, zOrder);
+        markDirtyIfEnabled();
     }
 
     void updateTransform() {
         bool const forceDescendants = this->getBatchNode() && this->m_bRecursiveDirty;
+        if (forceDescendants) ++g_spriteForceTraversalDepth;
+        CCSprite::updateTransform();
+        if (forceDescendants) --g_spriteForceTraversalDepth;
+    }
+
+    void updateTransform() {
+        bool const forceDescendants =
+            g_cachedSkipCleanSpriteSubtrees
+            && !g_spriteSubtreeFaulted
+            && this->getBatchNode()
+            && this->m_bRecursiveDirty;
         if (forceDescendants) ++g_spriteForceTraversalDepth;
         CCSprite::updateTransform();
         if (forceDescendants) --g_spriteForceTraversalDepth;
@@ -3974,17 +4008,16 @@ public:
 
 class $modify(RenderNodeSubtreeTraversal, CCNode) {
     void updateTransform() {
-        if (g_spriteForceTraversalDepth == 0
-            && g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted) {
+        if (g_cachedSkipCleanSpriteSubtrees && !g_spriteSubtreeFaulted) {
             auto* sprite = typeinfo_cast<CCSprite*>(this);
             if (sprite && sprite->getBatchNode()) {
                 auto* trackedSprite = static_cast<RenderTrackedSprite*>(sprite);
-                if (trackedSprite->shouldSkipCleanSubtree()) {
+                if (g_spriteForceTraversalDepth == 0
+                    && trackedSprite->shouldSkipCleanSubtree()) {
                     return;
                 }
-                // This hook only prunes CCNode's recursive child traversal.
-                // CCSprite::updateTransform() has already run and still returns
-                // through its original post-transform/debug-draw path.
+                // A dirty-recursive frame must visit every descendant. Reset each
+                // node's tracker as the native traversal reaches it.
                 trackedSprite->beginSubtreeTraversal();
             }
         }
