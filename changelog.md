@@ -1,3 +1,10 @@
+## v0.10.45-beta.1 — perfilado de triggers M/R
+
+- Acumula el tiempo de cada llamada nativa a processMoveActions y processRotationActions durante la ventana de captura.
+- La grafica informa promedio, pico y cantidad de llamadas por fase.
+- Reutiliza CpuPhaseWindow; descarta ventanas al reiniciar la captura y no mide cuando esta inactiva.
+- No modifica triggers, fisica, colisiones ni renderizado. Es diagnostico, no una promesa de FPS.
+
 ## v0.10.44-beta.1 — perfiles Draw Divide de 90/120/240/360/480 FPS
 
 - Añade perfiles fijos 90, 120, 240, 360 y 480 FPS sin eliminar Auto, Hz nativo, 30/45/60 ni Personalizado.

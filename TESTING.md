@@ -172,3 +172,12 @@ S es una muestra de la escena completa cada ocho fotogramas; B/P/SH son muestras
 5. Compara FPS/frame time con la gráfica cerrada y abierta usando el mismo nivel, dispositivo, frecuencia y ajustes. Registra también la carga del perfilador; no atribuyas diferencias de una sola pasada a Render.
 
 **Límites:** los 43 tests host validan lógica y orden de selección, no FPS en el juego. La medición A/B física en Android, Windows e iOS sigue siendo necesaria.
+
+
+## Perfilado de movimiento y rotacion — v0.10.45-beta.1
+
+1. Entra a un nivel con muchos Move/Rotate triggers y abre GRAFICA.
+2. Inicia CAPTURA, cierra el panel y juega el mismo tramo durante 30–60 segundos.
+3. Pausa y revisa CPU: M:promedio/pico x llamadas corresponde a processMoveActions; R:promedio/pico x llamadas corresponde a processRotationActions.
+4. Repite el mismo tramo con idénticas opciones. Compara llamadas, promedio y pico.
+5. Esta medicion no cambia ni acelera los triggers por si misma. Cualquier cambio posterior requiere captura reproducible y verificar movimiento, rotacion, grupos, checkpoints y camara.

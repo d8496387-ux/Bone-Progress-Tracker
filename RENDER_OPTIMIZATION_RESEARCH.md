@@ -1,3 +1,39 @@
+# Hallazgos de redes y desarrolladores — 2026-12-21
+
+## Bismuth: señal experimental
+
+Las publicaciones públicas de @ilias_hdz (octubre de 2026) muestran una prueba artificial con 32.770 cuadrados pequeños, usando culling y rotación en GPU, y publican una comparación de 75 a 800 FPS que luego llegó a 1.560 FPS tras retirar depuración. No son resultados transferibles a niveles normales ni a Android. El mismo autor reconoció que leer los resultados del culling desde GPU a CPU era un error. En una sección real con muchas acciones de movimiento dijo que aún quedaba lógica nativa de RobTop; en otra publicación describió una prueba que rotaba 19.500 objetos por frame y mostró 340–520 FPS en su entorno. Todo ello sirve para elegir qué medir, no para prometer FPS.
+
+Bismuth sigue experimental. Su repositorio declara Windows / OpenGL de escritorio como ruta actual y su licencia añade una cláusula que impide distribuir binarios de una versión modificada con IA. Render no copia ni porta código, shaders ni binarios del proyecto.
+
+Referencias: https://x.com/ilias_hdz ; https://github.com/iliasHDZ/Bismuth ; TechnicalExplanation.md y LICENSE.
+
+## Cambio útil en Render
+
+Render ya mide processMoveActions y processRotationActions durante captura oculta, pero antes solo guardaba el último tiempo de llamada por ventana. v0.10.45-beta.1 usa CpuPhaseWindow para agregar promedio, pico y cantidad de llamadas. Las funciones nativas continúan exactamente una vez. Es una mejora de diagnóstico, no acelera aún los triggers.
+
+## Matriz de decisión
+
+| Candidato | Evidencia | Decisión |
+|---|---|---|
+| Culling/transformación GPU | Prueba de estrés de Bismuth con muchos sprites. | Potencial alto si la CPU limita; no portar arquitectura. Requiere renderer GLES independiente, capacidades comprobadas y pruebas visuales amplias. |
+| Move/Rotate triggers | Publicaciones describen secciones con muchas acciones. | Medición M/R por promedio/pico/calls implementada primero; optimizar solo si el coste domina repetidamente. |
+| ShaderLayer RT reducido | Level Shaders Fix y Better Visuals manipulan superficies de render. | Mantener shader-rt-cap aislado; medir target/viewport y confirmar fill-rate/bandwidth antes de ampliar. |
+| Escala global FBO + upscale | Reduce píxeles potenciales pero añade pases y estado GL. | No implementar sin demostrar límite por fragmentos/memoria. |
+| Fusion de draws / depth-stencil / buffers parciales | Dependen del framebuffer y del orden/estado real. | Mantener condicionados a captura externa; no reordenar Z/transparencia ni invalidar attachments por intuición. |
+
+## Siguiente orden
+
+1. Usar M/R para localizar qué fase domina en niveles reales.
+2. Contrastar con Android Performance Analyzer / contadores Adreno y GPU S/B/P/SH.
+3. Si M/R domina, estudiar una optimización independiente de transformaciones con equivalencia numérica y rollback; nunca saltar ni retrasar triggers.
+4. Si GPU fragment/memoria domina, evaluar primero el ShaderLayer RT existente; no añadir FBO global todavía.
+5. Mantener culling de partículas, skip de sprites limpios y Draw Divide opt-in hasta A/B visual y de rendimiento.
+
+No inferir mejoras FPS de redes sociales sin comparar el mismo nivel, tramo, dispositivo, ajustes y temperatura.
+
+---
+
 ## Perfilado real del Adreno 642L y validación de GPU timers — 2026-12-21
 
 La siguiente herramienta a priorizar es Android Performance Analyzer (APA) System Profiler. Desde mayo de 2026 Google lo presenta como el nuevo perfilador recomendado para trazas de sistema. Puede observar CPU, GPU, memoria y energía; Android 12+ proporciona la mejor experiencia con contadores GPU. La lista de contadores es dinámica y depende del driver del dispositivo.

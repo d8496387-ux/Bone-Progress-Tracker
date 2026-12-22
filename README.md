@@ -1,3 +1,7 @@
+## Medicion de triggers M/R — v0.10.45-beta.1
+
+La captura agrega todas las llamadas a processMoveActions() y processRotationActions() en cada ventana, con promedio, pico y cantidad de llamadas. Antes solo se guardaba el ultimo tiempo y podian perderse picos entre muestras. Las funciones nativas siguen ejecutandose una sola vez y sin modificar calculos. Es una mejora de diagnostico, no una optimizacion directa de FPS.
+
 ## Draw Divide — perfiles de 90 a 480 FPS — v0.10.44-beta.1
 
 Se agregan objetivos fijos de 90, 120, 240, 360 y 480 FPS a los perfiles

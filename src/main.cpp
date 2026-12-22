@@ -179,8 +179,8 @@ rendercore::ParticleCullDiagnostics g_particleCullDiagnostics{};
 std::uint32_t g_captureFramesSinceSample = 0;
 std::uint32_t g_captureTotalGameplayFrames = 0;
 double g_visibilityMs = 0.0;
-double g_moveActionsMs = 0.0;
-double g_rotationActionsMs = 0.0;
+rendercore::CpuPhaseWindow g_moveActionsWindow{};
+rendercore::CpuPhaseWindow g_rotationActionsWindow{};
 double g_sessionPeakFrameMs = 0.0;
 std::uint32_t g_nativeBatchCount = 0;
 std::uint32_t g_nativeQuadCount = 0;
@@ -247,7 +247,11 @@ struct PerformanceSample {
     double visibilityOtherMs = 0.0;
     std::uint32_t visibilityOtherCalls = 0;
     double moveActionsMs = 0.0;
+    double moveActionsPeakMs = 0.0;
+    std::uint32_t moveActionsCalls = 0;
     double rotationActionsMs = 0.0;
+    double rotationActionsPeakMs = 0.0;
+    std::uint32_t rotationActionsCalls = 0;
     std::uint32_t particleUpdates = 0;
     std::uint32_t particleDraws = 0;
     std::uint32_t particleCullChecks = 0;
@@ -1789,6 +1793,8 @@ void captureNativeRenderStats(PlayLayer* layer) {
 
 void recordPerformanceSample() {
     auto const gpuScene = g_gpuTimeWindow.consume();
+    auto const moveActions = g_moveActionsWindow.consume();
+    auto const rotationActions = g_rotationActionsWindow.consume();
     std::array<rendercore::GpuTimeWindowResult, rendercore::kGpuBatchProfileCapacity> gpuBatches{};
     std::array<rendercore::CpuPhaseWindowResult, rendercore::kGpuBatchProfileCapacity> cpuBatches{};
     for (std::size_t i = 0; i < gpuBatches.size(); ++i) {
@@ -1839,8 +1845,12 @@ void recordPerformanceSample() {
     sample.visibilityParticleCalls = visibilityParticle.sampleCount;
     sample.visibilityOtherMs = visibilityOther.averageMilliseconds;
     sample.visibilityOtherCalls = visibilityOther.sampleCount;
-    sample.moveActionsMs = g_moveActionsMs;
-    sample.rotationActionsMs = g_rotationActionsMs;
+    sample.moveActionsMs = moveActions.averageMilliseconds;
+    sample.moveActionsPeakMs = moveActions.peakMilliseconds;
+    sample.moveActionsCalls = moveActions.sampleCount;
+    sample.rotationActionsMs = rotationActions.averageMilliseconds;
+    sample.rotationActionsPeakMs = rotationActions.peakMilliseconds;
+    sample.rotationActionsCalls = rotationActions.sampleCount;
     sample.particleUpdates = g_particleUpdatesPerSecond;
     sample.particleDraws = g_particleDrawsPerSecond;
     sample.particleCullChecks = g_particleCullChecks;
@@ -2115,7 +2125,8 @@ void resetPerformanceCaptureData() {
     g_visibilityAreaCallMs = 0.0;
     g_visibilityParticleCallMs = 0.0;
     g_visibilityMs = 0.0;
-    g_moveActionsMs = 0.0;
+    g_moveActionsWindow.discard();
+    g_rotationActionsWindow.discard();
     g_particleCullCpuWindow.discard();
     g_particleCullDiagnostics.reset();
     g_captureFramesSinceSample = 0;
@@ -2124,8 +2135,6 @@ void resetPerformanceCaptureData() {
     g_particleCullSkipped = 0;
     g_particleCullScannedParticles = 0;
     g_particleCullBudgetExhausted = 0;
-    g_moveActionsMs = 0.0;
-    g_rotationActionsMs = 0.0;
     g_particleUpdateCalls = 0;
     g_particleDrawCalls = 0;
     g_particleUpdatesPerSecond = 0;
@@ -2391,19 +2400,21 @@ void updatePerformanceGraph() {
         || latest.gpuParticleSampleCount > 0 || latest.gpuShaderSampleCount > 0) {
         std::snprintf(
             metrics, sizeof(metrics),
-            "GPU S:%s %s P:%s SH:%s | CPU V:%.2f/%.2f x%u M:%.2f R:%.2f | P:%u/%u",
+            "GPU S:%s %s P:%s SH:%s | CPU V:%.2f/%.2f x%u M:%.2f/%.2f x%u R:%.2f/%.2f x%u | P:%u/%u",
             sceneGpu, batchGpu, particleGpu, shaderGpu,
             latest.visibilityMs, latest.visibilityPeakMs, latest.visibilityCalls,
-            latest.moveActionsMs, latest.rotationActionsMs,
+            latest.moveActionsMs, latest.moveActionsPeakMs, latest.moveActionsCalls,
+            latest.rotationActionsMs, latest.rotationActionsPeakMs, latest.rotationActionsCalls,
             latest.particleUpdates, latest.particleDraws
         );
     }
     else {
         std::snprintf(
             metrics, sizeof(metrics),
-            "GPU N/D | CPU V:%.2f/%.2f x%u M:%.2f R:%.2f | P:%u/%u",
+            "GPU N/D | CPU V:%.2f/%.2f x%u M:%.2f/%.2f x%u R:%.2f/%.2f x%u | P:%u/%u",
             latest.visibilityMs, latest.visibilityPeakMs, latest.visibilityCalls,
-            latest.moveActionsMs, latest.rotationActionsMs,
+            latest.moveActionsMs, latest.moveActionsPeakMs, latest.moveActionsCalls,
+            latest.rotationActionsMs, latest.rotationActionsPeakMs, latest.rotationActionsCalls,
             latest.particleUpdates, latest.particleDraws
         );
     }
@@ -4774,8 +4785,6 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_severeFpsSamples = 0;
         g_sessionPeakFrameMs = 0.0;
         g_visibilityMs = 0.0;
-        g_moveActionsMs = 0.0;
-        g_rotationActionsMs = 0.0;
         g_performanceCaptureEnabled = false;
         resetPerformanceCaptureData();
         g_nativeBatchCount = 0;
@@ -4985,27 +4994,27 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
 
     void processMoveActions() {
         if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
-            g_moveActionsMs = 0.0;
             GJBaseGameLayer::processMoveActions();
             return;
         }
         auto const started = std::chrono::steady_clock::now();
         GJBaseGameLayer::processMoveActions();
-        g_moveActionsMs = std::chrono::duration<double, std::milli>(
+        auto const elapsedMs = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - started
         ).count();
+        g_moveActionsWindow.addMilliseconds(elapsedMs);
     }
 
     void processRotationActions() {
         if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
-            g_rotationActionsMs = 0.0;
             GJBaseGameLayer::processRotationActions();
             return;
         }
         auto const started = std::chrono::steady_clock::now();
         GJBaseGameLayer::processRotationActions();
-        g_rotationActionsMs = std::chrono::duration<double, std::milli>(
+        auto const elapsedMs = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - started
         ).count();
+        g_rotationActionsWindow.addMilliseconds(elapsedMs);
     }
 };

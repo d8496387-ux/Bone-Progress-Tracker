@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(damian.render VERSION 0.10.44)
+project(damian.render VERSION 0.10.45)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

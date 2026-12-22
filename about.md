@@ -1,5 +1,11 @@
 # Render
 
+## v0.10.45-beta.1
+
+- Grafica M/R con promedio, pico y cantidad de llamadas de movimiento y rotacion por ventana.
+- Las rutinas nativas siguen intactas; mejora el diagnostico, no promete FPS extra.
+
+
 ## v0.10.44-beta.1
 
 - Añade objetivos fijos de Draw Divide: 90, 120, 240, 360 y 480 FPS.
