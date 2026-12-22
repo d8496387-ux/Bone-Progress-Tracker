@@ -163,3 +163,15 @@ Para cada escala: mismo nivel, misma sección de gameplay, mismo modo gráfico/c
 - OpenGL ES 3.2 specification: https://registry.khronos.org/OpenGL/specs/es/3.2/es_spec_3.2.pdf
 - OpenGL ES 3.1 draw-indirect API: https://docs.gl/es3/glDrawArraysIndirect
 - Desktop multi-draw indirect is core in OpenGL 4.3, not the same core GLES API: https://wikis.khronos.org/opengl/GLAPI/glMultiDrawArraysIndirect
+
+
+## Paso 1 ejecutado: auditoría de ShaderLayer target/viewport — v0.10.40-beta.1
+
+Se añadió instrumentación de una sola instantánea por identidad de CCRenderTexture:
+- Con `shader-rt-cap` apagado, el diagnóstico registra el target original sin reemplazarlo.
+- Con el cap encendido, registra el target stock antes del swap y el target final después de la validación.
+- La instantánea registra píxeles/puntos del RT, frame size físico de CCEGLView, framebuffer y GL_VIEWPORT de entrada, win/visible size, content scale y campos internos de escala de ShaderLayer.
+- El resultado del cap informa el área porcentual retenida/reducida tras redondear dimensiones y validar la textura asignada por el driver.
+- Las consultas GL y el log ocurren una vez por textura, no cada frame. El target no cambia cuando el cap está apagado.
+
+El ajuste `shader-rt-debug` funciona independientemente de `shader-rt-cap`, para poder capturar primero la línea base. El cap sigue apagado por defecto. Los valores reales del Xiaomi requieren una captura en dispositivo.

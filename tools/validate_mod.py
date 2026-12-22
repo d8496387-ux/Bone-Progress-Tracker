@@ -517,3 +517,24 @@ if main_source.count("if (gpuTimerStarted) finishGpuRegionTimer(true);") != 2:
     raise SystemExit("ShaderLayer and particle GPU timer finish calls must be conditional")
 if "if (gpuStarted) finishGpuRegionTimer(true);" not in main_source:
     raise SystemExit("Batch GPU timer finish must be conditional")
+
+shader_hook_start = main_source.find("class $modify(RenderShaderLayer, ShaderLayer)")
+shader_hook_end = main_source.find("// Particle controls are visual-only:", shader_hook_start)
+if shader_hook_start < 0 or shader_hook_end <= shader_hook_start:
+    raise SystemExit("ShaderLayer render-target hook is missing")
+shader_hook = main_source[shader_hook_start:shader_hook_end]
+for marker in (
+    "logRenderTargetAudit(",
+    "getFrameSize()",
+    "GL_FRAMEBUFFER_BINDING",
+    "GL_VIEWPORT",
+    "RT/viewport-area=",
+    "stock-no-cap",
+    "stock-before-cap",
+    "retainedAreaPercent",
+    "m_fields->lastAuditedRT",
+):
+    if marker not in shader_hook:
+        raise SystemExit(f"ShaderLayer target/viewport audit is missing: {marker}")
+if manifest.get("settings", {}).get("shader-rt-debug", {}).get("enable-if"):
+    raise SystemExit("ShaderLayer diagnostics must remain available with the cap disabled")

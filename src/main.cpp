@@ -3802,7 +3802,63 @@ class $modify(RenderShaderLayer, ShaderLayer) {
 
         std::uint8_t pendingVisits = 0;
         std::uint8_t stableVisits = 0;
+        CCRenderTexture* lastAuditedRT = nullptr;
     };
+
+    void logRenderTargetAudit(
+        char const* phase, CCRenderTexture* target, CCTexture2D* texture
+    ) {
+        if (!shaderRtDebugEnabled() || !target || !texture) return;
+
+        auto* director = CCDirector::get();
+        auto* view = director ? director->getOpenGLView() : nullptr;
+        CCSize const frameSize = view ? view->getFrameSize() : CCSize{0.f, 0.f};
+        CCSize const winSize = director ? director->getWinSize() : CCSize{0.f, 0.f};
+        CCSize const visibleSize = director ? director->getVisibleSize() : CCSize{0.f, 0.f};
+        float const contentScale = director ? director->m_fContentScaleFactor : 0.f;
+
+        std::array<GLint, 4> viewport{};
+        GLint framebuffer = 0;
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
+        glGetIntegerv(GL_VIEWPORT, viewport.data());
+
+        auto const pixels = texture->getContentSizeInPixels();
+        auto const points = texture->getContentSize();
+        double const textureArea =
+            static_cast<double>(std::max(0.f, pixels.width))
+            * static_cast<double>(std::max(0.f, pixels.height));
+        double const viewportArea =
+            static_cast<double>(std::max(0, viewport[2]))
+            * static_cast<double>(std::max(0, viewport[3]));
+        double const areaRatio = viewportArea > 0.0 ? textureArea / viewportArea : 0.0;
+        double const widthRatio = frameSize.width > 0.f
+            ? static_cast<double>(pixels.width) / frameSize.width : 0.0;
+        double const heightRatio = frameSize.height > 0.f
+            ? static_cast<double>(pixels.height) / frameSize.height : 0.0;
+
+        log::info(
+            "Render ShaderLayer audit [{}]: RT={}x{} px / {}x{} pt; "
+            "view-frame={}x{} px; entry-viewport=({}, {}) {}x{} px; "
+            "framebuffer={}; RT/frame={:.3f}x{:.3f}; RT/viewport-area={:.3f}x; "
+            "win={}x{} pt; visible={}x{} pt; contentScale={:.3f}; "
+            "textureContent={}x{}; targetTexture={}x{}; screen={}x{}; "
+            "targetExtra={}x{}; scaleFactor={:.4f}; antiAlias={}",
+            phase,
+            pixels.width, pixels.height, points.width, points.height,
+            frameSize.width, frameSize.height,
+            viewport[0], viewport[1], viewport[2], viewport[3],
+            framebuffer,
+            widthRatio, heightRatio, areaRatio,
+            winSize.width, winSize.height,
+            visibleSize.width, visibleSize.height,
+            contentScale,
+            m_textureContentSize.width, m_textureContentSize.height,
+            m_targetTextureSize.width, m_targetTextureSize.height,
+            m_screenSize.width, m_screenSize.height,
+            m_targetTextureSizeExtra.width, m_targetTextureSizeExtra.height,
+            m_scaleFactor, m_antiAlias
+        );
+    }
 
     void restoreOriginalRenderTarget() {
         auto* backup = m_fields->backupRT;
@@ -3876,6 +3932,10 @@ class $modify(RenderShaderLayer, ShaderLayer) {
         }
 
         auto const stockPixels = oldTexture->getContentSizeInPixels();
+        if (shaderRtDebugEnabled() && m_fields->lastAuditedRT != oldRT) {
+            logRenderTargetAudit("stock-before-cap", oldRT, oldTexture);
+            m_fields->lastAuditedRT = oldRT;
+        }
         auto const winSize = director->getWinSize();
         auto const scale = static_cast<float>(
             std::clamp<double>(effectiveRenderScale(), 0.25, 0.75)
@@ -3974,12 +4034,22 @@ class $modify(RenderShaderLayer, ShaderLayer) {
         }
 
         if (shaderRtDebugEnabled()) {
+            double const originalArea =
+                static_cast<double>(stockPixels.width) * stockPixels.height;
+            double const cappedArea =
+                static_cast<double>(replacementPixels.width) * replacementPixels.height;
+            double const retainedAreaPercent = originalArea > 0.0
+                ? (cappedArea / originalArea) * 100.0 : 0.0;
             log::info(
-                "Render shader RT: {}x{} -> {}x{} (scale {:.2f}, nearest filter)",
+                "Render ShaderLayer cap: {}x{} -> {}x{} px; "
+                "linear-scale={:.3f}; retained-area={:.2f}%; reduced-area={:.2f}%; "
+                "filter=nearest",
                 stockPixels.width, stockPixels.height,
-                replacementPixels.width, replacementPixels.height, scale
+                replacementPixels.width, replacementPixels.height,
+                scale, retainedAreaPercent, 100.0 - retainedAreaPercent
             );
         }
+        m_fields->lastAuditedRT = replacement;
         return true;
     }
 
@@ -3989,6 +4059,18 @@ class $modify(RenderShaderLayer, ShaderLayer) {
         // This is a gameplay-only quality/performance setting. The editor preview
         // and menus keep the game's original render target.
         bool const inGameplay = PlayLayer::get() && !LevelEditorLayer::get();
+
+        // Capture one native target snapshot even when the experimental cap is OFF.
+        if (!enabled && inGameplay && shaderRtDebugEnabled()
+            && m_renderTexture && m_renderTexture != m_fields->cappedRT
+            && m_renderTexture != m_fields->lastAuditedRT) {
+            auto* renderSprite = m_renderTexture->getSprite();
+            auto* texture = renderSprite ? renderSprite->getTexture() : nullptr;
+            if (texture) {
+                logRenderTargetAudit("stock-no-cap", m_renderTexture, texture);
+                m_fields->lastAuditedRT = m_renderTexture;
+            }
+        }
 
         if (enabled && inGameplay) {
             auto* currentRT = m_renderTexture;

@@ -1,5 +1,13 @@
 # Render
 
+## v0.10.40-beta.1
+
+- Amplía el diagnóstico de ShaderLayer: registra las dimensiones originales del render target y del viewport/pantalla física, incluso con el recorte desactivado.
+- Al activar el recorte, informa la resolución resultante y el porcentaje real de área de píxeles conservada/reducida.
+- La captura se realiza una vez por identidad de render target; no consulta GL ni escribe logs en cada frame.
+- No cambia la resolución, los shaders, los filtros, el blending, el orden Z ni la ruta nativa. Es instrumentación para medir el siguiente paso.
+- Suite host: 72 casos; requiere una captura en el dispositivo para obtener las dimensiones reales.
+
 ## v0.10.39-beta.1
 
 - El hook de Draw Divide retorna directamente a CCNode::visit cuando la función está desactivada; evita comparar el puntero de cada nodo y evaluar condiciones de replay en cada visita.

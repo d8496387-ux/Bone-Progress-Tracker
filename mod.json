@@ -7,7 +7,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.39-beta.1",
+  "version": "v0.10.40-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento y diagnóstico para Geometry Dash en Android, Windows e iOS.",
   "links": {
@@ -85,10 +85,9 @@
     },
     "shader-rt-debug": {
       "name": "Depurador de render interno",
-      "description": "Registra en el log de Geode las dimensiones originales y nuevas, además de los fallos que desactivan automáticamente el render interno reducido.",
+      "description": "Registra una vez por textura las dimensiones del ShaderLayer, el viewport y el tamaño físico de pantalla. Funciona también con el recorte desactivado para obtener la referencia original.",
       "type": "bool",
-      "default": true,
-      "enable-if": "shader-rt-cap"
+      "default": true
     },
     "adaptive-particles": {
       "name": "Optimización adaptativa de partículas (experimental)",

@@ -240,3 +240,8 @@ Prioridad:
 4. Bismuth es una referencia arquitectónica de investigación, no un port: su renderer requiere GL 4.3/WGL y multi-draw indirect, aunque Adreno anuncie GLES 3.2; la ruta Android necesitaría backend separado. Respetar estrictamente la cláusula de licencia anti-binario IA-modificado y no reutilizar código fuente.
 
 No modificar runtime hasta obtener las dimensiones del target/viewport y una traza de hardware. La escala de resolución no reduce trabajo de CPU del gameplay.
+
+
+## Paso 1 en curso — medición ShaderLayer RT/viewport
+
+v0.10.40-beta.1 añade un log por identidad de target, también con `shader-rt-cap=false`. Primero se registra el RT original y el viewport/frame físico; con cap habilitado se registra la resolución reemplazada y la reducción de área real. El cap continúa OFF por defecto. No comenzar un escalador global hasta analizar logs reales y validar efectos visuales.

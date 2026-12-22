@@ -433,3 +433,15 @@ Se añadió el análisis completo a `RENDER_REFERENCE_MODS_RESEARCH.md`. Conclus
 - Level Shaders Fix README identifica targets de 2608² / 1304² / 652² a High/Medium/Low y afirma que los ajusta a resolución de pantalla nativa. Es el referente más próximo a Render `shader-rt-cap`; el código también corrige content scale, pixelate y camera rotation. Su manifest sigue en Geode 3.3.0 / GD 2.206, por lo que no es directamente instalable en nuestro target.
 - Better Visuals captura `GJBaseGameLayer::visit` a menor resolución con FBO ping-pong y upscale. 0.5× conserva 25% del área de píxeles; 0.7× conserva 49%, pero solo puede mejorar FPS si la GPU está limitada por fragmentos/bandwidth. Render `shader-rt-cap` solo reduce ShaderLayer, no el gameplay completo.
 - Próximo paso: medir original ShaderLayer RT vs viewport y validar el cap existente; obtener traza APA/Adreno; solo si hay límite de fill/bandwidth plantear un render-scale global mínimo. Evitar solapar hooks/FBO de mods de postproceso. Sin cambio runtime ni promesa de FPS.
+
+
+## Paso 1 ejecutado: auditoría de ShaderLayer target/viewport — v0.10.40-beta.1
+
+Se añadió instrumentación de una sola instantánea por identidad de CCRenderTexture:
+- Con `shader-rt-cap` apagado, el diagnóstico registra el target original sin reemplazarlo.
+- Con el cap encendido, registra el target stock antes del swap y el target final después de la validación.
+- La instantánea registra píxeles/puntos del RT, frame size físico de CCEGLView, framebuffer y GL_VIEWPORT de entrada, win/visible size, content scale y campos internos de escala de ShaderLayer.
+- El resultado del cap informa el área porcentual retenida/reducida tras redondear dimensiones y validar la textura asignada por el driver.
+- Las consultas GL y el log ocurren una vez por textura, no cada frame. El target no cambia cuando el cap está apagado.
+
+El ajuste `shader-rt-debug` funciona independientemente de `shader-rt-cap`, para poder capturar primero la línea base. El cap sigue apagado por defecto. Los valores reales del Xiaomi requieren una captura en dispositivo.

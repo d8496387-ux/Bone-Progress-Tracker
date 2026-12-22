@@ -1,3 +1,12 @@
+## v0.10.40-beta.1 — auditoría de ShaderLayer RT y viewport
+
+- El diagnóstico funciona también con el recorte desactivado y registra una instantánea del target original al entrar en gameplay.
+- Registra tamaño del RT en píxeles y puntos, frame físico de CCEGLView, viewport/FBO de entrada, ventana/área visible, content scale y campos de escala de ShaderLayer.
+- Al aplicar el cap informa dimensiones antes/después y porcentajes reales de área retenida/reducida.
+- Cada textura se audita una sola vez; no se realizan consultas GL ni logs por frame.
+- No modifica los targets ni el comportamiento visual cuando el cap está apagado. El cap sigue apagado por defecto.
+- Suite host: 72 casos. Las dimensiones del hardware real se obtienen en la siguiente captura de dispositivo.
+
 ## v0.10.39-beta.1 — bypass de instrumentación inactiva
 
 - Cuando Draw Divide está apagado, el hook global CCNode::visit llama directamente a la visita nativa y retorna sin hacer la comparación de identidad ni evaluar replay/captura.

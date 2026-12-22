@@ -1811,3 +1811,14 @@ Actions run `50531667830` pasó checkout pero falló en el paso de validación a
 - Render ya tiene `shader-rt-cap`, que sustituye solo el render target de ShaderLayer a 0.25–0.75 del tamaño original; no escala todo el gameplay. Siguiente paso: medir target original vs viewport y validar efectos antes de cambiarlo.
 - Better Visuals usa FBO para capturar `GJBaseGameLayer::visit` y escalar el gameplay entero. 0.5× representa 25% del área de píxeles y 0.7× 49%; no implica el mismo factor de FPS. Solo beneficia el límite GPU de fill/fragment/bandwidth y añade FBO/upscale/GL-state work. Su manifest inspeccionado: v2.3.3, Geode 6.0.0-beta.3, GD 2.2091 multiplataforma; no hay LICENSE en el árbol revisado, así que no copiar su implementación sin comprobar derechos.
 - Orden: (1) medir ShaderLayer RT/viewport y probar cap existente; (2) traza APA/Adreno para clasificar GPU vs CPU; (3) solo si GPU fill/memory domina, diseñar escalador global mínimo. No superponer FBO owners ni afirmar mejora sin A/B en el Xiaomi.
+
+
+## 54. Diagnóstico de dimensiones ShaderLayer — v0.10.40-beta.1
+
+- El primer paso de la investigación de referentes ya está instrumentado en runtime, sin cambiar la resolución por defecto.
+- `shader-rt-debug` funciona también con `shader-rt-cap` apagado. En la primera visita de gameplay registra una instantánea por `CCRenderTexture*` original.
+- La instantánea contiene tamaño del RT en píxeles y puntos; CCEGLView frame size físico; GL_VIEWPORT y framebuffer de entrada; win/visible size; content scale; `m_textureContentSize`, `m_targetTextureSize`, `m_screenSize`, `m_targetTextureSizeExtra`, `m_scaleFactor` y `m_antiAlias`.
+- Al activar `shader-rt-cap`, el log captura el RT original antes de sustituirlo y la resolución obtenida después de la validación. También calcula porcentaje real del área retenida y reducida con las dimensiones efectivas del driver.
+- Cada target se audita una vez; las llamadas GL/log no se ejecutan por frame. No se altera el target cuando el cap está apagado ni se modifica Z, shader, blending, filtro o simulación.
+- El cap mantiene default OFF. Diagnóstico default ON, disponible sin depender del cap. Primer A/B pendiente del Xiaomi: (a) correr cap OFF para baseline; (b) activar cap a 0.50 para otra entrada al nivel; (c) comparar las dimensiones y validar efectos.
+- Versión v0.10.40-beta.1; suite host esperada 72. Los logs físicos siguen siendo necesarios antes de cambiar escalas.
