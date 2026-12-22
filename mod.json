@@ -274,6 +274,12 @@
       "description": "Proyecta los cuatro vértices con la matriz real del batch y omite solo quads completamente fuera del viewport con margen del 2%. Solo shader estándar, atlas limpio y sin grid/ordenación manual. Puede añadir coste CPU; desactivado por defecto.",
       "type": "bool",
       "default": false
+    },
+    "experimental-gpu-quad-culling": {
+      "name": "Culling de quads por GPU compute (experimental)",
+      "description": "Evalúa en paralelo los cuatro vértices de cada quad y conserva sus índices originales; los descartados se convierten en triángulos degenerados. Solo GLES 3.1+ / OpenGL 4.3+, shader estándar, atlas limpio y builds sin VAO/triangle-strip. Si no hay soporte, usa culling CPU; desactivado por defecto.",
+      "type": "bool",
+      "default": false
     }
   }
 }
