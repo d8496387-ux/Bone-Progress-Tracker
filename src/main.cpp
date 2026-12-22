@@ -137,6 +137,10 @@ struct BatchQuadFilterCacheEntry {
     CCGLProgram* shader = nullptr;
     std::uint32_t totalQuads = 0;
     std::uint32_t atlasCapacity = 0;
+    std::uintptr_t contextIdentity = 0;
+    std::uintptr_t quadDataIdentity = 0;
+    GLuint vertexVbo = 0;
+    GLuint indexVbo = 0;
     std::uint32_t visibleQuads = 0;
     std::uint32_t hiddenQuads = 0;
     std::size_t runCount = 0;
@@ -145,6 +149,8 @@ struct BatchQuadFilterCacheEntry {
     bool enabled = false;
 };
 std::array<BatchQuadFilterCacheEntry, kBatchQuadFilterCacheCapacity> g_batchQuadFilterCache{};
+std::uintptr_t g_batchQuadFilterContextIdentity = 0;
+bool g_batchQuadFilterContextFaulted = false;
 #endif
 #if !defined(__APPLE__)
 std::string g_drawDivideConfirmedVersion;
@@ -1157,7 +1163,8 @@ void refreshRuntimeSettings() {
         mod->getSettingValue<std::string>("device-profile") != "Manual";
 #if !defined(__APPLE__)
     bool const wasBatchQuadFilterEnabled = g_cachedBatchQuadFilter;
-    g_cachedBatchQuadFilter = maximumPowerMode;
+    g_cachedBatchQuadFilter =
+        maximumPowerMode && !g_batchQuadFilterContextFaulted;
     if (!g_cachedBatchQuadFilter || !wasBatchQuadFilterEnabled) {
         g_batchQuadFilterCache.fill({});
     }
@@ -4286,8 +4293,28 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
         auto const blend = this->m_blendFunc;
         ccGLBlendFunc(blend.src, blend.dst);
 
+        // A cached quad classification belongs to the GL context and exact
+        // atlas allocations that were scanned. A context loss invalidates all of
+        // them for this level; fail open to Cocos' one native atlas draw.
+        auto const contextIdentity = currentDrawDivideContextIdentity();
+        if (contextIdentity == 0) {
+            g_batchQuadFilterContextFaulted = true;
+            g_cachedBatchQuadFilter = false;
+            g_batchQuadFilterCache.fill({});
+        }
+        else if (g_batchQuadFilterContextIdentity == 0) {
+            g_batchQuadFilterContextIdentity = contextIdentity;
+        }
+        else if (g_batchQuadFilterContextIdentity != contextIdentity) {
+            g_batchQuadFilterContextFaulted = true;
+            g_cachedBatchQuadFilter = false;
+            g_batchQuadFilterCache.fill({});
+            log::warn("Render quad filter disabled after GL context replacement; native atlas drawing restored");
+        }
+
         bool filteredDraw = false;
-        if (g_cachedBatchQuadFilter && !g_gpuCaptureThisFrame
+        if (g_cachedBatchQuadFilter && !g_batchQuadFilterContextFaulted
+            && !g_gpuCaptureThisFrame
             && total >= rendercore::kBatchQuadFilterMinTotal
             && !atlas->isDirty()
             && atlas->m_pQuads
@@ -4316,7 +4343,11 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                     && cache.texture == texture
                     && cache.shader == currentProgram
                     && cache.totalQuads == total
-                    && cache.atlasCapacity == atlas->getCapacity();
+                    && cache.atlasCapacity == atlas->getCapacity()
+                    && cache.contextIdentity == contextIdentity
+                    && cache.quadDataIdentity == reinterpret_cast<std::uintptr_t>(atlas->m_pQuads)
+                    && cache.vertexVbo == atlas->m_pBuffersVBO[0]
+                    && cache.indexVbo == atlas->m_pBuffersVBO[1];
 
                 if (!cacheMatches) {
                     cache = {};
@@ -4326,6 +4357,10 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
                     cache.shader = currentProgram;
                     cache.totalQuads = total;
                     cache.atlasCapacity = atlas->getCapacity();
+                    cache.contextIdentity = contextIdentity;
+                    cache.quadDataIdentity = reinterpret_cast<std::uintptr_t>(atlas->m_pQuads);
+                    cache.vertexVbo = atlas->m_pBuffersVBO[0];
+                    cache.indexVbo = atlas->m_pBuffersVBO[1];
                     cache.valid = true;
 
                     auto const scan = rendercore::buildCollapsedQuadRuns(
@@ -5091,6 +5126,8 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_governorGlowRelief = false;
 #if !defined(__APPLE__)
         g_batchQuadFilterCache.fill({});
+        g_batchQuadFilterContextIdentity = 0;
+        g_batchQuadFilterContextFaulted = false;
 #endif
         detectRenderDevice();
         m_fields->ldmLevel = nullptr;
