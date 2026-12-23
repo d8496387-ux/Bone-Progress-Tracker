@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-23 (America/Bogota) — v0.10.62-beta.1; AfterDav 6.2.2 effectiveness review
+Last updated: 2026-12-23 (America/Bogota) — v0.10.63-beta.1; adaptive full-scene resolution
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -2130,3 +2130,14 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - Se añade el perfil fijo 144 FPS al planificador de Draw Divide. El objetivo siempre se limita a los Hz físicos detectados; no desbloquea ni fuerza el refresco del dispositivo.
 - La eliminación automática de duplicados de nivel y el thinning de decoración no se copian todavía: requieren conservar triggers/grupos/orden y demostrar equivalencia en niveles reales. No reactivar rutas de atlas suspendidas.
 - Faltan fuente del mod original para una comparación línea a línea y pruebas A/B en dispositivo.
+
+
+## 2026-12-23 — v0.10.63-beta.1 full-scene resolution
+
+- Implemented an independent full-scene resolution path for Android/Windows: wraps only the active gameplay root scene visit in a validated Cocos render target and composites the resulting sprite to the native viewport.
+- Enabled by setting `scene-resolution-enabled` or automatically in `Máxima potencia`. Initial scale 80% (about 64% pixel area); manual range 50–100%.
+- Added platform-neutral `SceneResolutionController`: three sustained slow samples lower scale by 10 points; recovery raises by 5 after 120 calm samples; 12-sample cooldown; invalid timing is ignored.
+- Maintains an active and spare render target to reduce render-target reallocations. Verifies current GL context identity, texture validity and framebuffer completeness. On failure it disables this path and returns to native root traversal.
+- Does not mutate GameObject visibility, group-disabled flags, hitboxes, triggers, physics, scheduler, delta time, input or TPS. No gameplay objects are removed.
+- Draw Divide and full-scene scaling compose in sequence: scaled scene is composited before Draw Divide captures the final screen image. Cached replay bypasses the scene target.
+- Full-scene scaling may reduce sharpness. Requires device-side A/B and visual tests for Android Adreno/Mali, Windows WGL, camera, ShaderLayer nesting, pause transitions, resize/rotation and suspend/resume. Do not claim FPS gains until measured.
