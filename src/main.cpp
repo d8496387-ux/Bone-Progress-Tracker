@@ -351,6 +351,7 @@ double g_visibilityParticleCallMs = 0.0;
 bool g_gpuTimerResetPending = true;
 bool g_performanceCaptureEnabled = false;
 bool g_gpuCaptureThisFrame = false;
+bool g_exactOverlapCaptureThisFrame = false;
 bool g_gpuMeasureWholeSceneThisFrame = false;
 std::uint32_t g_gpuCaptureFrameCounter = 0;
 std::uint64_t g_gpuBatchProbeSequence = 0;
@@ -2082,7 +2083,7 @@ rendercore::ExactOverlapBatchIdentity exactOverlapBatchIdentity(CCSpriteBatchNod
 }
 // Read-only GL snapshot immediately after the original batch draw; only during CAPTURA.
 void captureExactOverlapBatchState(CCSpriteBatchNode* batch) noexcept {
-    if(!batch||!g_gpuCaptureThisFrame||!g_performanceCaptureEnabled||g_performanceGraphVisible
+    if(!batch||!g_exactOverlapCaptureThisFrame||!g_performanceCaptureEnabled||g_performanceGraphVisible
         ||!g_exactOverlapProofFrameSerial||!Mod::get()
         ||!Mod::get()->getSettingValue<bool>("renderer-shadow-analysis"))return;
     auto const id=exactOverlapBatchIdentity(batch);
@@ -2647,6 +2648,7 @@ void resetPerformanceCaptureData() {
     g_gpuCaptureFrameCounter = 0;
     g_gpuBatchProbeSequence = 0;
     g_gpuCaptureThisFrame = false;
+    g_exactOverlapCaptureThisFrame = false;
     g_gpuMeasureWholeSceneThisFrame = false;
     g_gpuBatchProbeTarget = 0;
     g_gpuBatchProbeAttemptedThisFrame = false;
@@ -4088,6 +4090,10 @@ class $modify(RenderDirector, CCDirector) {
         // and ShaderLayer visit independently.
         g_gpuCaptureThisFrame =
             g_performanceCaptureEnabled && inGameplay && !g_performanceGraphVisible;
+        // Probe exact batch state only on the same frame as the 0.5 s report.
+        g_exactOverlapCaptureThisFrame =
+            g_gpuCaptureThisFrame && g_fpsSampleReady
+            && std::chrono::duration<double>(now - g_lastFpsSample).count() >= 0.5;
         if (g_gpuCaptureThisFrame) {
             if (g_captureFramesSinceSample != std::numeric_limits<std::uint32_t>::max()) ++g_captureFramesSinceSample;
             if (g_captureTotalGameplayFrames != std::numeric_limits<std::uint32_t>::max()) ++g_captureTotalGameplayFrames;
@@ -4254,6 +4260,7 @@ class $modify(RenderDirector, CCDirector) {
         }
 #endif
         updateFpsCounter(this, now, renderedFrameMs);
+        g_exactOverlapCaptureThisFrame = false;
     }
 };
 
