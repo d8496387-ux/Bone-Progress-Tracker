@@ -1,3 +1,22 @@
+## v0.10.59-beta.1 — asociación de textura y prueba del sampler (fase 3)
+
+- `CCTexture2D::initWithImage` registra la máscara solo cuando `CCImage` tiene alpha, 8 bits por componente, salida `RGBA8888`, datos presentes, dimensiones iguales a la textura y `maxS/maxT == 1`.
+- No usa `CCImage::getDataLen()`: Cocos devuelve ancho × alto (píxeles), no bytes. La longitud RGBA se calcula como width × height × 4 con overflow validado después de verificar el formato.
+- `TextureOpacityRegistry` mantiene 16 entradas LRU no propietarias, identificadas por dirección + `CCObject::m_uID` + nombre GL + dimensiones + formato. No retiene texturas ni engancha destructores.
+- Invalida en `initWithData`, `initWithPVRFile`, `initWithETCFile` y `releaseGLTexture`; entradas ausentes o expulsadas fallan abierto.
+- Consulta el sampler GL durante CAPTURA: nearest/linear, clamp-to-edge, sin mipmaps, sampler objects no enlazados y anisotropía ≤ 1. Restaura el binding anterior.
+- El bounding box UV es conservador y solo permite marcar `textureAlphaKnownOpaque`. `shaderBlendKnownOpaque`, `clipStateKnownEquivalent` y `stableForFrame` permanecen false. `safeHiddenQuads=0`; el dibujo sigue siendo nativo.
+- 16 pruebas nuevas; 172 casos host. CI Android ARM64 + Windows x64 pasó para Geode 5 y Geode 6.
+
+### Siguiente puerta — todavía sin culling
+
+1. Probar shader y blend reales por batch, incluidos premultiplicado, tint/opacity y modos especiales.
+2. Demostrar equivalencia de stencil/grid/clipping y que ningún draw posterior cambia la cobertura.
+3. Demostrar estabilidad por frame para atlas dinámicos, recargas y cambios UV externos.
+4. Solo entonces diseñar una omisión opt-in separada con A/B visual y FPS en hardware. No reactivar hooks de atlas suspendidos.
+
+---
+
 ## v0.10.58-beta.1 — prueba conservadora de opacidad, fase 2
 
 - TextureOpacityProof recibe imagen RGBA8, tamaño, stride y longitud explícitos; cada bloque 8×8 exige alpha 255 en todos sus píxeles.
