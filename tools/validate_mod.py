@@ -793,11 +793,14 @@ capture_source = main_source[capture_start:capture_end]
 if (capture_start < 0 or capture_end <= capture_start or "kExactOverlapScanBudget = 8192" not in main_source
     or "captureExactOverlapDiagnostics(PlayLayer::get());" not in main_source
     or "sample.textureAlphaKnownOpaque = false;" not in capture_source
-    or "sample.shaderBlendKnownOpaque = false;" not in capture_source
-    or "sample.clipStateKnownEquivalent = false;" not in capture_source
-    or "sample.stableForFrame = false;" not in capture_source
+    or "sample.shaderBlendKnownOpaque = span.batchState.shaderBlendKnownOpaque;" not in capture_source
+    or "sample.clipStateKnownEquivalent = span.batchState.clipStateKnownEquivalent;" not in capture_source
+    or "sample.stableForFrame = span.batchState.stableForFrame;" not in capture_source
+    or "g_exactOverlapBatchStateRegistry.find(" not in capture_source
+    or "g_exactOverlapBatchStateRegistry.record(snapshot);" not in main_source
+    or "g_exactOverlapCaptureThisFrame" not in main_source
     or "setVisible(false)" in capture_source):
-    raise SystemExit("Exact-overlap phase 1 must be bounded, diagnostic-only and fail closed")
+    raise SystemExit("Exact-overlap analysis must be bounded, tied to the same native batch/frame, diagnostic-only and fail closed")
 
 
 texture_opacity_header = (ROOT / "src/renderer/TextureOpacityProof.hpp").read_text(encoding="utf-8")
