@@ -1,5 +1,14 @@
 # Render
 
+## v0.10.63-beta.1 — resolución global dinámica de escena
+
+- Añade un render target para reducir la resolución de **toda la escena** del nivel, en vez de limitarse a ShaderLayer.
+- En **Máxima potencia** arranca al 80 % de escala; fuera de ese modo se puede activar manualmente entre 50 y 100 %.
+- Ajuste dinámico con histéresis: reduce 10 puntos cuando la escena permanece lenta y recupera 5 puntos tras estabilidad.
+- Reutiliza objetivos de render y valida contexto GL, textura y framebuffer. Si falla, vuelve a la visita nativa.
+- Mantiene nativos Director, scheduler, TPS, input, física, colisiones, triggers y GameObjects.
+- La calidad visual puede reducirse. La ganancia FPS requiere A/B real en dispositivo y no se da por demostrada todavía.
+
 ## v0.10.62-beta.1 — perfiles Draw Divide
 
 - Añade el perfil fijo de **144 FPS** a Draw Divide.
