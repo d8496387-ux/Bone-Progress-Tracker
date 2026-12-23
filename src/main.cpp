@@ -77,6 +77,7 @@
 #include "renderer/PerformanceExtremes.hpp"
 #include "renderer/MobileRenderOptimizations.hpp"
 #include "renderer/DisplaySyncPlanner.hpp"
+#include "renderer/SceneResolutionController.hpp"
 #include "renderer/DrawDivideFrameGate.hpp"
 #include "renderer/DrawDivideSnapshotGeometry.hpp"
 #include "renderer/RenderCapabilities.hpp"
@@ -136,6 +137,15 @@ bool g_cachedReduceObjectGlow = false;
 unsigned int g_cachedParticleCap = 64;
 std::uint8_t g_cachedParticleInterval = 1;
 bool g_cachedShaderRtEnabled = false;
+#if !defined(__APPLE__)
+bool g_cachedSceneResolutionEnabled = false;
+bool g_cachedSceneResolutionAdaptive = true;
+int g_cachedSceneResolutionScale = 80;
+bool g_sceneResolutionFaulted = false;
+bool g_sceneResolutionVisitEnabled = false;
+int g_sceneResolutionPercent = 100;
+rendercore::SceneResolutionController g_sceneResolutionController{};
+#endif
 bool g_cachedSkipCleanSpriteSubtrees = false;
 bool g_spriteSubtreePrimePending = false;
 bool g_spriteSubtreeFaulted = false;
@@ -833,6 +843,222 @@ bool isDefaultDrawDivideFramebufferBound() {
 #endif
 }
 
+
+#if !defined(__APPLE__)
+constexpr GLenum kSceneResolutionFramebuffer = static_cast<GLenum>(0x8D40u);
+constexpr GLenum kSceneResolutionFramebufferBinding = static_cast<GLenum>(0x8CA6u);
+constexpr GLenum kSceneResolutionFramebufferComplete = static_cast<GLenum>(0x8CD5u);
+constexpr GLint kSceneResolutionDepthStencilFormat = static_cast<GLint>(0x88F0u);
+
+CCRenderTexture* g_sceneResolutionTarget = nullptr;
+CCRenderTexture* g_sceneResolutionSpareTarget = nullptr;
+int g_sceneResolutionTargetWidth = 0;
+int g_sceneResolutionTargetHeight = 0;
+int g_sceneResolutionSpareWidth = 0;
+int g_sceneResolutionSpareHeight = 0;
+std::uintptr_t g_sceneResolutionContext = 0;
+std::array<CCRenderTexture*, 8> g_abandonedSceneResolutionTargets{};
+std::size_t g_abandonedSceneResolutionTargetCount = 0;
+int g_sceneResolutionLastLoggedPercent = 100;
+
+void abandonSceneResolutionTarget(CCRenderTexture* target) noexcept {
+    if (!target) return;
+    if (g_abandonedSceneResolutionTargetCount < g_abandonedSceneResolutionTargets.size()) {
+        g_abandonedSceneResolutionTargets[g_abandonedSceneResolutionTargetCount++] = target;
+    }
+    // Never destroy GL names through a different context; they may have been reused.
+}
+
+void releaseSceneResolutionTargets() {
+    auto const context = currentDrawDivideContextIdentity();
+    if (g_sceneResolutionContext != 0 && context == g_sceneResolutionContext) {
+        if (g_sceneResolutionTarget) g_sceneResolutionTarget->release();
+        if (g_sceneResolutionSpareTarget) g_sceneResolutionSpareTarget->release();
+    }
+    else {
+        abandonSceneResolutionTarget(g_sceneResolutionTarget);
+        abandonSceneResolutionTarget(g_sceneResolutionSpareTarget);
+        if (g_sceneResolutionTarget || g_sceneResolutionSpareTarget) {
+            log::warn("Render full-scene targets abandoned after GL context replacement");
+        }
+    }
+    g_sceneResolutionTarget = nullptr;
+    g_sceneResolutionSpareTarget = nullptr;
+    g_sceneResolutionTargetWidth = 0;
+    g_sceneResolutionTargetHeight = 0;
+    g_sceneResolutionSpareWidth = 0;
+    g_sceneResolutionSpareHeight = 0;
+    g_sceneResolutionContext = 0;
+    g_sceneResolutionLastLoggedPercent = 100;
+}
+
+void disableSceneResolutionAfterFault(char const* reason) {
+    g_sceneResolutionFaulted = true;
+    g_cachedSceneResolutionEnabled = false;
+    g_sceneResolutionVisitEnabled = false;
+    log::error(
+        "Render full-scene resolution fail-safe: native traversal restored: {}",
+        reason ? reason : "unknown render-target error"
+    );
+}
+
+bool validateSceneResolutionTarget(CCRenderTexture* target) {
+    if (!target || !target->getSprite() || !target->getSprite()->getTexture()) {
+        return false;
+    }
+    target->beginWithClear(0.f, 0.f, 0.f, 1.f);
+    GLint framebuffer = 0;
+    glGetIntegerv(kSceneResolutionFramebufferBinding, &framebuffer);
+    bool const complete = framebuffer != 0
+        && glCheckFramebufferStatus(kSceneResolutionFramebuffer)
+            == kSceneResolutionFramebufferComplete;
+    target->end();
+    auto* texture = target->getSprite()->getTexture();
+    return complete && texture->getName() != 0
+        && glIsTexture(texture->getName()) == GL_TRUE
+        && texture->getPixelsWide() > 0 && texture->getPixelsHigh() > 0;
+}
+
+bool ensureSceneResolutionTarget(CCDirector* director, int percent) {
+    if (!director || percent < 50 || percent >= 100
+        || !isDefaultDrawDivideFramebufferBound()) {
+        return false;
+    }
+    auto const context = currentDrawDivideContextIdentity();
+    if (context == 0) return false;
+    if (g_sceneResolutionContext != 0 && g_sceneResolutionContext != context) {
+        abandonSceneResolutionTarget(g_sceneResolutionTarget);
+        abandonSceneResolutionTarget(g_sceneResolutionSpareTarget);
+        g_sceneResolutionTarget = nullptr;
+        g_sceneResolutionSpareTarget = nullptr;
+        g_sceneResolutionTargetWidth = 0;
+        g_sceneResolutionTargetHeight = 0;
+        g_sceneResolutionSpareWidth = 0;
+        g_sceneResolutionSpareHeight = 0;
+        g_sceneResolutionContext = 0;
+        disableSceneResolutionAfterFault("OpenGL context identity changed");
+        return false;
+    }
+
+    auto const window = director->getWinSize();
+    if (!std::isfinite(window.width) || !std::isfinite(window.height)
+        || window.width < 1.f || window.height < 1.f) {
+        disableSceneResolutionAfterFault("invalid logical viewport dimensions");
+        return false;
+    }
+    int const width = std::max(1, static_cast<int>(
+        std::lround(window.width * static_cast<double>(percent) / 100.0)
+    ));
+    int const height = std::max(1, static_cast<int>(
+        std::lround(window.height * static_cast<double>(percent) / 100.0)
+    ));
+
+    if (g_sceneResolutionTarget && g_sceneResolutionContext == context
+        && g_sceneResolutionTargetWidth == width
+        && g_sceneResolutionTargetHeight == height) {
+        return true;
+    }
+
+    if (g_sceneResolutionSpareTarget && g_sceneResolutionContext == context
+        && g_sceneResolutionSpareWidth == width
+        && g_sceneResolutionSpareHeight == height) {
+        std::swap(g_sceneResolutionTarget, g_sceneResolutionSpareTarget);
+        std::swap(g_sceneResolutionTargetWidth, g_sceneResolutionSpareWidth);
+        std::swap(g_sceneResolutionTargetHeight, g_sceneResolutionSpareHeight);
+        return true;
+    }
+
+    auto* candidate = CCRenderTexture::create(
+        width, height, kCCTexture2DPixelFormat_RGBA8888,
+        kSceneResolutionDepthStencilFormat
+    );
+    if (!candidate) {
+        disableSceneResolutionAfterFault("render-target allocation failed");
+        return false;
+    }
+    candidate->retain();
+    if (!validateSceneResolutionTarget(candidate)) {
+        candidate->release();
+        disableSceneResolutionAfterFault("framebuffer or texture validation failed");
+        return false;
+    }
+
+    if (g_sceneResolutionSpareTarget) {
+        g_sceneResolutionSpareTarget->release();
+        g_sceneResolutionSpareTarget = nullptr;
+        g_sceneResolutionSpareWidth = 0;
+        g_sceneResolutionSpareHeight = 0;
+    }
+    g_sceneResolutionSpareTarget = g_sceneResolutionTarget;
+    g_sceneResolutionSpareWidth = g_sceneResolutionTargetWidth;
+    g_sceneResolutionSpareHeight = g_sceneResolutionTargetHeight;
+    g_sceneResolutionTarget = candidate;
+    g_sceneResolutionTargetWidth = width;
+    g_sceneResolutionTargetHeight = height;
+    g_sceneResolutionContext = context;
+
+    candidate->getSprite()->getTexture()->setAntiAliasTexParameters();
+    if (g_sceneResolutionLastLoggedPercent != percent) {
+        log::info(
+            "Render full-scene resolution target: {}x{} points at {}%",
+            width, height, percent
+        );
+        g_sceneResolutionLastLoggedPercent = percent;
+    }
+    return true;
+}
+
+bool beginSceneResolutionPass(CCDirector* director, CCNode* scene) {
+    if (!g_sceneResolutionVisitEnabled || !scene || !scene->isVisible()
+        || scene->getGrid() != nullptr
+        || typeinfo_cast<CCTransitionScene*>(scene)
+        || !ensureSceneResolutionTarget(director, g_sceneResolutionPercent)) {
+        return false;
+    }
+
+    auto* target = g_sceneResolutionTarget;
+    if (!target) return false;
+    target->beginWithClear(0.f, 0.f, 0.f, 1.f);
+    GLint framebuffer = 0;
+    glGetIntegerv(kSceneResolutionFramebufferBinding, &framebuffer);
+    if (framebuffer == 0
+        || glCheckFramebufferStatus(kSceneResolutionFramebuffer)
+            != kSceneResolutionFramebufferComplete) {
+        target->end();
+        disableSceneResolutionAfterFault("active render-target framebuffer became incomplete");
+        return false;
+    }
+
+    director->setProjection(director->getProjection());
+    glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+    return true;
+}
+
+void finishSceneResolutionPass(CCDirector* director) {
+    auto* target = g_sceneResolutionTarget;
+    if (!target || !director) return;
+    target->end();
+
+    auto* sprite = target->getSprite();
+    if (!sprite) {
+        disableSceneResolutionAfterFault("render-target sprite disappeared");
+        return;
+    }
+    auto const window = director->getWinSize();
+    auto const content = sprite->getContentSize();
+    if (!std::isfinite(content.width) || !std::isfinite(content.height)
+        || content.width < 1.f || content.height < 1.f) {
+        disableSceneResolutionAfterFault("invalid render-target sprite dimensions");
+        return;
+    }
+    sprite->setAnchorPoint(CCPointZero);
+    sprite->setPosition(CCPointZero);
+    sprite->setScaleX(window.width / content.width);
+    sprite->setScaleY(window.height / content.height);
+    sprite->visit();
+}
+#endif
+
 bool captureDrawDivideSnapshot(CCNode* sceneRoot) {
 #if defined(__ANDROID__) || defined(_WIN32)
     auto const contextIdentity = currentDrawDivideContextIdentity();
@@ -1228,6 +1454,12 @@ void refreshRuntimeSettings() {
         g_cachedParticleCap = g_ultraLowDetailActive ? 8u : 64u;
         g_cachedParticleInterval = g_ultraLowDetailActive ? 4u : 1u;
         g_cachedShaderRtEnabled = false;
+#if !defined(__APPLE__)
+        g_cachedSceneResolutionEnabled = false;
+        g_cachedSceneResolutionAdaptive = true;
+        g_cachedSceneResolutionScale = 80;
+        g_sceneResolutionVisitEnabled = false;
+#endif
         g_cachedDrawDivideEnabled = false;
 #if !defined(__APPLE__)
         g_cachedBatchQuadFilter = false;
@@ -1284,6 +1516,16 @@ void refreshRuntimeSettings() {
             automaticDeviceProfile,
             g_shaderRtFaulted
         );
+#if !defined(__APPLE__)
+    g_cachedSceneResolutionAdaptive = mod->getSettingValue<bool>("scene-resolution-adaptive");
+    g_cachedSceneResolutionScale = static_cast<int>(std::clamp<std::int64_t>(
+        mod->getSettingValue<std::int64_t>("scene-resolution-scale"), 50, 100
+    ));
+    g_cachedSceneResolutionEnabled = !g_ultraLowDetailActive && !g_sceneResolutionFaulted
+        && (maximumPowerMode || mod->getSettingValue<bool>("scene-resolution-enabled"));
+#else
+    (void)maximumPowerMode;
+#endif
     g_cachedDrawDivideEnabled = mod->getSettingValue<bool>("draw-divide");
     // Temporarily retain stock CCNode transform and CCSpriteBatchNode draw traversal.
     (void)mod->getSettingValue<bool>("skip-clean-sprite-subtrees");
@@ -3954,6 +4196,32 @@ void openPerformanceGraph(
     updatePerformanceGraph();
 }
 
+void registerSceneResolutionSettingListeners() {
+#if !defined(__APPLE__)
+    listenForSettingChanges<bool>("scene-resolution-enabled",[](bool) {
+        refreshRuntimeSettings();
+    });
+    listenForSettingChanges<std::int64_t>("scene-resolution-scale",[](std::int64_t value) {
+        if (auto* mod = Mod::get()) {
+            auto const normalized = std::clamp<std::int64_t>(value, 50, 100);
+            if (normalized != value) {
+                mod->setSettingValue<std::int64_t>("scene-resolution-scale", normalized);
+                return;
+            }
+        }
+        g_sceneResolutionController.reset();
+        refreshRuntimeSettings();
+    });
+    listenForSettingChanges<bool>("scene-resolution-adaptive",[](bool) {
+        g_sceneResolutionController.reset();
+        refreshRuntimeSettings();
+    });
+    listenForSettingChanges<std::string>("performance-mode",[](std::string) {
+        refreshRuntimeSettings();
+    });
+#endif
+}
+
 void registerDrawDivideSettingListeners() {
     auto* mod=Mod::get(); if(!mod)return;
     g_confirmedDrawDivideProfile=mod->getSettingValue<std::string>("draw-divide-profile");
@@ -4082,6 +4350,7 @@ void registerDrawDivideSettingListeners() {
 
 $on_mod(Loaded) {
     registerDrawDivideSettingListeners();
+    registerSceneResolutionSettingListeners();
 }
 
 class $modify(RenderDirector, CCDirector) {
@@ -4275,6 +4544,56 @@ class $modify(RenderDirector, CCDirector) {
             ++g_sceneDrawFrames;
         }
 
+#if !defined(__APPLE__)
+        if (!g_replayDrawDivideSnapshot) {
+            double frameBudgetHz = g_displayRefreshHz;
+            double const animationInterval = this->getAnimationInterval();
+            if (std::isfinite(animationInterval) && animationInterval > 0.0001) {
+                double const gameTargetHz = 1.0 / animationInterval;
+                if (gameTargetHz >= 20.0 && gameTargetHz <= 1000.0) {
+                    frameBudgetHz = frameBudgetHz >= 20.0
+                        ? std::min(frameBudgetHz, gameTargetHz) : gameTargetHz;
+                }
+            }
+            if (drawDivideActive && g_drawDivideTargetHz >= 20.0) {
+                frameBudgetHz = g_displayRefreshHz >= 20.0
+                    ? std::min(g_displayRefreshHz, g_drawDivideTargetHz)
+                    : g_drawDivideTargetHz;
+            }
+            if (!std::isfinite(frameBudgetHz) || frameBudgetHz < 20.0) {
+                frameBudgetHz = 60.0;
+            }
+
+            rendercore::SceneResolutionInput sceneInput{};
+            sceneInput.enabled = g_cachedSceneResolutionEnabled
+                && inGameplay
+                && !g_gameplayPaused
+                && !g_pauseMenuActive
+                && !this->isPaused()
+                && !hasPendingScene
+                && !g_ultraLowDetailActive;
+            sceneInput.adaptive = g_cachedSceneResolutionAdaptive;
+            sceneInput.requestedPercent = g_cachedSceneResolutionScale;
+            sceneInput.minimumPercent = 50;
+            sceneInput.frameBudgetHz = frameBudgetHz;
+            sceneInput.frameMilliseconds = renderedFrameMs;
+            int const oldPercent = g_sceneResolutionPercent;
+            g_sceneResolutionPercent = g_sceneResolutionController.update(sceneInput);
+            if (oldPercent != g_sceneResolutionPercent) {
+                log::info(
+                    "Render adaptive scene scale: {}% (budget {:.1f} Hz, scene {:.2f} ms)",
+                    g_sceneResolutionPercent, frameBudgetHz, renderedFrameMs
+                );
+            }
+            g_sceneResolutionVisitEnabled = sceneInput.enabled
+                && g_sceneResolutionPercent < 100
+                && !g_sceneResolutionFaulted;
+        }
+        else {
+            g_sceneResolutionVisitEnabled = false;
+        }
+#endif
+
         // CRITICAL INVARIANT: every loop still enters the original Director.
         // It calculates delta time, updates the native scheduler once, handles
         // scene transitions, clears/presents the framebuffer and increments frames.
@@ -4320,7 +4639,8 @@ class $modify(RenderDirector, CCDirector) {
 #if !defined(__APPLE__)
 class $modify(RenderDrawDivideSceneNode, CCNode) {
     void visit() {
-        if (!g_cachedDrawDivideEnabled) {
+        if (!g_cachedDrawDivideEnabled
+            && (!g_sceneResolutionVisitEnabled || this != g_drawDivideVisitRoot)) {
             CCNode::visit();
             return;
         }
@@ -4328,6 +4648,16 @@ class $modify(RenderDrawDivideSceneNode, CCNode) {
         // This hook is shared by all Cocos nodes, so keep the hot path to a
         // single pointer comparison. Only the active root scene is special.
         bool const isRunningRoot = this == g_drawDivideVisitRoot;
+
+        if (!g_cachedDrawDivideEnabled) {
+            bool const sceneScaleBegun = isRunningRoot
+                && beginSceneResolutionPass(CCDirector::sharedDirector(), this);
+            CCNode::visit();
+            if (sceneScaleBegun) {
+                finishSceneResolutionPass(CCDirector::sharedDirector());
+            }
+            return;
+        }
 
         if (isRunningRoot && !this->isVisible()) {
             releaseDrawDivideSnapshot();
@@ -4359,7 +4689,14 @@ class $modify(RenderDrawDivideSceneNode, CCNode) {
             g_captureDrawDivideSnapshot = g_cachedDrawDivideEnabled;
         }
 
+        auto* sceneDirector = CCDirector::sharedDirector();
+        bool const sceneScaleBegun = isRunningRoot
+            && !g_replayDrawDivideSnapshot
+            && beginSceneResolutionPass(sceneDirector, this);
         CCNode::visit();
+        if (sceneScaleBegun) {
+            finishSceneResolutionPass(sceneDirector);
+        }
 
         // Capture after the complete scene traversal but before the Director's
         // notification overlay and buffer presentation. HUD notifications remain live.
@@ -5695,6 +6032,13 @@ class $modify(RenderPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
 #endif
         restoreObjectGlowReduction();
+#if !defined(__APPLE__)
+        releaseSceneResolutionTargets();
+        g_sceneResolutionFaulted = false;
+        g_sceneResolutionController.reset();
+        g_sceneResolutionPercent = 100;
+        g_sceneResolutionVisitEnabled = false;
+#endif
         g_governorGlowRelief = false;
 #if !defined(__APPLE__)
         g_batchQuadFilterCache.fill({});
@@ -5940,6 +6284,12 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_stableFpsSamples = 0;
         g_particleUpdateCalls = 0;
         g_particleDrawCalls = 0;
+#if !defined(__APPLE__)
+        releaseSceneResolutionTargets();
+        g_sceneResolutionController.reset();
+        g_sceneResolutionPercent = 100;
+        g_sceneResolutionVisitEnabled = false;
+#endif
         refreshRuntimeSettings();
 
         PlayLayer::onExit();
