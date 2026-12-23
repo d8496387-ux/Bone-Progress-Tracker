@@ -509,3 +509,24 @@ La primera ejecución Actions `50531667830` se detuvo en la validación porque l
 - El artefacto combinado Geode 6 verifica damian.render.android64.so, damian.render.dll, gd.android == 2.2091 y gd.win == 2.2091.
 - No se debe anunciar compatibilidad iOS sin compilar e incluir damian.render.ios.dylib.
 - Los builds Android ARM64 y Windows x64 de v0.10.58-beta.1 pasaron en CI; los nuevos empaquetadores deben confirmar ambos manifiestos y binarios antes de publicar los dos artefactos.
+
+
+## Implementación y verificación de fase 3 — v0.10.59-beta.1 (2026-12-22)
+
+### Fuente y gates de seguridad
+- Commit de código: 7917db642bc9c23903d957b7c845f0b7603c5d1a en `render-v0.10.57-object-analysis`; producción `render` intacta.
+- `CCTexture2D::initWithImage` registra solo imágenes con alpha, 8 bits por componente, textura resultante RGBA8888, datos presentes, dimensiones exactas y UV completas. Los formatos RGB, comprimidos, padded, sin datos o desconocidos fallan abierto.
+- No se usa `CCImage::getDataLen()`: en Cocos devuelve width × height, no longitud en bytes. El código comprueba overflow y calcula RGBA como width × height × 4 después de validar formato y canal.
+- La asociación es LRU fija de 16 entradas no propietarias: dirección del objeto + `CCObject::m_uID` + nombre GL + dimensiones + formato. No retiene `CCTexture2D`, no hace retain/release y no engancha destructores.
+- Invalida al reinitializar por `initWithData`, PVR o ETC, y al liberar textura GL. Se consulta el sampler real con binding restaurado; solo nearest/linear, clamp-to-edge, no mipmaps, ningún sampler object enlazado y anisotropía ≤ 1.
+- La fase 3 solo aporta evidencia de alpha de textura en diagnósticos. Shader/blend, clipping y estabilidad permanecen desconocidos; `safeHiddenQuads=0`, no se ocultan quads ni se omiten llamadas de dibujo.
+- Se añadieron 16 regresiones host; total 172. La validación, tests, Android ARM64 y Windows x64 pasaron.
+
+### CI y paquetes verificados
+- Universal workflow run: 51211346228; combined Android+Windows workflow run: 51211346300. Ambos terminaron correctamente.
+- Geode 5.11.2 / GD 2.2081: Android ARM64 + Windows x64.
+- Geode 6.1.0 / GD 2.2091: Android ARM64 + Windows x64.
+- ZIP universal: `Render-Universal-v0.10.59-beta.1.zip`, SHA-256 `2938da58cfdb3b87f27f0b548f7d67982d225c7d42e29940b22dc3b75d86ed93`.
+- Paquete combinado: `Render-v0.10.59-beta.1-GD2.2091-Android-Windows.geode`, SHA-256 `594c95269f2f7230fbd619c2ca998e433c1e65da871df4eedb243740279c8bff`.
+- Los manifiestos internos declaran solo Android/Windows. Se verificaron los miembros comprimidos Zstandard por descompresión, tamaños y CRC; Android es ELF AArch64 y Windows PE x86_64. No hay dylib iOS ni declaración `gd.ios`.
+- La compilación CI no sustituye las pruebas de carga, vida útil y comportamiento en dispositivos reales. El incidente SIGILL Android sigue abierto hasta una retest del dispositivo afectado.
