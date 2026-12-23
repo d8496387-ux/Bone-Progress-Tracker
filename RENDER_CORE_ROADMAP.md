@@ -1,6 +1,6 @@
 ## v0.10.63-beta.1 — resolución global dinámica
 
-- Añadido render target independiente para la escena completa de gameplay (Android/Windows), con escala 50–100 %.
+- Añadido render target independiente para la escena completa de gameplay (Android/Windows), con escala 20–100 %.
 - Máxima potencia lo activa automáticamente; fuera de ese modo es opt-in.
 - Controlador de escala adaptativa con histéresis, cooldown y recuperación lenta.
 - Reutilización de objetivo activo/reserva, validación GL y fallback a dibujo nativo.
@@ -443,3 +443,8 @@ La única hipótesis que debe investigarse primero es reutilizar datos inmutable
 No combinar lotes por ID. Cualquier reducción real debe conservar secuencia nativa y solo puede considerar entradas adyacentes con estado completo compatible: atlas/textura, shader, blend, parent/grid, transform, cámara, vertex-Z y Z-order. RenderCore sigue siendo un planner sombra y no debe presentarse como reducción real de GL draws. La siguiente evidencia necesaria es una correlación en gameplay entre IDs/objetos cargados y metadatos B0–B111 del batch, más APA/Adreno para separar CPU submit, vertex, fragment y ancho de banda.
 
 **Estado:** herramienta de análisis y pruebas host añadidas en la rama experimental; ningún hook de atlas ni draw custom reactivado. La prueba en el teléfono afectado para beta.2 sigue siendo la puerta previa a cualquier reactivación.
+
+
+## v0.10.65-beta.1 — ampliar resolución global
+
+La escena completa admite 20–100 % de escala interna. A 20 % se procesa aproximadamente 4 % del área de píxeles original. El valor predeterminado continúa en 80 % y el controlador adaptativo puede descender al suelo de 20 % solo tras presión sostenida. No es una optimización de CPU para niveles limitados por lógica; el efecto esperado es aliviar fragment/texture bandwidth en escenas limitadas por GPU, a cambio de nitidez. Validar con A/B en mismo nivel, tramo, dispositivo, refresco y temperatura. Sin cifra de FPS hasta medir.

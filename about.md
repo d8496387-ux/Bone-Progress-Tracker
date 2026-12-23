@@ -1,5 +1,13 @@
 # Render
 
+## v0.10.65-beta.1 — resolución global desde 20 %
+
+- Amplía la escala interna de la escena completa de 50–100 % a 20–100 %.
+- 20 % procesa aproximadamente el 4 % de los píxeles originales; 50 % procesa el 25 %.
+- El valor predeterminado continúa en 80 %. El controlador adaptativo puede descender hasta 20 % ante presión sostenida y recuperar escala gradualmente.
+- A escalas bajas la imagen pierde nitidez. No cambia física, colisiones, triggers, input, TPS ni scheduler.
+- Ganancia FPS real pendiente de A/B en Android y Windows.
+
 ## v0.10.64-beta.1 — simulación de partículas fuera de pantalla
 
 - En Máxima potencia, Render omite la simulación de sistemas de partículas demostrablemente fuera de pantalla, además de su dibujo.

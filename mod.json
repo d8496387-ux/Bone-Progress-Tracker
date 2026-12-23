@@ -1,322 +1,322 @@
 {
-  "geode": "6.1.0",
-  "gd": {
-    "android": "2.2091",
-    "win": "2.2091"
-  },
-  "id": "damian.render",
-  "name": "Render",
-  "version": "v0.10.64-beta.1",
-  "developer": "Damian",
-  "description": "Optimizador de Geometry Dash con resolución global dinámica de escena, perfiles Draw Divide y control de carga gráfica.",
-  "links": {
-    "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
-  },
-  "tags": [
-    "performance",
-    "utility"
-  ],
-  "settings": {
-    "show-fps": {
-      "name": "Mostrar contador de FPS",
-      "description": "Muestra los fotogramas completos que presenta el motor por segundo durante una partida.",
-      "type": "bool",
-      "default": true
+    "geode": "6.1.0",
+    "gd": {
+        "android": "2.2091",
+        "win": "2.2091"
     },
-    "limit-particles": {
-      "name": "Limitar partículas",
-      "description": "Limita el tamaño de los grupos de partículas para reducir memoria y trabajo de CPU/GPU.",
-      "type": "bool",
-      "default": true
+    "id": "damian.render",
+    "name": "Render",
+    "version": "v0.10.65-beta.1",
+    "developer": "Damian",
+    "description": "Optimizador de Geometry Dash con resolución global dinámica de escena, perfiles Draw Divide y control de carga gráfica.",
+    "links": {
+        "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
     },
-    "particle-cap": {
-      "name": "Máximo de partículas por sistema",
-      "description": "Menos partículas pueden reducir la carga, pero simplifican algunos efectos visuales. En Máxima potencia los perfiles automáticos usan límites más bajos por gama; en Manual se respeta este valor.",
-      "type": "int",
-      "default": 64,
-      "min": 8,
-      "max": 512,
-      "enable-if": "limit-particles",
-      "control": {
-        "slider": true,
-        "slider-step": 8,
-        "input": true
-      }
-    },
-    "particle-update-interval": {
-      "name": "Frecuencia de simulación de partículas",
-      "description": "1 = normal. De 2 a 4, actualiza las partículas cada N fotogramas y acumula el tiempo transcurrido. Los valores altos pueden hacer que los efectos se vean menos fluidos.",
-      "type": "int",
-      "default": 1,
-      "min": 1,
-      "max": 4,
-      "control": {
-        "slider": true,
-        "slider-step": 1,
-        "input": true
-      }
-    },
-    "disable-particles": {
-      "name": "Modo FPS extremo: desactivar partículas",
-      "description": "Omite la simulación y el dibujo de partículas. Esos efectos desaparecen; las físicas y las colisiones no cambian.",
-      "type": "bool",
-      "default": false
-    },
-    "shader-rt-cap": {
-      "name": "Render interno reducido (experimental)",
-      "description": "Reduce la textura intermedia de ShaderLayer y la amplía a pantalla completa. La imagen se verá pixelada. En Máxima potencia se activa automáticamente con perfiles de dispositivo automáticos; en Estabilidad queda bajo control manual. Solo durante el juego y con restauración fail-safe si falla una validación.",
-      "type": "bool",
-      "default": false
-    },
-    "shader-rt-scale": {
-      "name": "Resolución interna",
-      "description": "Porcentaje del tamaño interno original. 0.50 usa aproximadamente el 25 % de los píxeles del objetivo; los valores bajos se ven más pixelados. Se aplica al entrar al siguiente nivel.",
-      "type": "float",
-      "default": 0.5,
-      "min": 0.25,
-      "max": 0.75,
-      "enable-if": "shader-rt-cap",
-      "control": {
-        "slider": true,
-        "slider-step": 0.05,
-        "input": true
-      }
-    },
-    "shader-rt-debug": {
-      "name": "Depurador de render interno",
-      "description": "Registra una vez por textura las dimensiones del ShaderLayer, el viewport y el tamaño físico de pantalla. Funciona también con el recorte desactivado para obtener la referencia original.",
-      "type": "bool",
-      "default": true
-    },
-    "adaptive-particles": {
-      "name": "Optimización adaptativa de partículas (experimental)",
-      "description": "Detecta la frecuencia de actualización disponible. Si los FPS quedan por debajo del 90 % durante 1,5 s, reduce a la mitad la frecuencia de simulación de partículas; la restaura después de 3 s estables. Algunos efectos pueden verse menos fluidos.",
-      "type": "bool",
-      "default": false
-    },
-    "device-profile": {
-      "name": "Perfil del dispositivo",
-      "description": "Automático detecta la memoria RAM y los núcleos del dispositivo. También puedes forzar una gama o elegir el perfil Manual y ajustar las opciones individualmente.",
-      "type": "string",
-      "default": "Automático",
-      "one-of": [
-        "Automático",
-        "Gama baja",
-        "Gama media",
-        "Gama alta",
-        "Manual"
-      ]
-    },
-    "performance-mode": {
-      "name": "Prioridad de rendimiento",
-      "description": "Estabilidad sin caídas conserva la calidad y reduce gradualmente la carga si los FPS caen de forma sostenida. Máxima potencia activa límites de partículas, glow, ShaderLayer y resolución global de escena, con ajuste dinámico y restauración nativa si falla el render target. Puede reducir la nitidez.",
-      "type": "string",
-      "default": "Estabilidad sin caídas",
-      "one-of": [
-        "Estabilidad sin caídas",
-        "Máxima potencia"
-      ]
-    },
-    "show-device-info": {
-      "name": "Mostrar dispositivo y perfil",
-      "description": "Muestra el dispositivo, la gama detectada y el modo de rendimiento activo en el HUD durante una partida.",
-      "type": "bool",
-      "default": true
-    },
-    "ultra-low-detail": {
-      "name": "ULDM - sacrificar efectos por FPS",
-      "description": "En el siguiente nivel activa el LDM nativo de Geometry Dash: omite solo los objetos marcados como High Detail por el creador, activa Extra LDM y desactiva las partículas. No oculta el cubo ni los objetos normales. No se activa en niveles Platformer para proteger los checkpoints.",
-      "type": "bool",
-      "default": false
-    },
-    "auto-pause-critical-lag": {
-      "name": "Pausa automática por lag crítico",
-      "description": "Pausa al detectar un intervalo crítico entre actualizaciones del nivel, desde el ciclo de PlayLayer. Tiene 3 segundos de margen inicial y no puede interrumpir un bloqueo total del hilo principal.",
-      "type": "bool",
-      "default": true
-    },
-    "critical-lag-threshold-ms": {
-      "name": "Umbral de lag crítico (ms)",
-      "description": "Duración entre fotogramas que activa la pausa automática. 750 ms equivale aproximadamente a menos de 1,4 FPS.",
-      "type": "int",
-      "default": 750,
-      "min": 400,
-      "max": 1500,
-      "enable-if": "auto-pause-critical-lag",
-      "control": {
-        "slider": true,
-        "slider-step": 50,
-        "input": true
-      }
-    },
-    "show-pause-debug": {
-      "name": "Diagnóstico en el menú de pausa",
-      "description": "Muestra los FPS medidos, los Hz de pantalla, los tiempos de fotograma, el pico observado, la actividad de partículas y el estado de ULDM/ShaderLayer.",
-      "type": "bool",
-      "default": true
-    },
-    "automatic-emergency-relief": {
-      "name": "Alivio automático de partículas ante lag crítico",
-      "description": "Ante un fotograma de al menos 250 ms o una caída extrema, el alivio automático omite temporalmente partículas y oculta brillos decorativos adicionales si su optimización está activa. Restaura los efectos y el presupuesto normal de brillos tras 4 segundos estables. Solo cambia efectos visuales; no altera objetos, colisiones ni físicas.",
-      "type": "bool",
-      "default": true
-    },
-    "performance-graph": {
-      "name": "Botón de gráfica de rendimiento",
-      "description": "Muestra los FPS, el tiempo por fotograma, los objetos, el coste de las rutinas, las partículas y los candidatos/ahorros teóricos de RenderCore.",
-      "type": "bool",
-      "default": true
-    },
-    "reduce-object-glow": {
-      "name": "Optimizar brillos de objetos",
-      "description": "Selecciona los sprites de brillo visibles con mayor área para reducir el overdraw sin ocultar el objeto principal. Ante lag crítico, el alivio automático puede ampliar temporalmente la selección hasta 64 brillos y restaurar el presupuesto normal cuando vuelven los FPS estables. No cambia colisiones ni físicas.",
-      "type": "bool",
-      "default": true
-    },
-    "skip-clean-sprite-subtrees": {
-      "name": "Saltar subarboles limpios (experimental)",
-      "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
-      "type": "bool",
-      "default": false
-    },
-    "renderer-shadow-analysis": {
-      "name": "RenderCore: análisis de lotes GLES 2.0",
-      "description": "Durante una captura iniciada desde GRAFICA, inspecciona m_batchNodes una vez por segundo y recoge tiempos GPU con el panel oculto. Al pausar puedes abrir el informe sin perder las muestras. El análisis de lotes sigue siendo diagnóstico sombra; no afirma el orden real de visita ni sustituye el renderizado nativo.",
-      "type": "bool",
-      "default": true
-    },
-    "draw-divide": {
-      "name": "Draw Divide (replay de escena)",
-      "description": "Reduce la frecuencia de dibujos completos de la escena reutilizando una captura. El Director y scheduler nativos siguen ejecutandose en cada ciclo. El FPS de Render cuenta dibujos completos de escena; TPS cuenta ciclos de actualizacion. No aumenta por si mismo el FPS ni cambia los Hz fisicos. Experimental, requiere confirmacion y no esta disponible en iOS.",
-      "type": "bool",
-      "default": false
-    },
-    "astral-divinity-auto-ldm": {
-      "name": "Astral Divinity: ULDM automático",
-      "description": "Activa el ULDM nativo de Geometry Dash solo al cargar Astral Divinity (ID 58811846). Omite objetos marcados como High Detail y desactiva las partículas; no altera las físicas ni las colisiones. Desactívalo para conservar la calidad visual.",
-      "type": "bool",
-      "default": true
-    },
-    "glow-object-limit": {
-      "name": "Límite de brillos a optimizar",
-      "description": "Cantidad máxima de sprites de brillo grandes que Render puede ocultar. Solo afecta al brillo: conserva el objeto principal, las colisiones y los triggers. 0 desactiva esta optimización.",
-      "type": "int",
-      "default": 20,
-      "min": 0,
-      "max": 64,
-      "enable-if": "reduce-object-glow",
-      "control": {
-        "slider": true,
-        "slider-step": 4,
-        "input": true
-      }
-    },
-    "adaptive-glow-budget": {
-      "name": "Aumentar el presupuesto de brillos en niveles densos",
-      "description": "En niveles con 50.000 objetos o más, duplica el límite configurado hasta un máximo de 64. Solo reduce sprites de brillo visibles y puede cambiar la apariencia.",
-      "type": "bool",
-      "default": true,
-      "enable-if": "reduce-object-glow"
-    },
-    "draw-divide-profile": {
-      "name": "Perfil de dibujo de Draw Divide",
-      "description": "Objetivo maximo de dibujos completos de escena: Auto, Hz nativo o perfiles fijos de 30/45/60/90/120/144/240/360/480 FPS. Se limita automaticamente a los Hz reales de la pantalla; si la proporcion no es un divisor entero, la cadencia puede ser irregular. Los perfiles manuales requieren confirmacion. No cambia los Hz fisicos ni la frecuencia de la simulacion; Draw Divide no esta disponible en iOS.",
-      "type": "string",
-      "default": "Auto agresivo (60/45/30)",
-      "one-of": [
-        "Auto agresivo (60/45/30)",
-        "Hz nativo",
-        "Fijo 30 FPS",
-        "Fijo 45 FPS",
-        "Fijo 60 FPS",
-        "Fijo 90 FPS",
-        "Fijo 120 FPS",
-        "Fijo 144 FPS",
-        "Fijo 240 FPS",
-        "Fijo 360 FPS",
-        "Fijo 480 FPS",
-        "Personalizado"
-      ]
-    },
-    "draw-divide-custom-hz": {
-      "name": "Objetivo personalizado (FPS)",
-      "description": "Objetivo de frecuencia visual en Android/Windows cuando se selecciona Personalizado. Rango 20–1000 FPS, limitado a los Hz detectados. No cambia los Hz físicos; en iOS no activa Draw Divide.",
-      "type": "int",
-      "default": 60,
-      "min": 20,
-      "max": 1000,
-      "control": {
-        "slider": false,
-        "arrows": false,
-        "input": true
-      }
-    },
-    "cull-offscreen-particles": {
-      "name": "Culling de particulas fuera de pantalla (experimental)",
-      "description": "Omite el dibujo y la simulación de sistemas de partículas completamente fuera de pantalla durante gameplay. Reutiliza el mismo veredicto durante 4 fotogramas para evitar escanear dos veces; en Máxima potencia se activa automáticamente. Los sistemas con jerarquías, cámaras, grids o datos no verificables siguen la ruta nativa. Puede congelar efectos visuales fuera de pantalla.",
-      "type": "bool",
-      "default": false
-    },
-    "experimental-compact-atlas-draw": {
-      "name": "Compactación de índices de atlas (experimental)",
-      "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
-      "type": "bool",
-      "default": false
-    },
-    "experimental-partial-atlas-upload": {
-      "name": "Subidas parciales del VBO del atlas (experimental)",
-      "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
-      "type": "bool",
-      "default": false
-    },
-    "experimental-screen-quad-culling": {
-      "name": "Culling por quad fuera de pantalla (experimental)",
-      "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
-      "type": "bool",
-      "default": false
-    },
-    "experimental-gpu-quad-culling": {
-      "name": "Culling de quads por GPU compute (experimental)",
-      "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
-      "type": "bool",
-      "default": false
-    },
-    "aggressive-frustum-culling": {
-      "name": "Frustum culling agresivo (GPU + partículas)",
-      "description": "Mantiene únicamente el culling conservador del dibujo de partículas fuera de pantalla. El culling GPU de quads del atlas está temporalmente suspendido en beta.2 por investigación de estabilidad Android.",
-      "type": "bool",
-      "default": false
-    },
-    "experimental-custom-move-rotate": {
-      "name": "Procesamiento propio Move/Rotate (GD 2.2091)",
-      "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
-      "type": "bool",
-      "default": false
-    },
-    "scene-resolution-enabled": {
-      "name": "Resolución global de escena",
-      "description": "Renderiza la escena completa del nivel en una textura reducida. Se activa manualmente o automáticamente en Máxima potencia; puede reducir nitidez. Si falla la textura o el framebuffer, vuelve al dibujo nativo.",
-      "type": "bool",
-      "default": false
-    },
-    "scene-resolution-scale": {
-      "name": "Escala de resolución global",
-      "description": "Porcentaje de resolución interna de la escena. 80 usa aproximadamente el 64% de los píxeles; 50 usa el 25%. El objetivo se adapta si el render pierde rendimiento.",
-      "type": "int",
-      "default": 80,
-      "min": 50,
-      "max": 100,
-      "control": {
-        "slider": true,
-        "slider-step": 5,
-        "input": true
-      }
-    },
-    "scene-resolution-adaptive": {
-      "name": "Ajuste dinámico de resolución global",
-      "description": "Baja 10 puntos tras varios fotogramas lentos y recupera 5 puntos después de estabilidad sostenida. No cambia la simulación ni el input.",
-      "type": "bool",
-      "default": true
+    "tags": [
+        "performance",
+        "utility"
+    ],
+    "settings": {
+        "show-fps": {
+            "name": "Mostrar contador de FPS",
+            "description": "Muestra los fotogramas completos que presenta el motor por segundo durante una partida.",
+            "type": "bool",
+            "default": true
+        },
+        "limit-particles": {
+            "name": "Limitar partículas",
+            "description": "Limita el tamaño de los grupos de partículas para reducir memoria y trabajo de CPU/GPU.",
+            "type": "bool",
+            "default": true
+        },
+        "particle-cap": {
+            "name": "Máximo de partículas por sistema",
+            "description": "Menos partículas pueden reducir la carga, pero simplifican algunos efectos visuales. En Máxima potencia los perfiles automáticos usan límites más bajos por gama; en Manual se respeta este valor.",
+            "type": "int",
+            "default": 64,
+            "min": 8,
+            "max": 512,
+            "enable-if": "limit-particles",
+            "control": {
+                "slider": true,
+                "slider-step": 8,
+                "input": true
+            }
+        },
+        "particle-update-interval": {
+            "name": "Frecuencia de simulación de partículas",
+            "description": "1 = normal. De 2 a 4, actualiza las partículas cada N fotogramas y acumula el tiempo transcurrido. Los valores altos pueden hacer que los efectos se vean menos fluidos.",
+            "type": "int",
+            "default": 1,
+            "min": 1,
+            "max": 4,
+            "control": {
+                "slider": true,
+                "slider-step": 1,
+                "input": true
+            }
+        },
+        "disable-particles": {
+            "name": "Modo FPS extremo: desactivar partículas",
+            "description": "Omite la simulación y el dibujo de partículas. Esos efectos desaparecen; las físicas y las colisiones no cambian.",
+            "type": "bool",
+            "default": false
+        },
+        "shader-rt-cap": {
+            "name": "Render interno reducido (experimental)",
+            "description": "Reduce la textura intermedia de ShaderLayer y la amplía a pantalla completa. La imagen se verá pixelada. En Máxima potencia se activa automáticamente con perfiles de dispositivo automáticos; en Estabilidad queda bajo control manual. Solo durante el juego y con restauración fail-safe si falla una validación.",
+            "type": "bool",
+            "default": false
+        },
+        "shader-rt-scale": {
+            "name": "Resolución interna",
+            "description": "Porcentaje del tamaño interno original. 0.50 usa aproximadamente el 25 % de los píxeles del objetivo; los valores bajos se ven más pixelados. Se aplica al entrar al siguiente nivel.",
+            "type": "float",
+            "default": 0.5,
+            "min": 0.25,
+            "max": 0.75,
+            "enable-if": "shader-rt-cap",
+            "control": {
+                "slider": true,
+                "slider-step": 0.05,
+                "input": true
+            }
+        },
+        "shader-rt-debug": {
+            "name": "Depurador de render interno",
+            "description": "Registra una vez por textura las dimensiones del ShaderLayer, el viewport y el tamaño físico de pantalla. Funciona también con el recorte desactivado para obtener la referencia original.",
+            "type": "bool",
+            "default": true
+        },
+        "adaptive-particles": {
+            "name": "Optimización adaptativa de partículas (experimental)",
+            "description": "Detecta la frecuencia de actualización disponible. Si los FPS quedan por debajo del 90 % durante 1,5 s, reduce a la mitad la frecuencia de simulación de partículas; la restaura después de 3 s estables. Algunos efectos pueden verse menos fluidos.",
+            "type": "bool",
+            "default": false
+        },
+        "device-profile": {
+            "name": "Perfil del dispositivo",
+            "description": "Automático detecta la memoria RAM y los núcleos del dispositivo. También puedes forzar una gama o elegir el perfil Manual y ajustar las opciones individualmente.",
+            "type": "string",
+            "default": "Automático",
+            "one-of": [
+                "Automático",
+                "Gama baja",
+                "Gama media",
+                "Gama alta",
+                "Manual"
+            ]
+        },
+        "performance-mode": {
+            "name": "Prioridad de rendimiento",
+            "description": "Estabilidad sin caídas conserva la calidad y reduce gradualmente la carga si los FPS caen de forma sostenida. Máxima potencia activa límites de partículas, glow, ShaderLayer y resolución global de escena, con ajuste dinámico y restauración nativa si falla el render target. Puede reducir la nitidez.",
+            "type": "string",
+            "default": "Estabilidad sin caídas",
+            "one-of": [
+                "Estabilidad sin caídas",
+                "Máxima potencia"
+            ]
+        },
+        "show-device-info": {
+            "name": "Mostrar dispositivo y perfil",
+            "description": "Muestra el dispositivo, la gama detectada y el modo de rendimiento activo en el HUD durante una partida.",
+            "type": "bool",
+            "default": true
+        },
+        "ultra-low-detail": {
+            "name": "ULDM - sacrificar efectos por FPS",
+            "description": "En el siguiente nivel activa el LDM nativo de Geometry Dash: omite solo los objetos marcados como High Detail por el creador, activa Extra LDM y desactiva las partículas. No oculta el cubo ni los objetos normales. No se activa en niveles Platformer para proteger los checkpoints.",
+            "type": "bool",
+            "default": false
+        },
+        "auto-pause-critical-lag": {
+            "name": "Pausa automática por lag crítico",
+            "description": "Pausa al detectar un intervalo crítico entre actualizaciones del nivel, desde el ciclo de PlayLayer. Tiene 3 segundos de margen inicial y no puede interrumpir un bloqueo total del hilo principal.",
+            "type": "bool",
+            "default": true
+        },
+        "critical-lag-threshold-ms": {
+            "name": "Umbral de lag crítico (ms)",
+            "description": "Duración entre fotogramas que activa la pausa automática. 750 ms equivale aproximadamente a menos de 1,4 FPS.",
+            "type": "int",
+            "default": 750,
+            "min": 400,
+            "max": 1500,
+            "enable-if": "auto-pause-critical-lag",
+            "control": {
+                "slider": true,
+                "slider-step": 50,
+                "input": true
+            }
+        },
+        "show-pause-debug": {
+            "name": "Diagnóstico en el menú de pausa",
+            "description": "Muestra los FPS medidos, los Hz de pantalla, los tiempos de fotograma, el pico observado, la actividad de partículas y el estado de ULDM/ShaderLayer.",
+            "type": "bool",
+            "default": true
+        },
+        "automatic-emergency-relief": {
+            "name": "Alivio automático de partículas ante lag crítico",
+            "description": "Ante un fotograma de al menos 250 ms o una caída extrema, el alivio automático omite temporalmente partículas y oculta brillos decorativos adicionales si su optimización está activa. Restaura los efectos y el presupuesto normal de brillos tras 4 segundos estables. Solo cambia efectos visuales; no altera objetos, colisiones ni físicas.",
+            "type": "bool",
+            "default": true
+        },
+        "performance-graph": {
+            "name": "Botón de gráfica de rendimiento",
+            "description": "Muestra los FPS, el tiempo por fotograma, los objetos, el coste de las rutinas, las partículas y los candidatos/ahorros teóricos de RenderCore.",
+            "type": "bool",
+            "default": true
+        },
+        "reduce-object-glow": {
+            "name": "Optimizar brillos de objetos",
+            "description": "Selecciona los sprites de brillo visibles con mayor área para reducir el overdraw sin ocultar el objeto principal. Ante lag crítico, el alivio automático puede ampliar temporalmente la selección hasta 64 brillos y restaurar el presupuesto normal cuando vuelven los FPS estables. No cambia colisiones ni físicas.",
+            "type": "bool",
+            "default": true
+        },
+        "skip-clean-sprite-subtrees": {
+            "name": "Saltar subarboles limpios (experimental)",
+            "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
+            "type": "bool",
+            "default": false
+        },
+        "renderer-shadow-analysis": {
+            "name": "RenderCore: análisis de lotes GLES 2.0",
+            "description": "Durante una captura iniciada desde GRAFICA, inspecciona m_batchNodes una vez por segundo y recoge tiempos GPU con el panel oculto. Al pausar puedes abrir el informe sin perder las muestras. El análisis de lotes sigue siendo diagnóstico sombra; no afirma el orden real de visita ni sustituye el renderizado nativo.",
+            "type": "bool",
+            "default": true
+        },
+        "draw-divide": {
+            "name": "Draw Divide (replay de escena)",
+            "description": "Reduce la frecuencia de dibujos completos de la escena reutilizando una captura. El Director y scheduler nativos siguen ejecutandose en cada ciclo. El FPS de Render cuenta dibujos completos de escena; TPS cuenta ciclos de actualizacion. No aumenta por si mismo el FPS ni cambia los Hz fisicos. Experimental, requiere confirmacion y no esta disponible en iOS.",
+            "type": "bool",
+            "default": false
+        },
+        "astral-divinity-auto-ldm": {
+            "name": "Astral Divinity: ULDM automático",
+            "description": "Activa el ULDM nativo de Geometry Dash solo al cargar Astral Divinity (ID 58811846). Omite objetos marcados como High Detail y desactiva las partículas; no altera las físicas ni las colisiones. Desactívalo para conservar la calidad visual.",
+            "type": "bool",
+            "default": true
+        },
+        "glow-object-limit": {
+            "name": "Límite de brillos a optimizar",
+            "description": "Cantidad máxima de sprites de brillo grandes que Render puede ocultar. Solo afecta al brillo: conserva el objeto principal, las colisiones y los triggers. 0 desactiva esta optimización.",
+            "type": "int",
+            "default": 20,
+            "min": 0,
+            "max": 64,
+            "enable-if": "reduce-object-glow",
+            "control": {
+                "slider": true,
+                "slider-step": 4,
+                "input": true
+            }
+        },
+        "adaptive-glow-budget": {
+            "name": "Aumentar el presupuesto de brillos en niveles densos",
+            "description": "En niveles con 50.000 objetos o más, duplica el límite configurado hasta un máximo de 64. Solo reduce sprites de brillo visibles y puede cambiar la apariencia.",
+            "type": "bool",
+            "default": true,
+            "enable-if": "reduce-object-glow"
+        },
+        "draw-divide-profile": {
+            "name": "Perfil de dibujo de Draw Divide",
+            "description": "Objetivo maximo de dibujos completos de escena: Auto, Hz nativo o perfiles fijos de 30/45/60/90/120/144/240/360/480 FPS. Se limita automaticamente a los Hz reales de la pantalla; si la proporcion no es un divisor entero, la cadencia puede ser irregular. Los perfiles manuales requieren confirmacion. No cambia los Hz fisicos ni la frecuencia de la simulacion; Draw Divide no esta disponible en iOS.",
+            "type": "string",
+            "default": "Auto agresivo (60/45/30)",
+            "one-of": [
+                "Auto agresivo (60/45/30)",
+                "Hz nativo",
+                "Fijo 30 FPS",
+                "Fijo 45 FPS",
+                "Fijo 60 FPS",
+                "Fijo 90 FPS",
+                "Fijo 120 FPS",
+                "Fijo 144 FPS",
+                "Fijo 240 FPS",
+                "Fijo 360 FPS",
+                "Fijo 480 FPS",
+                "Personalizado"
+            ]
+        },
+        "draw-divide-custom-hz": {
+            "name": "Objetivo personalizado (FPS)",
+            "description": "Objetivo de frecuencia visual en Android/Windows cuando se selecciona Personalizado. Rango 20–1000 FPS, limitado a los Hz detectados. No cambia los Hz físicos; en iOS no activa Draw Divide.",
+            "type": "int",
+            "default": 60,
+            "min": 20,
+            "max": 1000,
+            "control": {
+                "slider": false,
+                "arrows": false,
+                "input": true
+            }
+        },
+        "cull-offscreen-particles": {
+            "name": "Culling de particulas fuera de pantalla (experimental)",
+            "description": "Omite el dibujo y la simulación de sistemas de partículas completamente fuera de pantalla durante gameplay. Reutiliza el mismo veredicto durante 4 fotogramas para evitar escanear dos veces; en Máxima potencia se activa automáticamente. Los sistemas con jerarquías, cámaras, grids o datos no verificables siguen la ruta nativa. Puede congelar efectos visuales fuera de pantalla.",
+            "type": "bool",
+            "default": false
+        },
+        "experimental-compact-atlas-draw": {
+            "name": "Compactación de índices de atlas (experimental)",
+            "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
+            "type": "bool",
+            "default": false
+        },
+        "experimental-partial-atlas-upload": {
+            "name": "Subidas parciales del VBO del atlas (experimental)",
+            "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
+            "type": "bool",
+            "default": false
+        },
+        "experimental-screen-quad-culling": {
+            "name": "Culling por quad fuera de pantalla (experimental)",
+            "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
+            "type": "bool",
+            "default": false
+        },
+        "experimental-gpu-quad-culling": {
+            "name": "Culling de quads por GPU compute (experimental)",
+            "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
+            "type": "bool",
+            "default": false
+        },
+        "aggressive-frustum-culling": {
+            "name": "Frustum culling agresivo (GPU + partículas)",
+            "description": "Mantiene únicamente el culling conservador del dibujo de partículas fuera de pantalla. El culling GPU de quads del atlas está temporalmente suspendido en beta.2 por investigación de estabilidad Android.",
+            "type": "bool",
+            "default": false
+        },
+        "experimental-custom-move-rotate": {
+            "name": "Procesamiento propio Move/Rotate (GD 2.2091)",
+            "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
+            "type": "bool",
+            "default": false
+        },
+        "scene-resolution-enabled": {
+            "name": "Resolución global de escena",
+            "description": "Renderiza la escena completa del nivel en una textura reducida. Se activa manualmente o automáticamente en Máxima potencia; puede reducir nitidez. Si falla la textura o el framebuffer, vuelve al dibujo nativo.",
+            "type": "bool",
+            "default": false
+        },
+        "scene-resolution-scale": {
+            "name": "Escala de resolución global",
+            "description": "Porcentaje de resolución interna de la escena. 80 usa aproximadamente el 64% de los píxeles; 50 usa el 25%; 20 usa el 4%. El ajuste dinámico puede bajar hasta el mínimo seleccionado.",
+            "type": "int",
+            "default": 80,
+            "min": 20,
+            "max": 100,
+            "control": {
+                "slider": true,
+                "slider-step": 5,
+                "input": true
+            }
+        },
+        "scene-resolution-adaptive": {
+            "name": "Ajuste dinámico de resolución global",
+            "description": "Baja 10 puntos tras varios fotogramas lentos y recupera 5 puntos después de estabilidad sostenida. No cambia la simulación ni el input.",
+            "type": "bool",
+            "default": true
+        }
     }
-  }
 }

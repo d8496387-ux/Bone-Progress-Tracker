@@ -38,11 +38,14 @@ scene_adaptive = settings.get("scene-resolution-adaptive", {})
 if scene_enabled.get("type") != "bool" or scene_enabled.get("default") is not False:
     raise SystemExit("Full-scene resolution must remain opt-in outside Maximum Power")
 if (scene_scale.get("type") != "int" or scene_scale.get("default") != 80
-    or scene_scale.get("min") != 50 or scene_scale.get("max") != 100):
-    raise SystemExit("Full-scene scale must be bounded to 50-100%, default 80%")
+    or scene_scale.get("min") != 20 or scene_scale.get("max") != 100):
+    raise SystemExit("Full-scene scale must be bounded to 20-100%, default 80%")
 if scene_adaptive.get("type") != "bool" or scene_adaptive.get("default") is not True:
     raise SystemExit("Full-scene adaptive controller default must be enabled")
 scene_controller = (ROOT / "src/renderer/SceneResolutionController.hpp").read_text(encoding="utf-8")
+if ("std::clamp(input.requestedPercent, 20, 100)" not in scene_controller
+    or "std::clamp(input.minimumPercent, 20, requested)" not in scene_controller):
+    raise SystemExit("Full-scene controller must enforce the 20-100% range")
 if "m_pressureFrames >= 3" not in scene_controller or "m_calmFrames >= 120" not in scene_controller:
     raise SystemExit("Full-scene controller must use slow-down / gradual-recovery hysteresis")
 if set(settings) != code_keys:

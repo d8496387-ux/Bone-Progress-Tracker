@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-23 (America/Bogota) — v0.10.64-beta.1; offscreen particle update culling
+Last updated: 2026-12-23 (America/Bogota) — v0.10.65-beta.1; full-scene resolution floor 20%
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -2149,3 +2149,13 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - Does not mutate GameObject visibility, group-disabled flags, hitboxes, triggers, physics, scheduler, delta time, input or TPS. No gameplay objects are removed.
 - Draw Divide and full-scene scaling compose in sequence: scaled scene is composited before Draw Divide captures the final screen image. Cached replay bypasses the scene target.
 - Full-scene scaling may reduce sharpness. Requires device-side A/B and visual tests for Android Adreno/Mali, Windows WGL, camera, ShaderLayer nesting, pause transitions, resize/rotation and suspend/resume. Do not claim FPS gains until measured.
+
+
+## v0.10.65-beta.1 — ampliar resolución global hasta 20 %
+
+- Padre: `66cfd47b0984f08e3dd595172ec660137b05bee8`, rama experimental `render-v0.10.57-object-analysis`; rama estable `render` sin cambios.
+- `scene-resolution-scale` pasa de 50–100 % a 20–100 %; el predeterminado sigue en 80 %.
+- `SceneResolutionController` normaliza pedido y suelo a 20–100 %. La escena puede bajar en pasos de 10 puntos hasta el suelo adaptativo de 20 % después de presión sostenida.
+- El objetivo conserva dimensiones mínimas de 1×1, valida contexto, textura y framebuffer y restaura el recorrido nativo ante fallos. No se altera scheduler, delta time, TPS, input, física, colisiones, triggers ni objetos.
+- Actualizados `tools/validate_mod.py`, pruebas host y documentación. Prueba nueva: el control adaptativo alcanza 20 % y no lo atraviesa.
+- Resultado de CI/paquetes: pendiente hasta que terminen los workflows del commit. FPS real pendiente de A/B físico; no atribuir ganancia cuantitativa.

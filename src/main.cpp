@@ -924,7 +924,7 @@ bool validateSceneResolutionTarget(CCRenderTexture* target) {
 }
 
 bool ensureSceneResolutionTarget(CCDirector* director, int percent) {
-    if (!director || percent < 50 || percent >= 100
+    if (!director || percent < 20 || percent >= 100
         || !isDefaultDrawDivideFramebufferBound()) {
         return false;
     }
@@ -1532,7 +1532,7 @@ void refreshRuntimeSettings() {
 #if !defined(__APPLE__)
     g_cachedSceneResolutionAdaptive = mod->getSettingValue<bool>("scene-resolution-adaptive");
     g_cachedSceneResolutionScale = static_cast<int>(std::clamp<std::int64_t>(
-        mod->getSettingValue<std::int64_t>("scene-resolution-scale"), 50, 100
+        mod->getSettingValue<std::int64_t>("scene-resolution-scale"), 20, 100
     ));
     g_cachedSceneResolutionEnabled = !g_ultraLowDetailActive && !g_sceneResolutionFaulted
         && (maximumPowerMode || mod->getSettingValue<bool>("scene-resolution-enabled"));
@@ -4216,7 +4216,7 @@ void registerSceneResolutionSettingListeners() {
     });
     listenForSettingChanges<std::int64_t>("scene-resolution-scale",[](std::int64_t value) {
         if (auto* mod = Mod::get()) {
-            auto const normalized = std::clamp<std::int64_t>(value, 50, 100);
+            auto const normalized = std::clamp<std::int64_t>(value, 20, 100);
             if (normalized != value) {
                 mod->setSettingValue<std::int64_t>("scene-resolution-scale", normalized);
                 return;
@@ -4587,7 +4587,7 @@ class $modify(RenderDirector, CCDirector) {
                 && !g_ultraLowDetailActive;
             sceneInput.adaptive = g_cachedSceneResolutionAdaptive;
             sceneInput.requestedPercent = g_cachedSceneResolutionScale;
-            sceneInput.minimumPercent = 50;
+            sceneInput.minimumPercent = 20;
             sceneInput.frameBudgetHz = frameBudgetHz;
             sceneInput.frameMilliseconds = renderedFrameMs;
             int const oldPercent = g_sceneResolutionPercent;

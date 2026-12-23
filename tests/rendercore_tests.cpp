@@ -2186,7 +2186,9 @@ void testSceneResolutionFixedScaleAndBounds() {
     input.enabled = true;
     input.adaptive = false;
     input.requestedPercent = 20;
-    assert(controller.update(input) == 50);
+    assert(controller.update(input) == 20);
+    input.requestedPercent = 0;
+    assert(controller.update(input) == 20);
     input.requestedPercent = 88;
     assert(controller.update(input) == 88);
 }
@@ -2275,6 +2277,27 @@ void testSceneResolutionNeverDropsBelowFloorOrAboveRequest() {
     assert(controller.update(input) == 55);
     assert(controller.update(input) == 50);
     for (int i = 0; i < 100; ++i) assert(controller.update(input) >= 50);
+}
+
+void testSceneResolutionAdaptiveCanReachTwentyPercentFloor() {
+    rendercore::SceneResolutionController controller;
+    rendercore::SceneResolutionInput input{};
+    input.enabled = true;
+    input.adaptive = true;
+    input.requestedPercent = 80;
+    input.minimumPercent = 20;
+    input.frameBudgetHz = 60.0;
+    input.frameMilliseconds = 40.0;
+
+    assert(controller.update(input) == 80);
+    for (int i = 0; i < 240; ++i) {
+        controller.update(input);
+    }
+    assert(controller.percent() == 20);
+    for (int i = 0; i < 80; ++i) {
+        controller.update(input);
+        assert(controller.percent() == 20);
+    }
 }
 
 int main() {
@@ -2474,6 +2497,7 @@ int main() {
     testSceneResolutionIgnoresInvalidTimingSamples();
     testSceneResolutionAdaptiveOffUsesRequestedScaleImmediately();
     testSceneResolutionNeverDropsBelowFloorOrAboveRequest();
-    std::cout << "Render platform-neutral tests passed (195 cases).\n";
+    testSceneResolutionAdaptiveCanReachTwentyPercentFloor();
+    std::cout << "Render platform-neutral tests passed (196 cases).\n";
     return 0;
 }

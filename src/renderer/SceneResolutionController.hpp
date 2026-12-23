@@ -10,7 +10,7 @@ struct SceneResolutionInput {
     bool enabled = false;
     bool adaptive = true;
     int requestedPercent = 80;
-    int minimumPercent = 50;
+    int minimumPercent = 20;
     double frameBudgetHz = 60.0;
     double frameMilliseconds = 0.0;
 };
@@ -26,8 +26,8 @@ public:
             return 100;
         }
 
-        int const requested = std::clamp(input.requestedPercent, 50, 100);
-        int const minimum = std::clamp(input.minimumPercent, 50, requested);
+        int const requested = std::clamp(input.requestedPercent, 20, 100);
+        int const minimum = std::clamp(input.minimumPercent, 20, requested);
         if (!m_initialized) {
             m_initialized = true;
             m_percent = requested;

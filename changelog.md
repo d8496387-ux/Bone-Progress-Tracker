@@ -1,3 +1,11 @@
+## v0.10.65-beta.1 — resolución global desde 20 %
+
+- Amplía el control de resolución global de escena a 20–100 % (antes 50–100 %).
+- El 20 % usa alrededor del 4 % de los píxeles originales; mantiene el 80 % predeterminado.
+- El controlador adaptativo también puede bajar hasta 20 %, con la misma histéresis, enfriamiento y recuperación lenta.
+- Conserva validación GL/FBO, reutilización de objetivos y fallback al render nativo si falla.
+- La calidad visual se reduce mucho en 20 %. Sin afirmación de FPS hasta completar A/B en dispositivo.
+
 ## v0.10.64-beta.1 — simulación de partículas fuera de pantalla
 
 - Añade un early-out de CPU: los sistemas de partículas completamente fuera de pantalla omiten también su actualización, no solo su dibujo.
