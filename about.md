@@ -1,5 +1,14 @@
 # Render
 
+## v0.10.58-beta.1 — prueba conservadora de alpha de textura (fase 2)
+
+- Helper CPU RGBA8: cada bloque 8×8 solo se marca opaco si todos sus texels tienen alpha 255.
+- Consultas UV con suma prefija de bloques no opacos y margen de un texel para filtrado.
+- Rechaza mipmaps, wrap o huella de filtro desconocidos, UV inválidas, buffers incompletos y texturas excesivas.
+- 11 nuevas pruebas host; 156 casos totales.
+- Primitiva aislada: no captura ni conserva fuentes de textura en runtime, no activa hooks ni cambia el dibujo.
+- Atlas, shaders, uploads y Move/Rotate permanecen nativos.
+
 ## v0.10.57-beta.1 — detector de superposición exacta (fase 1)
 
 - Analiza los vértices reales de los quads de atlas limpios durante una captura explícita del perfilador.

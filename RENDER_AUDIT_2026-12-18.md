@@ -490,3 +490,13 @@ La primera ejecución Actions `50531667830` se detuvo en la validación porque l
 - Seis pruebas host nuevas y guards del validador cubren ancho/alto cero, vértices repetidos, geometría que debe conservarse y coordenadas no finitas. Total registrado: 104.
 - Validación de fuente y compilaciones Android ARM64, Windows x64 e iOS ARM64 pendientes del CI del nuevo commit. Las dos ejecuciones anteriores tuvieron jobs iOS cancelados sin runner macOS y no produjeron ZIP universal.
 - Sin A/B real en el dispositivo, no se certifica ganancia FPS ni validación visual final.
+
+
+## Auditoría de máscara de opacidad RGBA8 — v0.10.58-beta.1 (fase 2)
+
+- La entrada debe ser RGBA8 con stride y byteCount explícitos. No deduce longitud de memoria mediante getters de tamaño de CCImage.
+- Celdas 8×8; un solo alpha distinto de 255 invalida la celda. La región UV se amplía un texel y se comprueban todos los bloques tocados.
+- Suma prefija de celdas no opacas, consulta rectangular O(1). Límites: dimensión 16.384 y 65.536 celdas; se validan dimensiones, stride y longitud antes de leer memoria.
+- Requiere mipmaps desactivados, clamp-to-edge y huella de filtrado de hasta un texel; desconocidos rechazan la prueba.
+- 11 pruebas host aisladas pasaron con C++20, -Wall, -Wextra y -Werror. CI debe ejecutar 156 casos y compilar Android/Windows/iOS.
+- La máscara no está conectada al runtime ni demuestra shader/blend/clipping/orden/estabilidad. No habilita culling ni reactiva hooks suspendidos.

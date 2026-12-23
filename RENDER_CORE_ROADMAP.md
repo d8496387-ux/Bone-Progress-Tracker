@@ -1,3 +1,20 @@
+## v0.10.58-beta.1 — prueba conservadora de opacidad, fase 2
+
+- TextureOpacityProof recibe imagen RGBA8, tamaño, stride y longitud explícitos; cada bloque 8×8 exige alpha 255 en todos sus píxeles.
+- Usa suma prefija de bloques no opacos para consultas UV O(1); amplía la región por un texel para cubrir filtrado.
+- Exige mipmaps desactivados, clamp-to-edge y huella de filtro limitada a un texel. Cualquier desconocido falla cerrado.
+- Límites: dimensiones máximas 16.384 y 65.536 celdas. Rechaza cuadrículas más grandes.
+- 11 pruebas host nuevas; 156 totales. No se captura ni conserva CCImage en runtime y el helper no se llama desde main.cpp; alpha runtime sigue desconocido y safeHiddenQuads=0.
+
+### Siguiente puerta
+
+1. Auditar el ciclo de vida real de CCTexture2D/CCImage 2.2091 en Geode 6.1.0 sin reintroducir hooks de CCTextureAtlas.
+2. Identificar las rutas PNG/RGB/RGBA/PVR/ETC, formato, tamaño, mipmaps, wrap y filtro; formatos no capturados fallan abierto.
+3. Definir asociación con CCTexture2D sin retener CCImage ni sobrevivir al destructor; evitar mapa global de punteros sin invalidación.
+4. Después, capturar UV y probar shader/blend/clip; no ocultar hasta validar cobertura, orden Z y estabilidad por frame.
+
+---
+
 ## v0.10.57-beta.1 — detector de superposición exacta, fase 1 (solo diagnóstico)
 
 - Captura vértices reales de los quads de atlas limpios después del draw nativo y solo durante una captura explícita del perfilador.

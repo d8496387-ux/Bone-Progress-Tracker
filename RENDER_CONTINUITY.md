@@ -1,17 +1,18 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-22 (America/Bogota) — v0.10.57-beta.1; beta.2 crash containment plus exact-overlap diagnostic phase 1
+Last updated: 2026-12-22 (America/Bogota) — v0.10.58-beta.1; exact-overlap phase 2 alpha-mask proof primitive
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
 > **AVISO OBLIGATORIO:** also read `RENDER_AUDIT_2026-12-18.md` before touching versions, assets, packaging, installation, or testing. A ZIP-valid archive can still contain a Geode-invalid version tag or a corrupt PNG chunk.
 
 
-## Current incident status — v0.10.57-beta.1 (2026-12-22)
+## Current incident status — v0.10.58-beta.1 (2026-12-22)
 
 - User supplied an Android 13 / arm64-v8a SIGILL crash whose stack terminates inside `cocos2d::CCTextureAtlas::~CCTextureAtlas()`. Treat this as the failing frame, not definitive proof of root cause.
 - Experimental hotfix on `render-v0.10.54-experiment`: removes Render's `CCTextureAtlas` detours and atlas dirty-range cache; suspends custom atlas filtering/compute/partial upload, clean-subtree batch path, and custom Move/Rotate processing. Native Cocos atlas and native Geometry Dash Move/Rotate routines are restored. Particle/glow/ShaderLayer controls remain.
-- Isolation baseline: `v0.10.56-beta.2`; diagnostic candidate: `v0.10.57-beta.1`. The crash remains unresolved until the affected Android device is retested.
+- Isolation baseline: `v0.10.56-beta.2`; diagnostic candidate: `v0.10.57-beta.1`; alpha-proof candidate: `v0.10.58-beta.1`. The crash remains unresolved until the affected Android device is retested.
+- Phase 2 adds a standalone RGBA8 opacity-mask helper and 11 host regressions. It is not connected to texture hooks or draw submission; runtime texture ownership/source lifetime and sampler settings remain unproven.
 - Keep production branch `render` untouched. Do not re-enable atlas hooks, partial uploads, custom batch paths or custom Move/Rotate until the affected Android device is retested. Do not claim the destructor was the root cause without a reproducible A/B.
 
 ## 1. Repository and target environment

@@ -1,4 +1,9 @@
-## v0.10.57-beta.1 — detector de superposición exacta, fase 1 (diagnóstico)
+## v0.10.58-beta.1 — prueba conservadora de alpha de textura (fase 2)
+
+- Implementa máscara CPU RGBA8 en celdas 8×8; un solo texel no opaco invalida el bloque.
+- Las consultas UV amplían el área por un texel y usan suma prefija para verificar todos los bloques cubiertos.
+- Falla cerrado con mipmaps, wrap o huella de filtrado desconocidos; rechaza UV no finitas/fuera de rango, stride/buffer inválidos y mapas excesivos.
+- Añade 11 regresiones host (156 casos). No se conecta al runtime ni oculta quads: la fuente y vida útil de texturas quedan por verificar.
 
 - Captura hasta 8.192 quads limpios por muestra después del dibujo nativo; rota el tramo analizado en niveles grandes.
 - Agrupa geometría convexa y plana bit-exacta únicamente dentro del mismo batch y atlas. Utiliza el índice del atlas para respetar el orden interno de dibujo.
