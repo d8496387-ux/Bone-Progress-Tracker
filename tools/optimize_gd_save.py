@@ -331,7 +331,11 @@ def create_backup(path: Path, expected_hash: bytes) -> Path:
 
 
 def atomic_replace(
-    path: Path, data: bytes, *, expected_hash: bytes, expected_xml: bytes
+    path: Path,
+    data: bytes,
+    *,
+    expected_original_hash: bytes | None = None,
+    expected_xml: bytes | None = None,
 ) -> None:
     mode = stat.S_IMODE(path.stat().st_mode)
     fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
@@ -345,7 +349,7 @@ def atomic_replace(
         decoded = decode_save_file(temp.read_bytes())
         if decoded != expected_xml:
             raise SaveFormatError("El archivo temporal no pasó la validación XML.")
-        if _sha256_file(path) != expected_hash:
+        if expected_original_hash is not None and _sha256_file(path) != expected_original_hash:
             raise SaveFormatError(
                 "El guardado cambió mientras se procesaba. No se sobrescribió; "
                 "cierra Geometry Dash y vuelve a intentarlo."
@@ -417,7 +421,7 @@ def main() -> int:
 
         print("AVISO: cierra Geometry Dash antes de modificar sus archivos de guardado.")
         backup = create_backup(path, original_hash)
-        atomic_replace(path, encoded, expected_hash=original_hash, expected_xml=changed_xml)
+        atomic_replace(path, encoded, expected_original_hash=original_hash, expected_xml=changed_xml)
         print(f"Copia de seguridad: {backup}")
         print(f"Guardado optimizado: {path}")
         print("No se tocaron otros IDs, coordenadas, grupos ni triggers.")
