@@ -896,6 +896,28 @@ void releaseSceneResolutionTargets() {
     g_sceneResolutionLastLoggedPercent = 100;
 }
 
+// Keep one validated render target alive across PlayLayer teardown/re-init.
+// A level restart with the same viewport and scale can reuse its framebuffer
+// instead of allocating and validating a new color/depth target.
+void retainSceneResolutionTargetForRestart() {
+    auto const context = currentDrawDivideContextIdentity();
+    if (g_sceneResolutionFaulted || !g_sceneResolutionTarget
+        || g_sceneResolutionContext == 0 || context == 0
+        || context != g_sceneResolutionContext) {
+        releaseSceneResolutionTargets();
+        return;
+    }
+
+    // Keep the cache bounded to one target between levels. The spare remains
+    // useful only while a level is running and is discarded on teardown.
+    if (g_sceneResolutionSpareTarget) {
+        g_sceneResolutionSpareTarget->release();
+        g_sceneResolutionSpareTarget = nullptr;
+        g_sceneResolutionSpareWidth = 0;
+        g_sceneResolutionSpareHeight = 0;
+    }
+}
+
 void disableSceneResolutionAfterFault(char const* reason) {
     g_sceneResolutionFaulted = true;
     g_cachedSceneResolutionEnabled = false;
@@ -6084,7 +6106,12 @@ class $modify(RenderPlayLayer, PlayLayer) {
 #endif
         restoreObjectGlowReduction();
 #if !defined(__APPLE__)
-        releaseSceneResolutionTargets();
+        // Reuse the previous level's target when its GL context is still valid.
+        if (g_sceneResolutionFaulted
+            || (g_sceneResolutionContext != 0
+                && g_sceneResolutionContext != currentDrawDivideContextIdentity())) {
+            releaseSceneResolutionTargets();
+        }
         g_sceneResolutionFaulted = false;
         g_sceneResolutionController.reset();
         g_sceneResolutionPercent = 100;
@@ -6336,7 +6363,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_particleUpdateCalls = 0;
         g_particleDrawCalls = 0;
 #if !defined(__APPLE__)
-        releaseSceneResolutionTargets();
+        retainSceneResolutionTargetForRestart();
         g_sceneResolutionController.reset();
         g_sceneResolutionPercent = 100;
         g_sceneResolutionVisitEnabled = false;
