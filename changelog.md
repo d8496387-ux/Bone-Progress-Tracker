@@ -4,6 +4,9 @@
 - Las consultas UV amplían el área por un texel y usan suma prefija para verificar todos los bloques cubiertos.
 - Falla cerrado con mipmaps, wrap o huella de filtrado desconocidos; rechaza UV no finitas/fuera de rango, stride/buffer inválidos y mapas excesivos.
 - Añade 11 regresiones host (156 casos). No se conecta al runtime ni oculta quads: la fuente y vida útil de texturas quedan por verificar.
+- Los paquetes actuales incluyen Android ARM64 y Windows x64; el manifiesto no declara iOS.
+
+## v0.10.57-beta.1 — detector de superposición exacta (fase 1, diagnóstico)
 
 - Captura hasta 8.192 quads limpios por muestra después del dibujo nativo; rota el tramo analizado en niveles grandes.
 - Agrupa geometría convexa y plana bit-exacta únicamente dentro del mismo batch y atlas. Utiliza el índice del atlas para respetar el orden interno de dibujo.

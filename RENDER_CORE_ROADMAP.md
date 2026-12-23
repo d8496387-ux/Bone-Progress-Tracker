@@ -5,6 +5,7 @@
 - Exige mipmaps desactivados, clamp-to-edge y huella de filtro limitada a un texel. Cualquier desconocido falla cerrado.
 - Límites: dimensiones máximas 16.384 y 65.536 celdas. Rechaza cuadrículas más grandes.
 - 11 pruebas host nuevas; 156 totales. No se captura ni conserva CCImage en runtime y el helper no se llama desde main.cpp; alpha runtime sigue desconocido y safeHiddenQuads=0.
+- Distribución de esta rama: solo Android ARM64 + Windows x64; Geode 5/GD 2.2081 y Geode 6/GD 2.2091. No declarar soporte iOS sin su binario.
 
 ### Siguiente puerta
 

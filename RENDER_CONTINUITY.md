@@ -13,6 +13,7 @@ This file is the persistent project handoff. At the beginning of every Render ta
 - Experimental hotfix on `render-v0.10.54-experiment`: removes Render's `CCTextureAtlas` detours and atlas dirty-range cache; suspends custom atlas filtering/compute/partial upload, clean-subtree batch path, and custom Move/Rotate processing. Native Cocos atlas and native Geometry Dash Move/Rotate routines are restored. Particle/glow/ShaderLayer controls remain.
 - Isolation baseline: `v0.10.56-beta.2`; diagnostic candidate: `v0.10.57-beta.1`; alpha-proof candidate: `v0.10.58-beta.1`. The crash remains unresolved until the affected Android device is retested.
 - Phase 2 adds a standalone RGBA8 opacity-mask helper and 11 host regressions. It is not connected to texture hooks or draw submission; runtime texture ownership/source lifetime and sampler settings remain unproven.
+- v0.10.58 packages target Android ARM64 + Windows x64 only. Geode 6/GD 2.2091 and legacy Geode 5/GD 2.2081 packages include both binaries; iOS is omitted from gd metadata because no iOS binary is shipped.
 - Keep production branch `render` untouched. Do not re-enable atlas hooks, partial uploads, custom batch paths or custom Move/Rotate until the affected Android device is retested. Do not claim the destructor was the root cause without a reproducible A/B.
 
 ## 1. Repository and target environment

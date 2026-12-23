@@ -8,6 +8,7 @@
 - 11 nuevas pruebas host; 156 casos totales.
 - Primitiva aislada: no captura ni conserva fuentes de textura en runtime, no activa hooks ni cambia el dibujo.
 - Atlas, shaders, uploads y Move/Rotate permanecen nativos.
+- Paquetes actuales: Android ARM64 y Windows x64. Los manifiestos no anuncian iOS y los archivos .geode no incluyen binario iOS.
 
 ## v0.10.57-beta.1 — detector de superposición exacta (fase 1)
 

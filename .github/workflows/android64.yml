@@ -137,7 +137,7 @@ jobs:
             .version == $version and
             .geode == "6.1.0" and
             .gd.android == "2.2091" and
-            .gd.win == "2.2091" and
+            .gd.win == "2.2091"
           ' /tmp/render-combined-mod.json >/dev/null
           mkdir -p release
           cp "$PACKAGE" release/damian.render.geode

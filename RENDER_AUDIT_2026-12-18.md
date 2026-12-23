@@ -500,3 +500,12 @@ La primera ejecución Actions `50531667830` se detuvo en la validación porque l
 - Requiere mipmaps desactivados, clamp-to-edge y huella de filtrado de hasta un texel; desconocidos rechazan la prueba.
 - 11 pruebas host aisladas pasaron con C++20, -Wall, -Wextra y -Werror. CI debe ejecutar 156 casos y compilar Android/Windows/iOS.
 - La máscara no está conectada al runtime ni demuestra shader/blend/clipping/orden/estabilidad. No habilita culling ni reactiva hooks suspendidos.
+
+
+## Auditoría de empaquetado Android + Windows — v0.10.58-beta.1
+
+- El objetivo de distribución de esta rama es Android ARM64 y Windows x64. Se elimina iOS de la matriz CI, del manifiesto gd y de las verificaciones de paquete.
+- El ZIP universal mantiene Geode 5.11.2 / GD 2.2081 y Geode 6.1.0 / GD 2.2091; cada .geode se fusiona con Geode CLI desde los paquetes Android64 y Win64.
+- El artefacto combinado Geode 6 verifica damian.render.android64.so, damian.render.dll, gd.android == 2.2091 y gd.win == 2.2091.
+- No se debe anunciar compatibilidad iOS sin compilar e incluir damian.render.ios.dylib.
+- Los builds Android ARM64 y Windows x64 de v0.10.58-beta.1 pasaron en CI; los nuevos empaquetadores deben confirmar ambos manifiestos y binarios antes de publicar los dos artefactos.

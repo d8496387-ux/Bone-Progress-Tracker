@@ -231,9 +231,9 @@ jobs:
               .version == $version and
               .geode == $geode and
               .gd.android == $gd and
-              .gd.win == $gd and
+              .gd.win == $gd
             ' "/tmp/$family-mod.json" >/dev/null
-            echo "$family: Geode $geode_version / GD $gd_version: three platform binaries and manifest verified"
+            echo "$family: Geode $geode_version / GD $gd_version: two platform binaries and manifest verified"
           done
 
           cat > release/LEEME.txt <<EOF
