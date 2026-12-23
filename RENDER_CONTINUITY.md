@@ -1,13 +1,13 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-22 (America/Bogota) — v0.10.60-beta.1; phase 4 per-batch state proof
+Last updated: 2026-12-23 (America/Bogota) — v0.10.61-beta.1; pause settings shortcut
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
 > **AVISO OBLIGATORIO:** also read `RENDER_AUDIT_2026-12-18.md` before touching versions, assets, packaging, installation, or testing. A ZIP-valid archive can still contain a Geode-invalid version tag or a corrupt PNG chunk.
 
 
-## Current incident status — v0.10.60-beta.1 (2026-12-22)
+## Current incident status — v0.10.61-beta.1 (2026-12-23)
 
 - User supplied an Android 13 / arm64-v8a SIGILL crash whose stack terminates inside `cocos2d::CCTextureAtlas::~CCTextureAtlas()`. Treat this as the failing frame, not definitive proof of root cause.
 - Experimental hotfix on `render-v0.10.54-experiment`: removes Render's `CCTextureAtlas` detours and atlas dirty-range cache; suspends custom atlas filtering/compute/partial upload, clean-subtree batch path, and custom Move/Rotate processing. Native Cocos atlas and native Geometry Dash Move/Rotate routines are restored. Particle/glow/ShaderLayer controls remain.
@@ -16,7 +16,7 @@ This file is the persistent project handoff. At the beginning of every Render ta
 - `CCImage::getDataLen()` is forbidden as an RGBA byte count: Cocos returns width × height pixels. The runtime derives width × height × 4 only after verifying alpha, 8-bpc, RGBA8888 and matching texture dimensions.
 - The live sampler is checked during explicit diagnostics and must prove nearest/linear filters, clamp-to-edge wrapping, no mipmaps, no bound sampler object and anisotropy ≤ 1. Unknown GL state fails closed.
 - Phase 4 captures shader/blend, clipping and same-frame evidence immediately after each original `CCSpriteBatchNode::draw()`, only on the single Director frame that closes the 0.5 s performance-report interval (hidden-gameplay CAPTURA), not on every frame. This bounds GL state queries to one capture frame per report window. Shader proof accepts only the canonical stock PositionTextureColor program with full RGBA writes and either blending disabled or ADD plus source/destination factors that overwrite the destination for source alpha 1. Clipping proof requires a fully inspected parent chain without grid and stencil/scissor/depth, sample coverage, alpha-test and color logic op disabled. State is keyed by context, object IDs, atlas/texture and buffer identities, and frame serial; repeated draws of one batch in a frame fail closed. `stableForFrame` is not reusable next frame and does not authorize culling. Native rendering and atlas hooks remain unchanged; device validation is pending.
-- Last released packages remain v0.10.59-beta.1 (Android ARM64 + Windows x64). Phase 4 source is v0.10.60-beta.1; do not replace the released files until both current CI workflows and package audits pass. Geode 6/GD 2.2091 and legacy Geode 5/GD 2.2081 packages include both binaries; iOS is omitted from gd metadata because no iOS binary is shipped. CI and package verification passed.
+- Last fully audited packages remain v0.10.59-beta.1 (Android ARM64 + Windows x64). Phase 4 + pause settings source is v0.10.61-beta.1; do not replace released files until CI and package audits pass. Geode 6/GD 2.2091 and legacy Geode 5/GD 2.2081 packages include both binaries; iOS is omitted from gd metadata because no iOS binary is shipped. CI and package verification passed.
 - Keep production branch `render` untouched. Do not re-enable atlas hooks, partial uploads, custom batch paths or custom Move/Rotate until the affected Android device is retested. Do not claim the destructor was the root cause without a reproducible A/B.
 
 ## 1. Repository and target environment
@@ -2082,3 +2082,11 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - Runtime leaves texture-alpha, shader/blend, clipping and dynamic-stability proof flags false. It reports geometric coincidences only; no quad can be skipped.
 - Nine new host tests; total 145. CI/build result pending. No `.geode` or universal ZIP is deliverable until the exact commit passes full Actions and artifact verification.
 - Preserves beta.2 containment: no CCTextureAtlas detours/tracking, custom atlas draw, partial uploads, clean batch fast path, or custom Move/Rotate activation. Production branch remains untouched.
+
+
+### 2026-12-23 — botón de configuración en pausa (v0.10.61-beta.1)
+
+- `src/main.cpp`: añade botón `RENDER` en PauseLayer, separado del botón de gráfica y ubicado mediante el detector de espacio libre; abre `geode::openSettingsPopup(Mod::get())`.
+- `mod.json`, `about.md`, `changelog.md`: versionados y documentados.
+- La captura compartida enumera extrapolación, resolución dinámica, límite de partículas, Auto Lite y presets de FPS; no identifica el mod ni expone su implementación. No se replican funciones no verificadas. Solicitar el nombre o el archivo `.geode` fuente para investigar algoritmos exactos.
+- Build/CI y auditoría de artefactos: pendientes. No entregar paquete aún.

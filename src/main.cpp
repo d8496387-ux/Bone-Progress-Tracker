@@ -28,6 +28,7 @@
 #include <Geode/modify/CCNode.hpp>
 #include <Geode/modify/CCLabelBMFont.hpp>
 #include <Geode/ui/Label.hpp>
+#include <Geode/ui/GeodeUI.hpp>
 #include <Geode/modify/CCSprite.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 #include <Geode/modify/CCSpriteBatchNode.hpp>
@@ -3719,6 +3720,57 @@ void installPauseGraphButton(
         root->getContentSize().width, root->getContentSize().height
     );
 }
+void installPauseRenderSettingsButton(
+    PauseLayer* layer, CCObject* target, SEL_MenuHandler selector
+) {
+    if (!layer || !target || !selector) return;
+#if GEODE_COMP_GD_VERSION >= 22090
+    auto* root = static_cast<CCNode*>(layer->m_mainLayer);
+    if (!root) root = layer;
+#else
+    auto* root = static_cast<CCNode*>(layer);
+#endif
+    if (root->getChildByID("render-pause-settings-menu")) return;
+
+    auto* label = CCLabelBMFont::create("RENDER", "chatFont.fnt");
+    if (!label) return;
+    label->setScale(0.72f);
+    label->setColor({255, 190, 75});
+
+    auto* item = createRenderLabelMenuItem(label, target, selector);
+    if (!item) return;
+
+    auto const rawSize = label->getContentSize();
+    auto const buttonWidth = rawSize.width * label->getScaleX() + 18.f;
+    auto const buttonHeight = rawSize.height * label->getScaleY() + 14.f;
+    CCPoint buttonPosition{};
+    bool const hasClearSpace = findFreePauseButtonPosition(
+        root, buttonWidth, buttonHeight, buttonPosition
+    );
+
+    if (!hasClearSpace) {
+        label->setScale(0.54f);
+        auto const compactSize = label->getContentSize();
+        auto const compactWidth = compactSize.width * label->getScaleX() + 14.f;
+        auto const compactHeight = compactSize.height * label->getScaleY() + 10.f;
+        if (!findFreePauseButtonPosition(
+            root, compactWidth, compactHeight, buttonPosition
+        )) {
+            log::warn("Render settings: no collision-free space in pause menu");
+            return;
+        }
+    }
+
+    auto* menu = CCMenu::create(item, nullptr);
+    if (!menu) return;
+    menu->setPosition(buttonPosition);
+    menu->setID("render-pause-settings-menu");
+    item->setID("render-pause-settings-button");
+    root->addChild(menu, 100002);
+    log::info("Render settings button installed at ({:.1f}, {:.1f})",
+        buttonPosition.x, buttonPosition.y);
+}
+
 void openPerformanceGraph(
     CCNode* owner,
     CCObject* closeTarget,
@@ -4320,6 +4372,10 @@ class $modify(RenderDrawDivideSceneNode, CCNode) {
 #endif
 
 class $modify(RenderPauseLayer, PauseLayer) {
+    void openRenderSettings(CCObject*) {
+        geode::openSettingsPopup(Mod::get());
+    }
+
     void togglePerformanceGraph(CCObject*) {
         if (g_performanceGraphVisible) {
             closePerformanceGraph();
@@ -4354,6 +4410,9 @@ class $modify(RenderPauseLayer, PauseLayer) {
         PauseLayer::customSetup();
         installPauseGraphButton(
             this, this, menu_selector(RenderPauseLayer::togglePerformanceGraph)
+        );
+        installPauseRenderSettingsButton(
+            this, this, menu_selector(RenderPauseLayer::openRenderSettings)
         );
     }
 

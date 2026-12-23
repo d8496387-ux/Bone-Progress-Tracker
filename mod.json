@@ -6,9 +6,9 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.60-beta.1",
+  "version": "v0.10.61-beta.1",
   "developer": "Damian",
-  "description": "Optimizador de Geometry Dash. Fase 4: prueba por batch de shader/blend, clipping y estabilidad del mismo frame; solo diagnóstico, sin culling.",
+  "description": "Optimizador de Geometry Dash. Fase 4 y acceso directo a la configuración Render desde el menú de pausa.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },

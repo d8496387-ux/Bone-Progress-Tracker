@@ -1,5 +1,12 @@
 # Render
 
+## v0.10.61-beta.1 — acceso a configuración desde pausa
+
+- Añade botón **RENDER** al menú de pausa.
+- Abre la ventana de ajustes nativa de Geode para Render.
+- Busca un espacio libre comprobando las áreas ocupadas por los botones existentes; no desplaza ni sustituye controles nativos.
+- Las funciones avanzadas de la captura quedan en investigación: la imagen no identifica el mod ni aporta su código; no se copian algoritmos especulativos.
+ 
 ## v0.10.60-beta.1 — prueba por batch del estado de render (fase 4)
 
 - Captura estado inmediatamente después del draw nativo, en un solo frame por ventana de informe de 0,5 s; evita consultas GL repetidas en todos los frames.

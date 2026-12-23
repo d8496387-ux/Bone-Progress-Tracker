@@ -1,3 +1,10 @@
+## v0.10.61-beta.1 — botón Render en pausa
+
+- Añade acceso directo **RENDER** a la configuración completa del mod desde PauseLayer.
+- La posición se calcula con el detector de áreas libres y vuelve a comprobar el espacio después de instalar el botón de gráfica.
+- Abre el popup de ajustes de Geode; los valores siguen guardándose mediante el sistema normal de settings.
+- No altera FPS, sincronización, simulación ni renderizado por sí mismo.
+
 ## v0.10.60-beta.1 — prueba por batch de shader/blend y clipping
 
 - Captura GL state tras el draw nativo en un solo frame por ventana de informe de 0,5 s: programa stock activo, blending y máscara RGBA.
