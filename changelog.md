@@ -1,6 +1,6 @@
-## v0.10.67-beta.1 — Reutilización de recursos entre reinicios
+## v0.10.67-beta.1 — Caché acotada entre sesiones de PlayLayer
 
-- Conserva un render target validado entre sesiones de PlayLayer cuando el contexto OpenGL permanece igual.
+- Conserva un render target validado al salir del nivel y volver a entrar, cuando el contexto OpenGL permanece igual.
 - Descarta el target spare al salir del nivel para limitar memoria retenida.
 - Libera o abandona de forma segura recursos ante fallos o cambio de contexto.
 - No modifica objetos, geometría, físicas, triggers ni orden Z.
