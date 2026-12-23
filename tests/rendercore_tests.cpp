@@ -1,5 +1,6 @@
 #include "RenderCore.hpp"
 #include "ExactOverlapDiagnostics.hpp"
+#include "TextureOpacityProof.hpp"
 #include "RenderCapabilities.hpp"
 #include "PerformanceExtremes.hpp"
 #include "MobileRenderOptimizations.hpp"
@@ -1856,6 +1857,74 @@ void testExactOverlapRejectsAmbiguousAtlasOrder() {
     assert(report.duplicateGroups==1 && report.ambiguousOrderGroups==1 && report.geometryHiddenQuads==0);
 }
 
+
+std::vector<std::uint8_t> makeTextureOpacityImage(std::uint32_t w,std::uint32_t h,std::size_t stride=0) {
+    if(!stride) stride=static_cast<std::size_t>(w)*4;
+    std::vector<std::uint8_t> pixels(stride*h,0);
+    for(std::uint32_t y=0;y<h;++y) for(std::uint32_t x=0;x<w;++x)
+        pixels[static_cast<std::size_t>(y)*stride+x*4+3]=255;
+    return pixels;
+}
+rendercore::TextureOpacitySamplingState safeTextureOpacitySampling() { return {true,true,true}; }
+void testTextureOpacityProofAcceptsOpaqueRegion() {
+    auto p=makeTextureOpacityImage(16,16); rendercore::TextureOpacityProof proof;
+    assert(proof.buildRGBA8(p.data(),p.size(),16,16,64)); assert(proof.valid());
+    assert(proof.regionOpaque({0.25f,0.75f,0.25f,0.75f},safeTextureOpacitySampling()));
+}
+void testTextureOpacityProofRejectsTransparentTexel() {
+    auto p=makeTextureOpacityImage(16,16); p[(8*16+8)*4+3]=0; rendercore::TextureOpacityProof proof;
+    assert(proof.buildRGBA8(p.data(),p.size(),16,16,64));
+    assert(!proof.regionOpaque({0.25f,0.75f,0.25f,0.75f},safeTextureOpacitySampling()));
+}
+void testTextureOpacityProofIncludesLinearFilterGuard() {
+    auto p=makeTextureOpacityImage(16,16); p[(4*16+3)*4+3]=128; rendercore::TextureOpacityProof proof;
+    assert(proof.buildRGBA8(p.data(),p.size(),16,16,64));
+    assert(!proof.regionOpaque({0.25f,0.5f,0.25f,0.5f},safeTextureOpacitySampling()));
+}
+void testTextureOpacityProofHonorsRowStride() {
+    constexpr std::size_t stride=16*4+16; auto p=makeTextureOpacityImage(16,16,stride);
+    rendercore::TextureOpacityProof proof; assert(proof.buildRGBA8(p.data(),p.size(),16,16,stride));
+    assert(proof.regionOpaque({0.25f,0.75f,0.25f,0.75f},safeTextureOpacitySampling()));
+}
+void testTextureOpacityProofRejectsUnknownSamplingState() {
+    auto p=makeTextureOpacityImage(16,16); rendercore::TextureOpacityProof proof;
+    assert(proof.buildRGBA8(p.data(),p.size(),16,16,64));
+    assert(!proof.regionOpaque({0.25f,0.75f,0.25f,0.75f},{false,true,true}));
+    assert(!proof.regionOpaque({0.25f,0.75f,0.25f,0.75f},{true,false,true}));
+    assert(!proof.regionOpaque({0.25f,0.75f,0.25f,0.75f},{true,true,false}));
+}
+void testTextureOpacityProofRejectsInvalidUvBounds() {
+    auto p=makeTextureOpacityImage(16,16); rendercore::TextureOpacityProof proof;
+    assert(proof.buildRGBA8(p.data(),p.size(),16,16,64));
+    assert(!proof.regionOpaque({-0.1f,0.5f,0.25f,0.75f},safeTextureOpacitySampling()));
+    assert(!proof.regionOpaque({0.7f,0.5f,0.25f,0.75f},safeTextureOpacitySampling()));
+    assert(!proof.regionOpaque({0.25f,std::numeric_limits<float>::infinity(),0.25f,0.75f},safeTextureOpacitySampling()));
+}
+void testTextureOpacityProofRejectsShortBuffer() {
+    auto p=makeTextureOpacityImage(16,16); rendercore::TextureOpacityProof proof;
+    assert(!proof.buildRGBA8(p.data(),p.size()-1,16,16,64)); assert(!proof.valid());
+}
+void testTextureOpacityProofRejectsMixedAlphaTile() {
+    auto p=makeTextureOpacityImage(16,16); p[(1*16+1)*4+3]=0; rendercore::TextureOpacityProof proof;
+    assert(proof.buildRGBA8(p.data(),p.size(),16,16,64));
+    assert(!proof.regionOpaque({0.25f,0.3f,0.25f,0.3f},safeTextureOpacitySampling()));
+}
+void testTextureOpacityProofRejectsOversizedTileGrid() {
+    std::uint8_t single=255; rendercore::TextureOpacityProof proof;
+    assert(!proof.buildRGBA8(&single,std::numeric_limits<std::size_t>::max(),8192,8192,8192u*4u));
+    assert(!proof.valid());
+}
+void testTextureOpacityProofClampsGuardAtTextureEdge() {
+    auto p=makeTextureOpacityImage(16,16); rendercore::TextureOpacityProof proof;
+    assert(proof.buildRGBA8(p.data(),p.size(),16,16,64));
+    assert(proof.regionOpaque({0.f,0.5f,0.f,0.5f},safeTextureOpacitySampling()));
+}
+void testTextureOpacityProofResetInvalidatesMask() {
+    auto p=makeTextureOpacityImage(16,16); rendercore::TextureOpacityProof proof;
+    assert(proof.buildRGBA8(p.data(),p.size(),16,16,64)); proof.reset(); assert(!proof.valid());
+    assert(!proof.regionOpaque({0.1f,0.9f,0.1f,0.9f},safeTextureOpacitySampling()));
+}
+
 int main() {
 
     testCompatibleAdjacentBatchesMerge();
@@ -2003,6 +2072,17 @@ int main() {
     testExactOverlapProvesOnlyWhenEveryRenderConditionIsKnown();
     testExactOverlapRejectsTranslucentVertexAlpha();
     testExactOverlapRejectsAmbiguousAtlasOrder();
-    std::cout << "Render platform-neutral tests passed (145 cases).\n";
+    testTextureOpacityProofAcceptsOpaqueRegion();
+    testTextureOpacityProofRejectsTransparentTexel();
+    testTextureOpacityProofIncludesLinearFilterGuard();
+    testTextureOpacityProofHonorsRowStride();
+    testTextureOpacityProofRejectsUnknownSamplingState();
+    testTextureOpacityProofRejectsInvalidUvBounds();
+    testTextureOpacityProofRejectsShortBuffer();
+    testTextureOpacityProofRejectsMixedAlphaTile();
+    testTextureOpacityProofRejectsOversizedTileGrid();
+    testTextureOpacityProofClampsGuardAtTextureEdge();
+    testTextureOpacityProofResetInvalidatesMask();
+    std::cout << "Render platform-neutral tests passed (156 cases).\n";
     return 0;
 }

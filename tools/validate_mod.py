@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / "mod.json").read_text(encoding="utf-8"))
 version = manifest.get("version", "")
-CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1"}
+CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1", "v0.10.58-beta.1"}
 if not re.fullmatch(r"v\d+\.\d+\.\d+(-(alpha|beta|prerelease)(\.\d+)?)?", version):
     raise SystemExit(f"Invalid Geode version: {version!r}")
 if manifest.get("id") != "damian.render" or manifest.get("name") != "Render":
@@ -246,7 +246,7 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (145 cases)." not in tests_source:
+if "Render platform-neutral tests passed (156 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 
 
@@ -483,7 +483,7 @@ if ("testMaximumPowerPresetsReduceParticleAndShaderWork();" not in tests_source
     raise SystemExit("Maximum-power tiered particle/shader policy regression test is missing")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (145 cases)." not in tests_source:
+if "Render platform-neutral tests passed (156 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
@@ -797,6 +797,30 @@ if (capture_start < 0 or capture_end <= capture_start or "kExactOverlapScanBudge
     or "sample.stableForFrame = false;" not in capture_source
     or "setVisible(false)" in capture_source):
     raise SystemExit("Exact-overlap phase 1 must be bounded, diagnostic-only and fail closed")
+
+
+texture_opacity_header = (ROOT / "src/renderer/TextureOpacityProof.hpp").read_text(encoding="utf-8")
+for marker in ("TextureUvBounds", "TextureOpacitySamplingState", "buildRGBA8(", "regionOpaque(", "kTileSize=8", "kMaxTileCells=65536", "mipmapsKnownDisabled", "wrapClampToEdgeKnown", "filterFootprintKnownWithinOneTexel"):
+    if marker not in texture_opacity_header:
+        raise SystemExit(f"Texture opacity proof gate missing: {marker}")
+for test_name in (
+    "testTextureOpacityProofAcceptsOpaqueRegion",
+    "testTextureOpacityProofRejectsTransparentTexel",
+    "testTextureOpacityProofIncludesLinearFilterGuard",
+    "testTextureOpacityProofHonorsRowStride",
+    "testTextureOpacityProofRejectsUnknownSamplingState",
+    "testTextureOpacityProofRejectsInvalidUvBounds",
+    "testTextureOpacityProofRejectsShortBuffer",
+    "testTextureOpacityProofRejectsMixedAlphaTile",
+    "testTextureOpacityProofRejectsOversizedTileGrid",
+    "testTextureOpacityProofClampsGuardAtTextureEdge",
+    "testTextureOpacityProofResetInvalidatesMask",
+):
+    if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
+        raise SystemExit(f"Texture opacity test missing or unregistered: {test_name}")
+if "TextureOpacityProof" in main_source or "regionOpaque(" in main_source:
+    raise SystemExit("Keep texture opacity helper disconnected until texture lifetime/sampler validation")
+
 
 print(f"{version}")
 print(f"Validated {len(settings)} settings; Android ARM64 + Windows x64 metadata and platform guards are consistent.", file=sys.stderr)

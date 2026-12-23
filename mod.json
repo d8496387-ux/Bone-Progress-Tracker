@@ -7,7 +7,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.57-beta.1",
+  "version": "v0.10.58-beta.1",
   "developer": "Damian",
   "description": "Optimizador de rendimiento para Geometry Dash. Fase 1 del detector de superposición exacta: diagnóstico acotado, sin ocultar objetos ni modificar el renderizado nativo.",
   "links": {
