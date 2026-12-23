@@ -24,7 +24,20 @@
       "extreme_z_max": 5,
       "world_y_min": -200,
       "world_y_max": 3000,
-      "deduplicate": true
+      "deduplicate": true,
+      "blending_cluster_radius": 15.0,
+      "blending_cluster_min_objects": 4,
+      "text_min_chars": 32,
+      "text_repeat_min_count": 3,
+      "text_cascade_radius": 120.0,
+      "spawn_loop_delay_multiplier": 3.0,
+      "spawn_loop_min_delay": 0.08,
+      "disable_blending_on_deco": false,
+      "remove_redundant_area_triggers": false,
+      "remove_long_decorative_text": false,
+      "optimize_decorative_spawn_loops": false,
+      "spawn_loop_max_original_delay": 0.05,
+      "disable_decorative_spawn_loops": false
     },
     "balanced": {
       "max_group_objects": 100,
@@ -49,7 +62,20 @@
       "extreme_z_max": 5,
       "world_y_min": -200,
       "world_y_max": 3000,
-      "deduplicate": true
+      "deduplicate": true,
+      "blending_cluster_radius": 15.0,
+      "blending_cluster_min_objects": 4,
+      "text_min_chars": 32,
+      "text_repeat_min_count": 3,
+      "text_cascade_radius": 120.0,
+      "spawn_loop_delay_multiplier": 3.0,
+      "spawn_loop_min_delay": 0.08,
+      "disable_blending_on_deco": false,
+      "remove_redundant_area_triggers": true,
+      "remove_long_decorative_text": false,
+      "optimize_decorative_spawn_loops": true,
+      "spawn_loop_max_original_delay": 0.05,
+      "disable_decorative_spawn_loops": false
     },
     "ultra_ldm": {
       "max_group_objects": 75,
@@ -74,7 +100,20 @@
       "extreme_z_max": 4,
       "world_y_min": -200,
       "world_y_max": 3000,
-      "deduplicate": true
+      "deduplicate": true,
+      "blending_cluster_radius": 15.0,
+      "blending_cluster_min_objects": 4,
+      "text_min_chars": 32,
+      "text_repeat_min_count": 3,
+      "text_cascade_radius": 120.0,
+      "spawn_loop_delay_multiplier": 3.0,
+      "spawn_loop_min_delay": 0.08,
+      "disable_blending_on_deco": true,
+      "remove_redundant_area_triggers": true,
+      "remove_long_decorative_text": true,
+      "optimize_decorative_spawn_loops": true,
+      "spawn_loop_max_original_delay": 0.05,
+      "disable_decorative_spawn_loops": true
     },
     "potato": {
       "max_group_objects": 50,
@@ -99,7 +138,20 @@
       "extreme_z_max": 3,
       "world_y_min": -200,
       "world_y_max": 3000,
-      "deduplicate": true
+      "deduplicate": true,
+      "blending_cluster_radius": 15.0,
+      "blending_cluster_min_objects": 4,
+      "text_min_chars": 32,
+      "text_repeat_min_count": 3,
+      "text_cascade_radius": 120.0,
+      "spawn_loop_delay_multiplier": 3.0,
+      "spawn_loop_min_delay": 0.08,
+      "disable_blending_on_deco": true,
+      "remove_redundant_area_triggers": true,
+      "remove_long_decorative_text": true,
+      "optimize_decorative_spawn_loops": true,
+      "spawn_loop_max_original_delay": 0.05,
+      "disable_decorative_spawn_loops": true
     }
   }
 }

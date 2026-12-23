@@ -92,7 +92,6 @@ def load_config(path: Path, requested_profile: str | None, cli_overrides: dict) 
 
     allowed = {field.name for field in fields(OptimizerConfig)} - {"profile", "aggressive"}
     settings = dict(profiles.get(profile, {}))
-    # Optional global overrides are useful for one-off machine-wide tuning.
     global_overrides = raw.get("overrides", {})
     if not isinstance(global_overrides, dict):
         raise ValueError("La sección overrides debe ser un objeto JSON.")
@@ -124,14 +123,52 @@ def _validate_config(config: OptimizerConfig) -> None:
         raise ValueError("extreme_z_min debe ser menor que extreme_z_max.")
     if config.world_y_min >= config.world_y_max:
         raise ValueError("world_y_min debe ser menor que world_y_max.")
+    if config.blending_cluster_radius <= 0 or config.blending_cluster_min_objects < 4:
+        raise ValueError("El radio de blending debe ser positivo y el grupo mínimo debe ser al menos 4.")
+    if config.text_min_chars < 1 or config.text_repeat_min_count < 3 or config.text_cascade_radius < 0:
+        raise ValueError("Los umbrales de texto no son válidos.")
+    if (config.spawn_loop_delay_multiplier < 1 or config.spawn_loop_min_delay < 0
+            or config.spawn_loop_max_original_delay < 0):
+        raise ValueError("Los parámetros de Spawn Loop no son válidos.")
     boolean_fields = ("deduplicate", "remove_shaders", "remove_particles", "disable_glow",
                       "set_dont_fade", "set_dont_enter", "remove_invisible", "remove_out_of_bounds",
                       "remove_redundant_triggers", "remove_micro_details", "remove_extreme_z_decorations",
                       "optimize_heavy_move_rotate_groups", "keep_custom_backgrounds", "potato_layout",
-                      "remove_auto_particles")
+                      "remove_auto_particles", "disable_blending_on_deco", "remove_redundant_area_triggers",
+                      "remove_long_decorative_text", "optimize_decorative_spawn_loops",
+                      "disable_decorative_spawn_loops")
     for name in boolean_fields:
         if not isinstance(getattr(config, name), bool):
             raise ValueError(f"{name} debe ser true o false en JSON.")
+
+
+def print_optimization_report(stats) -> None:
+    """Print verified save-object counts; never invent a CPU/GPU load estimate."""
+    rows = [
+        ("Duplicados eliminados", stats.duplicates_removed),
+        ("Micro-decoración eliminada", stats.micro_details_removed),
+        ("Glow desactivado (flags)", stats.glow_flags_set),
+        ("Blending desactivado (canales color)", stats.blending_color_channels_disabled),
+        ("Shaders eliminados", stats.shader_triggers_removed),
+        ("Emisores/partículas eliminados", stats.particle_objects_removed),
+        ("Area Triggers redundantes eliminados", stats.area_triggers_removed),
+        ("Objetos de texto eliminados", stats.text_objects_removed),
+        ("Membresías Move/Rotate retiradas", stats.group_memberships_removed),
+        ("Spawn loops: Delay aumentado", stats.spawn_loop_delays_increased),
+        ("Spawn loops: Multi-Trigger desactivado", stats.spawn_loop_multi_trigger_disabled),
+    ]
+    label_width = max(len(label) for label, _ in rows)
+    print("\nREPORTE DE OPTIMIZACIÓN")
+    print("Conteos verificados del nivel guardado; no equivalen a una medición de CPU/GPU o FPS.")
+    print(f"{'Acción':<{label_width}}  Cantidad")
+    print(f"{'-' * label_width}  --------")
+    for label, count in rows:
+        print(f"{label:<{label_width}}  {count:>8,}")
+    removed = stats.objects_before - stats.objects_after
+    reduction = stats.object_reduction_percent
+    print(f"{'-' * label_width}  --------")
+    print(f"Objetos: {stats.objects_before:,} -> {stats.objects_after:,} | reducción neta: {removed:,} ({reduction:.2f}%)")
+    print(f"Ahorro Spawn Delay acumulado: {stats.spawn_delay_seconds_added:.4f} s adicionales por activación detectada.")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -219,12 +256,9 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(report, ensure_ascii=False, indent=2))
         else:
             print(f"Nivel: {report['nivel']} ({report['entrada']}) | Perfil: {config.profile}")
-            print(f"Objetos: {stats.objects_before:,} -> {stats.objects_after:,} | Eliminados: {stats.objects_removed:,}")
-            print(f"Duplicados: {stats.duplicates_removed:,} | Micro: {stats.micro_details_removed:,} | Z: {stats.extreme_z_objects_removed:,}")
-            print(f"Fuera de área: {stats.out_of_bounds_removed:,} | Invisibles: {stats.invisible_objects_removed:,} | Densidad: {stats.density_objects_removed:,}")
-            print(f"Shaders: {stats.shader_triggers_removed:,} | Partículas: {stats.particle_objects_removed:,} | Triggers redundantes: {stats.redundant_triggers_removed:,}")
-            print(f"Flags: Glow={stats.glow_flags_set}, Don't Fade={stats.dont_fade_flags_set}, Don't Enter={stats.dont_enter_flags_set}, No Effects={stats.no_effects_flags_set}")
-            print(f"Move={stats.move_triggers}; Rotate={stats.rotate_triggers}; grupos pesados={stats.heavy_groups}; membresías retiradas={stats.group_memberships_removed}")
+            print_optimization_report(stats)
+            print(f"Otros cambios: Z={stats.extreme_z_objects_removed:,}; fuera de área={stats.out_of_bounds_removed:,}; invisibles={stats.invisible_objects_removed:,}; densidad={stats.density_objects_removed:,}; triggers redundantes={stats.redundant_triggers_removed:,}.")
+            print(f"Flags adicionales: Don't Fade={stats.dont_fade_flags_set:,}; Don't Enter={stats.dont_enter_flags_set:,}; No Effects={stats.no_effects_flags_set:,}.")
 
         if not changed:
             print("Sin cambios: no se creó backup y el archivo no fue escrito.")
@@ -246,3 +280,4 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
