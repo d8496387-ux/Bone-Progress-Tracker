@@ -6,7 +6,7 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.63-beta.1",
+  "version": "v0.10.64-beta.1",
   "developer": "Damian",
   "description": "Optimizador de Geometry Dash con resolución global dinámica de escena, perfiles Draw Divide y control de carga gráfica.",
   "links": {
@@ -253,7 +253,7 @@
     },
     "cull-offscreen-particles": {
       "name": "Culling de particulas fuera de pantalla (experimental)",
-      "description": "Omite solo sistemas individuales totalmente fuera de pantalla. El depurador de GRAFICA indica por qué no se descarta cada sistema; compara el ahorro GPU con el coste CPU.",
+      "description": "Omite el dibujo y la simulación de sistemas de partículas completamente fuera de pantalla durante gameplay. Reutiliza el mismo veredicto durante 4 fotogramas para evitar escanear dos veces; en Máxima potencia se activa automáticamente. Los sistemas con jerarquías, cámaras, grids o datos no verificables siguen la ruta nativa. Puede congelar efectos visuales fuera de pantalla.",
       "type": "bool",
       "default": false
     },

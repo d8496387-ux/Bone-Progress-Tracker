@@ -88,6 +88,7 @@
 #include "renderer/VisibilityBreakdown.hpp"
 #include "renderer/ParticleCull.hpp"
 #include "renderer/ParticleCullDiagnostics.hpp"
+#include "renderer/ParticleUpdateCull.hpp"
 #include "renderer/DirtySubtreeGate.hpp"
 #include "renderer/CleanBatchSpriteFastPath.hpp"
 #include "renderer/BatchQuadRunFilter.hpp"
@@ -299,6 +300,7 @@ bool g_cachedCullOffscreenParticles = false;
 constexpr std::uint32_t kParticleCullScanBudgetPerFrame = 8192;
 constexpr std::uint32_t kParticleCullSystemBudgetPerFrame = 256;
 constexpr double kParticleCullViewportMargin = 160.0;
+constexpr std::uint32_t kParticleCullVerdictRefreshFrames = 4;
 std::uint32_t g_particleCullScanBudgetRemaining = kParticleCullScanBudgetPerFrame;
 std::uint32_t g_particleCullSystemBudgetRemaining = kParticleCullSystemBudgetPerFrame;
 std::uint32_t g_particleCullChecks = 0;
@@ -1486,13 +1488,15 @@ void refreshRuntimeSettings() {
 
     g_cachedParticlesDisabled =
         g_ultraLowDetailActive || mod->getSettingValue<bool>("disable-particles");
+    auto const maximumPowerMode =
+        mod->getSettingValue<std::string>("performance-mode") == "Máxima potencia";
     g_cachedAggressiveFrustumCull =
         mod->getSettingValue<bool>("aggressive-frustum-culling");
     (void)mod->getSettingValue<bool>("experimental-custom-move-rotate");
     g_cachedCullOffscreenParticles =
         !g_ultraLowDetailActive
         && (mod->getSettingValue<bool>("cull-offscreen-particles")
-            || g_cachedAggressiveFrustumCull);
+            || g_cachedAggressiveFrustumCull || maximumPowerMode);
     g_emergencyParticleReliefEnabled =
         mod->getSettingValue<bool>("automatic-emergency-relief");
     g_cachedReduceObjectGlow =
@@ -1502,8 +1506,6 @@ void refreshRuntimeSettings() {
         g_ultraLowDetailActive || mod->getSettingValue<bool>("limit-particles");
     g_cachedParticleCap = g_ultraLowDetailActive ? 8u : effectiveParticleCap();
     g_cachedParticleInterval = g_ultraLowDetailActive ? 4u : baseParticleUpdateInterval();
-    auto const maximumPowerMode =
-        mod->getSettingValue<std::string>("performance-mode") == "Máxima potencia";
     auto const automaticDeviceProfile =
         mod->getSettingValue<std::string>("device-profile") != "Manual";
 #if !defined(__APPLE__)
@@ -5793,7 +5795,52 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
     struct Fields {
         float accumulatedDelta = 0.f;
         std::uint8_t accumulatedFrames = 0;
+        rendercore::ParticleUpdateCullCache offscreenCull{};
     };
+
+    bool shouldCullOffscreen() {
+        if (!g_cachedCullOffscreenParticles || !PlayLayer::get()
+            || LevelEditorLayer::get() || g_gameplayPaused || g_pauseMenuActive) {
+            m_fields->offscreenCull.reset();
+            return false;
+        }
+        auto* director = CCDirector::sharedDirector();
+        if (!director) {
+            m_fields->offscreenCull.reset();
+            return false;
+        }
+        auto const frame = static_cast<std::uint32_t>(director->getTotalFrames());
+        auto& cache = m_fields->offscreenCull;
+        if (cache.needsRefresh(frame, kParticleCullVerdictRefreshFrames)) {
+            bool const profileCull = g_performanceCaptureEnabled && !g_performanceGraphVisible;
+            auto const started = profileCull ? std::chrono::steady_clock::now()
+                : std::chrono::steady_clock::time_point{};
+            std::uint32_t scanned = 0;
+            auto reason = rendercore::ParticleCullReason::InvalidStorage;
+            bool const offscreen = particleSystemCompletelyOffscreen(this, scanned, reason);
+            if (profileCull) {
+                auto const elapsed = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - started
+                ).count();
+                g_particleCullCpuWindow.addMilliseconds(elapsed);
+                g_particleCullDiagnostics.record(reason);
+                if (g_particleCullChecks != std::numeric_limits<std::uint32_t>::max())
+                    ++g_particleCullChecks;
+                if (scanned > std::numeric_limits<std::uint32_t>::max()
+                    - g_particleCullScannedParticles)
+                    g_particleCullScannedParticles = std::numeric_limits<std::uint32_t>::max();
+                else
+                    g_particleCullScannedParticles += scanned;
+                if (reason == rendercore::ParticleCullReason::BudgetExhausted
+                    && g_particleCullBudgetExhausted != std::numeric_limits<std::uint32_t>::max())
+                    ++g_particleCullBudgetExhausted;
+                if (offscreen && g_particleCullSkipped != std::numeric_limits<std::uint32_t>::max())
+                    ++g_particleCullSkipped;
+            }
+            cache.store(frame, offscreen);
+        }
+        return cache.shouldSkip(frame, kParticleCullVerdictRefreshFrames);
+    }
 
     bool initWithTotalParticles(unsigned int total, bool flag) {
         return CCParticleSystemQuad::initWithTotalParticles(
@@ -5807,6 +5854,15 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
 
     void update(float dt) {
         if (particlesDisabled()) {
+            m_fields->accumulatedDelta = 0.f;
+            m_fields->accumulatedFrames = 0;
+            m_fields->offscreenCull.reset();
+            return;
+        }
+
+        // Maximum Power (or the manual culling switch) skips simulation and drawing
+        // for particle systems proven completely outside the viewport.
+        if (shouldCullOffscreen()) {
             m_fields->accumulatedDelta = 0.f;
             m_fields->accumulatedFrames = 0;
             return;
@@ -5844,27 +5900,7 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
 
     void draw() {
         if (particlesDisabled()) return;
-        if (g_cachedCullOffscreenParticles && PlayLayer::get() && !LevelEditorLayer::get()
-            && !g_gameplayPaused && !g_pauseMenuActive) {
-            bool const profileCull = g_performanceCaptureEnabled && !g_performanceGraphVisible;
-            auto const started = profileCull ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
-            std::uint32_t scanned = 0;
-            auto reason = rendercore::ParticleCullReason::InvalidStorage;
-            bool const offscreen = particleSystemCompletelyOffscreen(this, scanned, reason);
-            if (profileCull) {
-                auto const elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
-                g_particleCullCpuWindow.addMilliseconds(elapsed);
-                g_particleCullDiagnostics.record(reason);
-                if (g_particleCullChecks != std::numeric_limits<std::uint32_t>::max()) ++g_particleCullChecks;
-                if (scanned > std::numeric_limits<std::uint32_t>::max() - g_particleCullScannedParticles)
-                    g_particleCullScannedParticles = std::numeric_limits<std::uint32_t>::max();
-                else g_particleCullScannedParticles += scanned;
-                if (reason == rendercore::ParticleCullReason::BudgetExhausted && g_particleCullBudgetExhausted != std::numeric_limits<std::uint32_t>::max())
-                    ++g_particleCullBudgetExhausted;
-                if (offscreen && g_particleCullSkipped != std::numeric_limits<std::uint32_t>::max()) ++g_particleCullSkipped;
-            }
-            if (offscreen) return;
-        }
+        if (shouldCullOffscreen()) return;
         if (m_uParticleCount == 0) return;
         ++g_particleDrawCalls;
         bool gpuTimerStarted = false;

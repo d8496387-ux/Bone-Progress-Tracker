@@ -18,6 +18,7 @@
 #include "VisibilityBreakdown.hpp"
 #include "ParticleCull.hpp"
 #include "ParticleCullDiagnostics.hpp"
+#include "ParticleUpdateCull.hpp"
 #include "DirtySubtreeGate.hpp"
 #include "CleanBatchSpriteFastPath.hpp"
 #include "BatchQuadRunFilter.hpp"
@@ -1065,6 +1066,51 @@ void testVisibilityRemainderNeverReturnsNegativeOrNonFinite() {
     ) == 0.0);
 }
 
+
+
+void testParticleUpdateCullCacheStartsFailOpen() {
+    rendercore::ParticleUpdateCullCache cache;
+    assert(!cache.valid());
+    assert(cache.needsRefresh(100, 4));
+    assert(!cache.shouldSkip(100, 4));
+}
+
+void testParticleUpdateCullCacheReusesRecentOffscreenVerdict() {
+    rendercore::ParticleUpdateCullCache cache;
+    cache.store(100, true);
+    assert(cache.valid() && cache.offscreen());
+    for (std::uint32_t frame = 100; frame < 104; ++frame) {
+        assert(!cache.needsRefresh(frame, 4));
+        assert(cache.shouldSkip(frame, 4));
+    }
+    assert(cache.needsRefresh(104, 4));
+    assert(!cache.shouldSkip(104, 4));
+}
+
+void testParticleUpdateCullCacheNeverSkipsVisibleOrExpiredVerdicts() {
+    rendercore::ParticleUpdateCullCache cache;
+    cache.store(20, false);
+    assert(!cache.shouldSkip(20, 4));
+    assert(!cache.shouldSkip(23, 4));
+    assert(cache.needsRefresh(24, 4));
+    cache.store(24, true);
+    assert(cache.shouldSkip(25, 4));
+    cache.reset();
+    assert(!cache.valid());
+    assert(cache.needsRefresh(25, 4));
+    assert(!cache.shouldSkip(25, 4));
+}
+
+void testParticleUpdateCullCacheHandlesFrameCounterWrap() {
+    rendercore::ParticleUpdateCullCache cache;
+    auto const last = std::numeric_limits<std::uint32_t>::max() - 1u;
+    cache.store(last, true);
+    assert(cache.shouldSkip(0u, 4u));
+    assert(!cache.needsRefresh(0u, 4u));
+    cache.store(100u, true);
+    assert(cache.needsRefresh(0u, 4u));
+    assert(!cache.shouldSkip(0u, 4u));
+}
 
 void testParticleCullViewportProbeSchedule() {
     using rendercore::shouldProbeParticleCullViewport;
@@ -2296,6 +2342,10 @@ int main() {
     testVisibilityRemainderSubtractsMeasuredPhases();
     testVisibilityRemainderIgnoresInvalidPhaseTimes();
     testVisibilityRemainderNeverReturnsNegativeOrNonFinite();
+    testParticleUpdateCullCacheStartsFailOpen();
+    testParticleUpdateCullCacheReusesRecentOffscreenVerdict();
+    testParticleUpdateCullCacheNeverSkipsVisibleOrExpiredVerdicts();
+    testParticleUpdateCullCacheHandlesFrameCounterWrap();
     testParticleCullViewportProbeSchedule();
     testParticleCullAffineBoundsHandlesLargeCancellationConservatively();
     testParticleCullStrideNeverMissesIntersectingParticles();
@@ -2424,6 +2474,6 @@ int main() {
     testSceneResolutionIgnoresInvalidTimingSamples();
     testSceneResolutionAdaptiveOffUsesRequestedScaleImmediately();
     testSceneResolutionNeverDropsBelowFloorOrAboveRequest();
-    std::cout << "Render platform-neutral tests passed (191 cases).\n";
+    std::cout << "Render platform-neutral tests passed (195 cases).\n";
     return 0;
 }

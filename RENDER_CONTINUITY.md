@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-23 (America/Bogota) — v0.10.63-beta.1; adaptive full-scene resolution
+Last updated: 2026-12-23 (America/Bogota) — v0.10.64-beta.1; offscreen particle update culling
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -9,6 +9,14 @@ This file is the persistent project handoff. At the beginning of every Render ta
 
 
 
+
+## AfterDav particle-update optimization port — v0.10.64-beta.1
+
+- Added Render-native offscreen particle update suppression, without copying restricted AfterDav source.
+- Reuses Render's fully-offscreen particle proof and fails open for unsupported hierarchies, cameras, grids, invalid data, or exhausted budgets.
+- Shares a four-frame verdict cache across update/draw to avoid scanning the same particle systems twice.
+- Automatically enabled in Maximum Power; the existing manual culling switch enables it in other modes.
+- Four new host tests cover fail-open defaults, expiry, visible results, reset and frame-counter wrap. Hardware A/B remains required before claiming gains.
 
 ## AfterDav 6.2.2 effectiveness review and port decision — 2026-12-23
 

@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / "mod.json").read_text(encoding="utf-8"))
 version = manifest.get("version", "")
-CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1", "v0.10.58-beta.1", "v0.10.59-beta.1", "v0.10.60-beta.1", "v0.10.61-beta.1", "v0.10.62-beta.1", "v0.10.63-beta.1"}
+CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1", "v0.10.58-beta.1", "v0.10.59-beta.1", "v0.10.60-beta.1", "v0.10.61-beta.1", "v0.10.62-beta.1", "v0.10.63-beta.1", "v0.10.64-beta.1"}
 if not re.fullmatch(r"v\d+\.\d+\.\d+(-(alpha|beta|prerelease)(\.\d+)?)?", version):
     raise SystemExit(f"Invalid Geode version: {version!r}")
 if manifest.get("id") != "damian.render" or manifest.get("name") != "Render":
@@ -735,6 +735,19 @@ if '#include "ParticleCullDiagnostics.hpp"' not in tests_source or '#include "re
 if ("bounds.intersectsViewport" not in main_source
     or "shouldProbeParticleCullViewport(scanned)" not in main_source):
     raise SystemExit("Particle culling viewport-probe checkpoints are missing")
+particle_update_cull_source = (ROOT / "src/renderer/ParticleUpdateCull.hpp").read_text(encoding="utf-8")
+if not all(token in particle_update_cull_source for token in (
+    "needsRefresh", "shouldSkip", "store", "reset"
+)):
+    raise SystemExit("Particle update-cull cache is missing its fail-open/expiry contract")
+for particle_update_test in (
+    "testParticleUpdateCullCacheStartsFailOpen",
+    "testParticleUpdateCullCacheReusesRecentOffscreenVerdict",
+    "testParticleUpdateCullCacheNeverSkipsVisibleOrExpiredVerdicts",
+    "testParticleUpdateCullCacheHandlesFrameCounterWrap",
+):
+    if f"{particle_update_test}();" not in tests_source or f"void {particle_update_test}(" not in tests_source:
+        raise SystemExit(f"Particle update-cull regression test missing: {particle_update_test}")
 particle_cull_source = (ROOT / "src/renderer/ParticleCull.hpp").read_text(encoding="utf-8")
 if ("kParticleCullViewportProbeStride = 4" not in particle_cull_source
     or "worldHalfWidth" not in particle_cull_source
@@ -761,6 +774,9 @@ for particle_cull_test in (
 for particle_cull_guard in (
     "g_cachedCullOffscreenParticles",
     "particleSystemCompletelyOffscreen",
+    "rendercore::ParticleUpdateCullCache",
+    "m_fields->offscreenCull",
+    "shouldCullOffscreen()",
     "system->getBatchNode()",
     "system->m_bWorldPosUninitialized",
     "kParticleCullScanBudgetPerFrame",
@@ -772,6 +788,8 @@ for particle_cull_guard in (
         raise SystemExit(f"Particle culling safety guard missing: {particle_cull_guard}")
 if 'getSettingValue<bool>("cull-offscreen-particles")' not in main_source:
     raise SystemExit("Particle culling setting is not connected to runtime cache")
+if '|| g_cachedAggressiveFrustumCull || maximumPowerMode' not in main_source:
+    raise SystemExit("Maximum Power must activate conservative offscreen particle culling")
 toggle = main_source[main_source.find("void togglePerformanceCapture()"):main_source.find("void closePerformanceGraph()")]
 if not toggle or toggle.find("recordPerformanceSample();") < 0 or toggle.find("recordPerformanceSample();") > toggle.find("g_performanceCaptureEnabled = false;"):
     raise SystemExit("Capture stop must flush its final partial sample")

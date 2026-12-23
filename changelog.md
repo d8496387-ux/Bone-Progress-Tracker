@@ -1,3 +1,10 @@
+## v0.10.64-beta.1 — simulación de partículas fuera de pantalla
+
+- Añade un early-out de CPU: los sistemas de partículas completamente fuera de pantalla omiten también su actualización, no solo su dibujo.
+- Reutiliza un único veredicto conservador entre update y draw; se refresca cada 4 fotogramas y falla abierto al vencer, agotar presupuesto o encontrar jerarquías/cámaras/datos no compatibles.
+- Máxima potencia lo activa automáticamente; el ajuste manual existente también lo controla. No se tocan objetos, triggers, colisiones, física ni scheduler global.
+- Los efectos congelados pueden reanudarse desde su estado visual anterior al volver a la vista. Validación de rendimiento real pendiente de A/B en dispositivo.
+
 ## v0.10.63-beta.1 — resolución global dinámica de escena
 
 - Añade un render target de resolución reducida para la escena completa del nivel en Android y Windows; deja de limitar el escalado a ShaderLayer.
