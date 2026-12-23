@@ -1020,7 +1020,16 @@ bool beginSceneResolutionPass(CCDirector* director, CCNode* scene) {
 
     auto* target = g_sceneResolutionTarget;
     if (!target) return false;
-    target->beginWithClear(0.f, 0.f, 0.f, 1.f);
+    // Preserve the Director's clear color so transparent/partially filled
+    // scenes composite exactly over the native background rather than black.
+    GLfloat clearColor[4] = {0.f, 0.f, 0.f, 1.f};
+    glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor);
+    for (GLfloat component : clearColor) {
+        if (!std::isfinite(component)) return false;
+    }
+    target->beginWithClear(
+        clearColor[0], clearColor[1], clearColor[2], clearColor[3]
+    );
     GLint framebuffer = 0;
     glGetIntegerv(kSceneResolutionFramebufferBinding, &framebuffer);
     if (framebuffer == 0
