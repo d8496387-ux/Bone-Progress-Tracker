@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / "mod.json").read_text(encoding="utf-8"))
 version = manifest.get("version", "")
-CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1", "v0.10.58-beta.1", "v0.10.59-beta.1", "v0.10.60-beta.1", "v0.10.61-beta.1", "v0.10.62-beta.1"}
+CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1", "v0.10.58-beta.1", "v0.10.59-beta.1", "v0.10.60-beta.1", "v0.10.61-beta.1", "v0.10.62-beta.1", "v0.10.63-beta.1"}
 if not re.fullmatch(r"v\d+\.\d+\.\d+(-(alpha|beta|prerelease)(\.\d+)?)?", version):
     raise SystemExit(f"Invalid Geode version: {version!r}")
 if manifest.get("id") != "damian.render" or manifest.get("name") != "Render":
@@ -31,6 +31,19 @@ if not re.search(r"^[ \t]*target_link_libraries\(\$\{PROJECT_NAME\}[ \t]+EGL\)[ 
 source_files = [p for p in (ROOT / "src").rglob("*") if p.suffix in {".cpp", ".hpp", ".h"}]
 source = "\n".join(p.read_text(encoding="utf-8") for p in source_files)
 code_keys = set(re.findall(r'getSettingValue<[^>]+>\(\s*"([^"]+)"', source))
+scene_enabled = settings.get("scene-resolution-enabled", {})
+scene_scale = settings.get("scene-resolution-scale", {})
+scene_adaptive = settings.get("scene-resolution-adaptive", {})
+if scene_enabled.get("type") != "bool" or scene_enabled.get("default") is not False:
+    raise SystemExit("Full-scene resolution must remain opt-in outside Maximum Power")
+if (scene_scale.get("type") != "int" or scene_scale.get("default") != 80
+    or scene_scale.get("min") != 50 or scene_scale.get("max") != 100):
+    raise SystemExit("Full-scene scale must be bounded to 50-100%, default 80%")
+if scene_adaptive.get("type") != "bool" or scene_adaptive.get("default") is not True:
+    raise SystemExit("Full-scene adaptive controller default must be enabled")
+scene_controller = (ROOT / "src/renderer/SceneResolutionController.hpp").read_text(encoding="utf-8")
+if "m_pressureFrames >= 3" not in scene_controller or "m_calmFrames >= 120" not in scene_controller:
+    raise SystemExit("Full-scene controller must use slow-down / gradual-recovery hysteresis")
 settings = manifest.get("settings", {})
 if set(settings) != code_keys:
     raise SystemExit(
@@ -109,6 +122,14 @@ if ("hasDisjointTimerQuery" not in capabilities_source
     or 'hasExtensionToken(extensions, "GL_EXT_disjoint_timer_query")' not in capabilities_source):
     raise SystemExit("GPU timer queries must require the exact extension token")
 main_source = (ROOT / "src/main.cpp").read_text(encoding="utf-8")
+if "g_sceneResolutionFaulted = true;" not in main_source:
+    raise SystemExit("Full-scene render-target fault must force a native fallback")
+if "glCheckFramebufferStatus(kSceneResolutionFramebuffer)" not in main_source:
+    raise SystemExit("Full-scene framebuffer completeness must be verified")
+if "finishSceneResolutionPass(sceneDirector);" not in main_source:
+    raise SystemExit("Full-scene render target must be composited after scene traversal")
+if "g_cachedSceneResolutionEnabled" not in main_source or "performance-mode" not in main_source:
+    raise SystemExit("Full-scene resolution must be wired to performance-mode and settings")
 mobile_optimizations_source = (ROOT / "src/renderer/MobileRenderOptimizations.hpp").read_text(encoding="utf-8")
 if "kHeavyLevelObjectThreshold = 50000" not in mobile_optimizations_source:
     raise SystemExit("Adaptive glow reduction must scale on dense levels from 50,000 objects")
