@@ -1,5 +1,3 @@
-## v0.10.59-beta.1 — asociación segura de alpha de textura (fase 3)
-
 ## v0.10.60-beta.1 — prueba por batch de shader/blend y clipping
 
 - Captura GL state tras el draw nativo: programa stock activo, blending y máscara RGBA.
