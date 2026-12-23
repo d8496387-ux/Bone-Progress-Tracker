@@ -9,6 +9,7 @@
 #include "MobileRenderOptimizations.hpp"
 #include "DrawDivideFrameGate.hpp"
 #include "DrawDivideSnapshotGeometry.hpp"
+#include "SceneResolutionController.hpp"
 #include "DisplaySyncPlanner.hpp"
 #include "GpuTimeWindow.hpp"
 #include "CpuPhaseWindow.hpp"
@@ -2122,6 +2123,114 @@ void testExactOverlapBatchStateRegistryRejectsInvalidAndClearedSnapshots() {
  s.frameSerial=2;s.identity.indexDataAddress=0;assert(!registry.record(s));
 }
 
+
+void testSceneResolutionDisabledRestoresNativeScale() {
+    rendercore::SceneResolutionController controller;
+    rendercore::SceneResolutionInput input{};
+    input.enabled = true;
+    input.requestedPercent = 75;
+    assert(controller.update(input) == 75);
+    input.enabled = false;
+    assert(controller.update(input) == 100);
+}
+
+void testSceneResolutionFixedScaleAndBounds() {
+    rendercore::SceneResolutionController controller;
+    rendercore::SceneResolutionInput input{};
+    input.enabled = true;
+    input.adaptive = false;
+    input.requestedPercent = 20;
+    assert(controller.update(input) == 50);
+    input.requestedPercent = 88;
+    assert(controller.update(input) == 88);
+}
+
+void testSceneResolutionStepsDownOnlyAfterSustainedPressure() {
+    rendercore::SceneResolutionController controller;
+    rendercore::SceneResolutionInput input{};
+    input.enabled = true;
+    input.adaptive = true;
+    input.requestedPercent = 80;
+    input.minimumPercent = 50;
+    input.frameBudgetHz = 60.0;
+    input.frameMilliseconds = 24.0;
+    assert(controller.update(input) == 80);
+    assert(controller.update(input) == 80);
+    assert(controller.update(input) == 80);
+    assert(controller.update(input) == 70);
+}
+
+void testSceneResolutionCooldownPreventsRepeatedAllocationSteps() {
+    rendercore::SceneResolutionController controller;
+    rendercore::SceneResolutionInput input{};
+    input.enabled = true;
+    input.requestedPercent = 80;
+    input.frameBudgetHz = 60.0;
+    input.frameMilliseconds = 24.0;
+    controller.update(input);
+    controller.update(input);
+    controller.update(input);
+    assert(controller.update(input) == 70);
+    for (int i = 0; i < 12; ++i) assert(controller.update(input) == 70);
+    assert(controller.update(input) == 70);
+    assert(controller.update(input) == 70);
+    assert(controller.update(input) == 60);
+}
+
+void testSceneResolutionRecoversMoreSlowlyThanItDrops() {
+    rendercore::SceneResolutionController controller;
+    rendercore::SceneResolutionInput input{};
+    input.enabled = true;
+    input.requestedPercent = 80;
+    input.minimumPercent = 50;
+    input.frameBudgetHz = 60.0;
+    input.frameMilliseconds = 24.0;
+    controller.update(input);
+    controller.update(input);
+    controller.update(input);
+    assert(controller.update(input) == 70);
+    input.frameMilliseconds = 12.0;
+    for (int i = 0; i < 132; ++i) controller.update(input);
+    assert(controller.percent() == 75);
+}
+
+void testSceneResolutionIgnoresInvalidTimingSamples() {
+    rendercore::SceneResolutionController controller;
+    rendercore::SceneResolutionInput input{};
+    input.enabled = true;
+    input.requestedPercent = 80;
+    assert(controller.update(input) == 80);
+    input.frameBudgetHz = 0.0;
+    input.frameMilliseconds = 250.0;
+    for (int i = 0; i < 20; ++i) assert(controller.update(input) == 80);
+}
+
+void testSceneResolutionAdaptiveOffUsesRequestedScaleImmediately() {
+    rendercore::SceneResolutionController controller;
+    rendercore::SceneResolutionInput input{};
+    input.enabled = true;
+    input.adaptive = false;
+    input.requestedPercent = 80;
+    assert(controller.update(input) == 80);
+    input.requestedPercent = 65;
+    assert(controller.update(input) == 65);
+}
+
+void testSceneResolutionNeverDropsBelowFloorOrAboveRequest() {
+    rendercore::SceneResolutionController controller;
+    rendercore::SceneResolutionInput input{};
+    input.enabled = true;
+    input.requestedPercent = 55;
+    input.minimumPercent = 50;
+    input.frameBudgetHz = 60.0;
+    input.frameMilliseconds = 40.0;
+    assert(controller.update(input) == 55);
+    assert(controller.update(input) == 55);
+    assert(controller.update(input) == 55);
+    assert(controller.update(input) == 50);
+    for (int i = 0; i < 100; ++i) assert(controller.update(input) >= 50);
+}
+
 int main() {
 
     testCompatibleAdjacentBatchesMerge();
@@ -2307,6 +2416,14 @@ int main() {
     testExactOverlapBatchStateRegistryRequiresExactIdentityAndFrame();
     testExactOverlapBatchStateRegistryRejectsRepeatedDrawInOneFrame();
     testExactOverlapBatchStateRegistryRejectsInvalidAndClearedSnapshots();
-    std::cout << "Render platform-neutral tests passed (183 cases).\n";
+    testSceneResolutionDisabledRestoresNativeScale();
+    testSceneResolutionFixedScaleAndBounds();
+    testSceneResolutionStepsDownOnlyAfterSustainedPressure();
+    testSceneResolutionCooldownPreventsRepeatedAllocationSteps();
+    testSceneResolutionRecoversMoreSlowlyThanItDrops();
+    testSceneResolutionIgnoresInvalidTimingSamples();
+    testSceneResolutionAdaptiveOffUsesRequestedScaleImmediately();
+    testSceneResolutionNeverDropsBelowFloorOrAboveRequest();
+    std::cout << "Render platform-neutral tests passed (191 cases).\n";
     return 0;
 }
