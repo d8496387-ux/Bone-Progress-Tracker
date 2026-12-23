@@ -1,3 +1,12 @@
+## v0.10.63-beta.1 — resolución global dinámica
+
+- Añadido render target independiente para la escena completa de gameplay (Android/Windows), con escala 50–100 %.
+- Máxima potencia lo activa automáticamente; fuera de ese modo es opt-in.
+- Controlador de escala adaptativa con histéresis, cooldown y recuperación lenta.
+- Reutilización de objetivo activo/reserva, validación GL y fallback a dibujo nativo.
+- Próximas validaciones obligatorias: Adreno/Mali, Windows WGL, ShaderLayer anidado, cámara, pausa/reanudar, rotación, cambio de viewport y suspensión/reanudación.
+- Ajustar umbrales solo con mediciones A/B repetibles; no prometer una ganancia fija de FPS.
+
 ## v0.10.62-beta.1 — perfil 144 FPS y comparación DavMod
 
 - Nuevo perfil Draw Divide fijo 144 FPS, limitado a refresco físico y con confirmación manual existente.
