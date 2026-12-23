@@ -866,12 +866,13 @@ if ("class $modify(RenderTextureOpacityCapture, CCTexture2D)" not in main_source
     or "image->getDataLen()" in main_source
     or "CCTexture2D::~" in main_source):
     raise SystemExit("Texture opacity runtime capture, association or invalidation is incomplete")
-if ("sample.shaderBlendKnownOpaque = false;" not in capture_source
-    or "sample.clipStateKnownEquivalent = false;" not in capture_source
-    or "sample.stableForFrame = false;" not in capture_source
+if ("sample.shaderBlendKnownOpaque = span.batchState.shaderBlendKnownOpaque;" not in capture_source
+    or "sample.clipStateKnownEquivalent = span.batchState.clipStateKnownEquivalent;" not in capture_source
+    or "sample.stableForFrame = span.batchState.stableForFrame;" not in capture_source
+    or "g_exactOverlapBatchStateRegistry.find(" not in capture_source
     or "setVisible(false)" in capture_source
     or "drawNumberOfQuads(" in capture_source):
-    raise SystemExit("Phase 3 must not skip draws; shader, clipping and stability remain fail-closed")
+    raise SystemExit("Phase 4 state proofs must be same-frame, bounded and diagnostic-only; native draws must remain intact")
 if "class $modify(RenderTextureOpacityCapture, CCTextureAtlas)" in main_source:
     raise SystemExit("Do not add CCTextureAtlas hooks while the Android crash remains unconfirmed")
 
