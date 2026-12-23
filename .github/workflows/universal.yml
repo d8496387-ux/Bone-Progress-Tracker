@@ -2,7 +2,7 @@ name: Build Render Universal (Geode 5 + Geode 6)
 
 on:
   push:
-    branches: [render, render-v0.10.53-experiment, render-v0.10.54-experiment, render-v0.10.57-object-analysis, render-v0.10.57-level-optimizer-fusion]
+    branches: [render, render-v0.10.53-experiment, render-v0.10.54-experiment, render-v0.10.57-object-analysis, render-v0.10.57-level-optimizer-fusion, render-profiles-v0.11.0]
   workflow_dispatch:
 
 permissions:
@@ -85,6 +85,13 @@ jobs:
       - name: Test advanced Render level optimizer
         shell: bash
         run: python3 -m unittest discover -s tools -p 'test_optimize_level_render.py' -v
+
+      - name: Test configurable Render profiles
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd render && python3 -m unittest discover -s tests -v)
+          python3 -m compileall -q render/core render/main.py render/tests
 
       - name: Validate both staged compatibility manifests
         shell: bash
