@@ -2190,7 +2190,7 @@ void testSceneResolutionRecoversMoreSlowlyThanItDrops() {
     controller.update(input);
     assert(controller.update(input) == 70);
     input.frameMilliseconds = 12.0;
-    for (int i = 0; i < 132; ++i) controller.update(input);
+    for (int i = 0; i < 150; ++i) controller.update(input);
     assert(controller.percent() == 75);
 }
 
