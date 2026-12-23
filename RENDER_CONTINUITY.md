@@ -1,11 +1,42 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-23 (America/Bogota) — v0.10.62-beta.1; DavMod feature comparison
+Last updated: 2026-12-23 (America/Bogota) — v0.10.62-beta.1; AfterDav 6.2.2 effectiveness review
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
 > **AVISO OBLIGATORIO:** also read `RENDER_AUDIT_2026-12-18.md` before touching versions, assets, packaging, installation, or testing. A ZIP-valid archive can still contain a Geode-invalid version tag or a corrupt PNG chunk.
 
+
+
+
+
+## AfterDav 6.2.2 effectiveness review and port decision — 2026-12-23
+
+Reviewed the user-supplied AfterDav release URL and the current Render source on `render-v0.10.57-object-analysis`. This is a feature-level comparison, not a source port or a benchmark. AfterDav's repository changed to a closed-source notice in commit `897df23f17d1c3e17e8f8b0fb6dc56c5de27e9f0`; do not copy/reverse-engineer its binary or claim its internals are known. Release `6.2.2` publishes no controlled FPS or frame-time comparison.
+
+### Feature overlap and disposition
+
+- **Particle budget:** already present in Render through `limit-particles` / `particle-cap`; no duplicate system to import.
+- **Auto Lite / performance profiles:** already represented by device profiles, Maximum Power presets, emergency particle relief and glow reduction. Those are visual-quality trade-offs, not guaranteed FPS gains.
+- **Dynamic resolution:** Render has `ShaderLayer` render-target scaling selected at level entry. It is not continuously adaptive. A real runtime controller would need safe render-target replacement/reuse, resize/context-loss handling, rollback and hysteresis tied to a valid GPU-time signal. Do not modify the live target until that lifecycle is independently validated.
+- **Particle culling:** Render already has opt-in, conservative offscreen culling for individual non-batched particle systems. It scans particle bounds with a per-frame CPU budget; simulation/update is not skipped by that culling path. The setting remains default-off because scan CPU cost versus saved GPU work has not been measured on target devices. Do not enable by default without A/B results.
+- **GPU/quad culling:** the implementation and capability gate exist, but atlas filtering, compact drawing and GPU quad culling are forced off by the Android crash-containment path. The prior SIGILL stack ended in `CCTextureAtlas::~CCTextureAtlas()`; that is not proof of root cause. Keep native atlas upload/draw and the current gates unchanged until the affected Android device is retested and the lifetime issue is isolated.
+- **Duplicate/overlap removal:** Render has diagnostic geometry and opacity/state proof stages, but `safeHiddenQuads=0`; the evidence does not currently authorize dropping any draw. Keep it diagnostic-only until same-frame shader/blend/clip/occlusion proof and visual A/B are complete.
+- **Frame extrapolation:** no verified evidence that AfterDav's advertised historical feature performs renderer frame extrapolation. Render's Draw Divide is cached-scene replay, not extrapolation. Do not describe these as equivalent or import a guessed implementation.
+- **FPS Turbo / effect switches:** public historical notes list many effect categories, but the current release does not provide implementation detail or benchmark evidence sufficient to map them safely to Geometry Dash 2.2091 hooks. No speculative hooks added.
+- **Glass/render-texture reuse:** historical notes describe reducing allocations for a UI glass backdrop. Render's ShaderLayer target is a different lifecycle; this is not a direct transferable optimization.
+
+### Decision
+
+No new AfterDav code or binary was imported. The documented features that map to real optimizations are already represented in Render; the remaining candidates are undocumented, measurement-dependent, or disabled by an unresolved Android stability incident. Do not claim an FPS gain from this comparison.
+
+### Next implementation gates
+
+1. For dynamic resolution, design a standalone stepwise scale controller with hysteresis and tests first; integrate only after render-target ownership, resize, rollback, context-loss and GPU-time source are proven.
+2. For existing particle culling, run controlled per-device A/B on identical level segments and compare frame-time distribution and culling CPU cost; preserve simulation.
+3. For GPU quad culling, resolve and reproduce the Android atlas lifetime incident before any reactivation.
+
+The user explicitly requested rendering optimizations only: exclude Orb Buffer, Hazard, Tick Saver, Path Assist, physics/input/timing changes and gameplay assistance.
 
 ## Current incident status — v0.10.61-beta.1 (2026-12-23)
 
