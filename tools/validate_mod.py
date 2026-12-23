@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / "mod.json").read_text(encoding="utf-8"))
 version = manifest.get("version", "")
-CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1", "v0.10.58-beta.1", "v0.10.59-beta.1", "v0.10.60-beta.1", "v0.10.61-beta.1", "v0.10.62-beta.1", "v0.10.63-beta.1", "v0.10.64-beta.1"}
+CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1", "v0.10.58-beta.1", "v0.10.59-beta.1", "v0.10.60-beta.1", "v0.10.61-beta.1", "v0.10.62-beta.1", "v0.10.63-beta.1", "v0.10.64-beta.1", "v0.10.65-beta.1"}
 if not re.fullmatch(r"v\d+\.\d+\.\d+(-(alpha|beta|prerelease)(\.\d+)?)?", version):
     raise SystemExit(f"Invalid Geode version: {version!r}")
 if manifest.get("id") != "damian.render" or manifest.get("name") != "Render":

@@ -2166,3 +2166,11 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - La primera ejecución Android/Windows y universal se detuvo en `tools/validate_mod.py` antes de los tests y builds: dos guards aún exigían el texto de 195 pruebas después de agregar una regresión nueva.
 - Corrección: ambos guards aceptan el total actualizado de 196 pruebas. No cambia el runtime ni las opciones.
 - El workflow debe volver a ejecutar validación, pruebas host, Android ARM64, Windows x64 y empaquetado universal antes de entregar.
+
+
+### Conservación de crash-containment en v0.10.65-beta.1
+
+- La siguiente validación detectó que `CRASH_CONTAINMENT_BUILD` enumeraba hasta v0.10.64 y, al incrementar versión, la validación entraba en la rama que exige activar el fast path de subárboles limpios.
+- v0.10.65 conserva deliberadamente los gates Android ya suspendidos: no reactivar transformaciones/atlas custom en esta actualización de resolución.
+- La lista de versiones de contención ahora incluye v0.10.65. No cambia runtime; documenta el mismo estado de seguridad en el validador.
+- CI de validación/build pendiente.
