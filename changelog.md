@@ -1,3 +1,12 @@
+## v0.10.63-beta.1 — resolución global dinámica de escena
+
+- Añade un render target de resolución reducida para la escena completa del nivel en Android y Windows; deja de limitar el escalado a ShaderLayer.
+- En **Máxima potencia** se activa automáticamente al 80 %; también hay ajuste manual de 50–100 % fuera de ese modo.
+- Controlador adaptativo: baja 10 puntos tras presión sostenida y recupera 5 después de estabilidad prolongada, con enfriamiento entre cambios.
+- Reutiliza un objetivo activo y otro de reserva; comprueba contexto GL, textura y framebuffer.
+- Ante errores de asignación o validación restaura la visita nativa. No modifica objetos, colisiones, triggers, física, input, scheduler ni TPS.
+- La escena puede verse menos nítida. La ganancia FPS queda pendiente de pruebas A/B reales en Android y Windows.
+
 ## v0.10.62-beta.1 — perfil 144 FPS
 
 - Añade opción fija de 144 FPS a Draw Divide.
