@@ -30,6 +30,7 @@ if not re.search(r"^[ \t]*target_link_libraries\(\$\{PROJECT_NAME\}[ \t]+EGL\)[ 
 
 source_files = [p for p in (ROOT / "src").rglob("*") if p.suffix in {".cpp", ".hpp", ".h"}]
 source = "\n".join(p.read_text(encoding="utf-8") for p in source_files)
+settings = manifest.get("settings", {})
 code_keys = set(re.findall(r'getSettingValue<[^>]+>\(\s*"([^"]+)"', source))
 scene_enabled = settings.get("scene-resolution-enabled", {})
 scene_scale = settings.get("scene-resolution-scale", {})
@@ -44,7 +45,6 @@ if scene_adaptive.get("type") != "bool" or scene_adaptive.get("default") is not 
 scene_controller = (ROOT / "src/renderer/SceneResolutionController.hpp").read_text(encoding="utf-8")
 if "m_pressureFrames >= 3" not in scene_controller or "m_calmFrames >= 120" not in scene_controller:
     raise SystemExit("Full-scene controller must use slow-down / gradual-recovery hysteresis")
-settings = manifest.get("settings", {})
 if set(settings) != code_keys:
     raise SystemExit(
         f"Setting key mismatch: manifest-only={sorted(set(settings)-code_keys)}, "
