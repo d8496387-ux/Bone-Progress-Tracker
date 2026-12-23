@@ -94,7 +94,7 @@ jobs:
           for family, (geode, gd) in expected.items():
               data = json.loads((Path(".build-universal") / family / "mod.json").read_text())
               assert data["geode"] == geode, (family, data["geode"])
-              assert data["gd"] == {"android": gd, "win": gd, "ios": gd}, (family, data["gd"])
+              assert data["gd"] == {"android": gd, "win": gd}, (family, data["gd"])
               assert data["id"] == "damian.render"
               print(f"{family}: Geode {geode} / GD {gd}: manifest OK")
           PY
@@ -117,12 +117,6 @@ jobs:
             gd: "2.2081"
             target: Win64
             runner: windows-latest
-          - family: geode5
-            sdk: "5.11.2"
-            platform: ios
-            gd: "2.2081"
-            target: iOS
-            runner: macos-latest
           - family: geode6
             sdk: "6.1.0"
             platform: android64
@@ -135,12 +129,6 @@ jobs:
             gd: "2.2091"
             target: Win64
             runner: windows-latest
-          - family: geode6
-            sdk: "6.1.0"
-            platform: ios
-            gd: "2.2091"
-            target: iOS
-            runner: macos-latest
     name: Build ${{ matrix.family }} / ${{ matrix.target }} (GD ${{ matrix.gd }})
     runs-on: ${{ matrix.runner }}
     steps:
@@ -190,12 +178,6 @@ jobs:
           name: Render-geode5-win64
           path: artifacts/geode5/win64
 
-      - name: Download Geode 5 iOS package
-        uses: actions/download-artifact@v4
-        with:
-          name: Render-geode5-ios
-          path: artifacts/geode5/ios
-
       - name: Download Geode 6 Android package
         uses: actions/download-artifact@v4
         with:
@@ -207,12 +189,6 @@ jobs:
         with:
           name: Render-geode6-win64
           path: artifacts/geode6/win64
-
-      - name: Download Geode 6 iOS package
-        uses: actions/download-artifact@v4
-        with:
-          name: Render-geode6-ios
-          path: artifacts/geode6/ios
 
       - name: Setup Geode CLI
         uses: geode-sdk/cli/.github/actions/setup@main
@@ -229,11 +205,9 @@ jobs:
           for family in geode5 geode6; do
             test -s "artifacts/$family/android64/$PACKAGE"
             test -s "artifacts/$family/win64/$PACKAGE"
-            test -s "artifacts/$family/ios/$PACKAGE"
             geode package merge --zstd --optimize-pngs \
               "artifacts/$family/android64/$PACKAGE" \
-              "artifacts/$family/win64/$PACKAGE" \
-              "artifacts/$family/ios/$PACKAGE"
+              "artifacts/$family/win64/$PACKAGE"
           done
 
           mkdir -p release
@@ -250,7 +224,6 @@ jobs:
             unzip -Z1 "$file" > "/tmp/$family-files.txt"
             grep -Fxq "damian.render.android64.so" "/tmp/$family-files.txt"
             grep -Fxq "damian.render.dll" "/tmp/$family-files.txt"
-            grep -Fxq "damian.render.ios.dylib" "/tmp/$family-files.txt"
             unzip -p "$file" mod.json > "/tmp/$family-mod.json"
             jq -e --arg geode "$geode_version" --arg gd "$gd_version" --arg version "$VERSION" '
               .id == "damian.render" and
@@ -259,7 +232,6 @@ jobs:
               .geode == $geode and
               .gd.android == $gd and
               .gd.win == $gd and
-              .gd.ios == $gd
             ' "/tmp/$family-mod.json" >/dev/null
             echo "$family: Geode $geode_version / GD $gd_version: three platform binaries and manifest verified"
           done
@@ -276,7 +248,7 @@ jobs:
           Render-Geode6-GD2.2091.geode
             Geode 6.1.0 — Geometry Dash 2.2091
 
-          Cada variante incluye Android ARM64, Windows x64 e iOS ARM64.
+          Cada variante incluye Android ARM64 y Windows x64.
           No instales ambas variantes a la vez: comparten el ID damian.render.
 
           La compilación CI comprueba compatibilidad de compilación y el contenido

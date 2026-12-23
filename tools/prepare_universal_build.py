@@ -11,7 +11,7 @@ PROFILES = {
     "geode5": {"geode": "5.11.2", "gd": "2.2081"},
     "geode6": {"geode": "6.1.0", "gd": "2.2091"},
 }
-PLATFORMS = ("android", "win", "ios")
+PLATFORMS = ("android", "win")
 
 
 def main() -> int:
@@ -52,7 +52,7 @@ def main() -> int:
 
     print(
         f"Prepared {destination}: Geode {profile['geode']}, "
-        f"GD {profile['gd']} on Android, Windows and iOS"
+        f"GD {profile['gd']} on Android and Windows"
     )
     return 0
 

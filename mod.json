@@ -2,14 +2,13 @@
   "geode": "6.1.0",
   "gd": {
     "android": "2.2091",
-    "win": "2.2091",
-    "ios": "2.2091"
+    "win": "2.2091"
   },
   "id": "damian.render",
   "name": "Render",
   "version": "v0.10.58-beta.1",
   "developer": "Damian",
-  "description": "Optimizador de rendimiento para Geometry Dash. Fase 1 del detector de superposición exacta: diagnóstico acotado, sin ocultar objetos ni modificar el renderizado nativo.",
+  "description": "Optimizador de rendimiento para Geometry Dash. Fase 2 del detector de superposición exacta: prueba conservadora de opacidad RGBA8, aún sin culling ni cambios al render nativo.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },

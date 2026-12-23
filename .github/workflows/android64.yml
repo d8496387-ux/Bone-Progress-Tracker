@@ -1,4 +1,4 @@
-name: Build Render Android64 + Windows x64 + iOS
+name: Build Render Android64 + Windows x64
 
 on:
   push:
@@ -24,7 +24,7 @@ jobs:
           set -euo pipefail
           VERSION="$(python3 tools/validate_mod.py)"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Validated Render $VERSION for Android64, Windows x64 and iOS."
+          echo "Validated Render $VERSION for Android64 and Windows x64."
 
       - name: Validate logo PNG
         shell: bash
@@ -90,9 +90,6 @@ jobs:
           - target: Win64
             runner: windows-latest
             label: Windows x64
-          - target: iOS
-            runner: macos-latest
-            label: iOS ARM64
     name: Build ${{ matrix.label }}
     runs-on: ${{ matrix.runner }}
     steps:
@@ -113,7 +110,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Combine Android, Windows and iOS packages
+      - name: Combine Android and Windows packages
         id: combine
         uses: geode-sdk/build-geode-mod/combine@main
 
@@ -133,7 +130,6 @@ jobs:
           unzip -Z1 "$PACKAGE" > /tmp/render-package-files.txt
           grep -Fxq "damian.render.android64.so" /tmp/render-package-files.txt
           grep -Fxq "damian.render.dll" /tmp/render-package-files.txt
-          grep -Fxq "damian.render.ios.dylib" /tmp/render-package-files.txt
           unzip -p "$PACKAGE" mod.json > /tmp/render-combined-mod.json
           jq -e --arg version "$VERSION" '
             .id == "damian.render" and
@@ -142,24 +138,23 @@ jobs:
             .geode == "6.1.0" and
             .gd.android == "2.2091" and
             .gd.win == "2.2091" and
-            .gd.ios == "2.2091"
           ' /tmp/render-combined-mod.json >/dev/null
           mkdir -p release
           cp "$PACKAGE" release/damian.render.geode
           cat > release/README.txt <<EOF
           Render $VERSION
           Geode 6.1.0 / Geometry Dash 2.2091
-          Includes Android ARM64, Windows x64 and iOS ARM64 binaries.
+          Includes Android ARM64 and Windows x64 binaries.
           Install this same .geode package on the matching platform.
           This is a beta build; performance and compatibility still require testing on real devices.
           EOF
           test -s release/damian.render.geode
           ls -lh release/damian.render.geode
 
-      - name: Upload combined Android + Windows + iOS Geode package
+      - name: Upload combined Android + Windows Geode package
         uses: actions/upload-artifact@v4
         with:
-          name: Render-${{ needs.validate.outputs.version }}-Android64-Win64-iOS
+          name: Render-${{ needs.validate.outputs.version }}-Android64-Win64
           path: release/
           if-no-files-found: error
           retention-days: 90

@@ -15,9 +15,8 @@ if manifest.get("id") != "damian.render" or manifest.get("name") != "Render":
 if manifest.get("geode") != "6.1.0":
     raise SystemExit("Geode SDK version must be 6.1.0")
 gd = manifest.get("gd", {})
-if (gd.get("android") != "2.2091" or gd.get("win") != "2.2091"
-    or gd.get("ios") != "2.2091"):
-    raise SystemExit("Android, Windows and iOS must target Geometry Dash 2.2091")
+if (gd.get("android") != "2.2091" or gd.get("win") != "2.2091"):
+    raise SystemExit("Android and Windows must target Geometry Dash 2.2091")
 
 cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
 match = re.search(r"^project\(damian\.render VERSION (\d+\.\d+\.\d+)\)$", cmake, re.M)
@@ -683,10 +682,12 @@ if "#if !defined(__APPLE__)\nclass $modify(RenderDrawDivideSceneNode, CCNode)" n
 if "wglGetCurrentContext()" not in main_source or "eglGetCurrentContext()" not in main_source:
     raise SystemExit("Draw Divide must validate the owning EGL/WGL context before reusing a texture")
 workflow_source = (ROOT / ".github/workflows/android64.yml").read_text(encoding="utf-8")
-if not re.search(r"- target: iOS\s+runner: macos-latest\s+label: iOS ARM64", workflow_source):
-    raise SystemExit("GitHub Actions must build the official iOS target on macOS")
-if "damian.render.ios.dylib" not in workflow_source:
-    raise SystemExit("The combined package must verify the iOS dylib")
+if not re.search(r"- target: Android64\s+runner: ubuntu-latest\s+label: Android ARM64", workflow_source):
+    raise SystemExit("GitHub Actions must build Android ARM64")
+if not re.search(r"- target: Win64\s+runner: windows-latest\s+label: Windows x64", workflow_source):
+    raise SystemExit("GitHub Actions must build Windows x64")
+if "damian.render.android64.so" not in workflow_source or "damian.render.dll" not in workflow_source:
+    raise SystemExit("The combined package must verify Android ARM64 and Windows x64 binaries")
 if "#elif defined(_WIN32)" not in source or "EnumDisplaySettingsW" not in source:
     raise SystemExit("Windows display adapter is missing")
 if "GlobalMemoryStatusEx" not in source or "GetSystemInfo" not in source:
