@@ -1,5 +1,13 @@
 # Render
 
+## v0.10.64-beta.1 — simulación de partículas fuera de pantalla
+
+- En Máxima potencia, Render omite la simulación de sistemas de partículas demostrablemente fuera de pantalla, además de su dibujo.
+- El veredicto de visibilidad se comparte entre update y draw y se renueva cada 4 fotogramas; los casos no verificables o con presupuesto agotado usan la ruta nativa.
+- La opción manual de culling activa el mismo ahorro fuera de Máxima potencia.
+- Es una optimización visual: los efectos pueden quedarse congelados mientras estén fuera del viewport. No modifica la simulación global, los objetos, triggers, colisiones ni físicas.
+- 4 pruebas host nuevas para caché, caducidad, reset y contador de fotogramas. Mejora FPS real pendiente de A/B en Android y Windows.
+
 ## v0.10.63-beta.1 — resolución global dinámica de escena
 
 - Añade un render target para reducir la resolución de **toda la escena** del nivel, en vez de limitarse a ShaderLayer.
