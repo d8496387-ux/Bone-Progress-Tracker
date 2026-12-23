@@ -78,6 +78,10 @@ jobs:
         shell: bash
         run: python3 -m unittest discover -s tools -p 'test_analyze_gdlvl.py' -v
 
+      - name: Test Geometry Dash save optimizer
+        shell: bash
+        run: python3 -m unittest discover -s tools -p 'test_optimize_gd_save.py' -v
+
       - name: Validate both staged compatibility manifests
         shell: bash
         run: |
