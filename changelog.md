@@ -1,6 +1,6 @@
 ## v0.10.60-beta.1 — prueba por batch de shader/blend y clipping
 
-- Captura GL state tras el draw nativo: programa stock activo, blending y máscara RGBA.
+- Captura GL state tras el draw nativo en un solo frame por ventana de informe de 0,5 s: programa stock activo, blending y máscara RGBA.
 - Acepta solo blending ADD con factores compatibles con alpha fuente 1 o blending desactivado.
 - Bloquea clipping si hay grid, stencil, scissor, depth, cobertura, alpha-test, color logic op o padres no verificables.
 - Snapshot ligado a batch/atlas/textura/VBO/contexto y frame; doble draw invalida el resultado.

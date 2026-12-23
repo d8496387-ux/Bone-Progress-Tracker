@@ -539,3 +539,9 @@ La primera ejecución Actions `50531667830` se detuvo en la validación porque l
 - La regla de blending se limita a ADD y factores que, con source alpha 1 probado por vertex/texture alpha, anulan el destino en RGB y alpha. Estados desconocidos fallan cerrado.
 - Snapshot no reutilizable entre frames; segunda llamada del mismo batch en el frame invalida el resultado.
 - v0.10.60-beta.1; CI, paquetes y pruebas físicas pendientes de verificación.
+
+
+### Captura acotada de fase 4
+
+- `g_exactOverlapCaptureThisFrame` solo se activa cuando la ventana de informe de FPS alcanza 0,5 s y la captura de gameplay está activa.
+- Las consultas de shader/blend/clipping se hacen después del draw nativo y se consumen en ese mismo ciclo de informe. En frames intermedios no hay consultas adicionales por batch.
