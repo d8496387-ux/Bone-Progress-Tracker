@@ -2159,3 +2159,10 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - El objetivo conserva dimensiones mínimas de 1×1, valida contexto, textura y framebuffer y restaura el recorrido nativo ante fallos. No se altera scheduler, delta time, TPS, input, física, colisiones, triggers ni objetos.
 - Actualizados `tools/validate_mod.py`, pruebas host y documentación. Prueba nueva: el control adaptativo alcanza 20 % y no lo atraviesa.
 - Resultado de CI/paquetes: pendiente hasta que terminen los workflows del commit. FPS real pendiente de A/B físico; no atribuir ganancia cuantitativa.
+
+
+### Corrección de validación CI — v0.10.65-beta.1
+
+- La primera ejecución Android/Windows y universal se detuvo en `tools/validate_mod.py` antes de los tests y builds: dos guards aún exigían el texto de 195 pruebas después de agregar una regresión nueva.
+- Corrección: ambos guards aceptan el total actualizado de 196 pruebas. No cambia el runtime ni las opciones.
+- El workflow debe volver a ejecutar validación, pruebas host, Android ARM64, Windows x64 y empaquetado universal antes de entregar.
