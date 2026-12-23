@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / "mod.json").read_text(encoding="utf-8"))
 version = manifest.get("version", "")
-CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1", "v0.10.58-beta.1"}
+CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1", "v0.10.58-beta.1", "v0.10.59-beta.1"}
 if not re.fullmatch(r"v\d+\.\d+\.\d+(-(alpha|beta|prerelease)(\.\d+)?)?", version):
     raise SystemExit(f"Invalid Geode version: {version!r}")
 if manifest.get("id") != "damian.render" or manifest.get("name") != "Render":
@@ -245,7 +245,7 @@ if '#include "DrawDivideSnapshotGeometry.hpp"' not in tests_source:
 for test_name in required_draw_divide_tests:
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Draw Divide host regression test is missing or unregistered: {test_name}")
-if "Render platform-neutral tests passed (156 cases)." not in tests_source:
+if "Render platform-neutral tests passed (172 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 
 
@@ -482,7 +482,7 @@ if ("testMaximumPowerPresetsReduceParticleAndShaderWork();" not in tests_source
     raise SystemExit("Maximum-power tiered particle/shader policy regression test is missing")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (156 cases)." not in tests_source:
+if "Render platform-neutral tests passed (172 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
@@ -819,8 +819,58 @@ for test_name in (
 ):
     if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
         raise SystemExit(f"Texture opacity test missing or unregistered: {test_name}")
-if "TextureOpacityProof" in main_source or "regionOpaque(" in main_source:
-    raise SystemExit("Keep texture opacity helper disconnected until texture lifetime/sampler validation")
+texture_registry_header = (ROOT / "src/renderer/TextureOpacityRegistry.hpp").read_text(encoding="utf-8")
+for marker in ("struct TextureOpacityIdentity", "objectAddress", "objectId", "textureName", "class TextureOpacityRegistry", "kCapacity=16", "invalidate(", "checkedRgba8ByteCount(", "isEligibleRgba8TextureSource("):
+    if marker not in texture_registry_header:
+        raise SystemExit(f"Texture opacity identity/lifetime gate missing: {marker}")
+texture_sampler_header = (ROOT / "src/renderer/TextureOpacitySampling.hpp").read_text(encoding="utf-8")
+for marker in ("classifyTextureOpacitySampler(", "mipmapsKnownDisabled", "wrapClampToEdgeKnown", "filterFootprintKnownWithinOneTexel", "samplerObjectBound", "anisotropy"):
+    if marker not in texture_sampler_header:
+        raise SystemExit(f"Texture sampler proof gate missing: {marker}")
+for test_name in (
+    "testTextureOpacityRegistryMatchesExactIdentity",
+    "testTextureOpacityRegistryRejectsReusedObjectAddress",
+    "testTextureOpacityRegistryRejectsReusedGlName",
+    "testTextureOpacityRegistryRejectsChangedDimensionsAndFormat",
+    "testTextureOpacityRegistryInvalidatesBeforeTextureReinitialization",
+    "testTextureOpacityRegistryEvictsLeastRecentlyUsedWithoutRetainingObjects",
+    "testTextureOpacityRegistryRejectsIncompleteIdentity",
+    "testTextureOpacitySourceRequiresRgbaAlpha8AndExactDimensions",
+    "testTextureOpacitySourceRejectsPaddedUvRangesAndMissingData",
+    "testTextureOpacitySourceByteCountChecksOverflow",
+    "testTextureOpacitySamplerAcceptsLinearClampWithoutMipmaps",
+    "testTextureOpacitySamplerRejectsMipmapsAndMipmapFilters",
+    "testTextureOpacitySamplerRejectsNonClampWrapping",
+    "testTextureOpacitySamplerRejectsUnknownFilters",
+    "testTextureOpacitySamplerRejectsBoundSamplerObjects",
+    "testTextureOpacitySamplerRejectsUnknownOrEnabledAnisotropy",
+):
+    if f"{test_name}();" not in tests_source or f"void {test_name}(" not in tests_source:
+        raise SystemExit(f"Texture opacity lifecycle/sampler test missing or unregistered: {test_name}")
+if ("class $modify(RenderTextureOpacityCapture, CCTexture2D)" not in main_source
+    or "CCTexture2D::initWithImage(image)" not in main_source
+    or "CCTexture2D::initWithData(" not in main_source
+    or "CCTexture2D::initWithPVRFile(file)" not in main_source
+    or "CCTexture2D::initWithETCFile(file)" not in main_source
+    or "CCTexture2D::releaseGLTexture()" not in main_source
+    or "image->getBitsPerComponent()" not in main_source
+    or "image->hasAlpha()" not in main_source
+    or "kCCTexture2DPixelFormat_RGBA8888" not in main_source
+    or "getMaxS()" not in main_source or "getMaxT()" not in main_source
+    or "g_textureOpacityRegistry.find(identity)" not in main_source
+    or "queryTextureOpacitySamplingState(texture)" not in main_source
+    or "span.opacityProof->regionOpaque(" not in main_source
+    or "image->getDataLen()" in main_source
+    or "CCTexture2D::~" in main_source):
+    raise SystemExit("Texture opacity runtime capture, association or invalidation is incomplete")
+if ("sample.shaderBlendKnownOpaque = false;" not in capture_source
+    or "sample.clipStateKnownEquivalent = false;" not in capture_source
+    or "sample.stableForFrame = false;" not in capture_source
+    or "setVisible(false)" in capture_source
+    or "drawNumberOfQuads(" in capture_source):
+    raise SystemExit("Phase 3 must not skip draws; shader, clipping and stability remain fail-closed")
+if "class $modify(RenderTextureOpacityCapture, CCTextureAtlas)" in main_source:
+    raise SystemExit("Do not add CCTextureAtlas hooks while the Android crash remains unconfirmed")
 
 
 print(f"{version}")

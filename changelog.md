@@ -1,4 +1,11 @@
-## v0.10.58-beta.1 — prueba conservadora de alpha de textura (fase 2)
+## v0.10.59-beta.1 — asociación segura de alpha de textura (fase 3)
+
+- Añade caché LRU no propietaria de 16 máscaras RGBA8, keyed por dirección, ID Cocos, nombre GL, dimensiones y formato; no retiene objetos ni engancha destructores.
+- Captura solo CCImage con alpha + 8 bpc que produce RGBA8888 y UV sin padding. Invalida entradas al reinitializar datos/PVR/ETC o liberar textura GL.
+- Verifica el sampler real: filtros nearest/linear, clamp-to-edge, sin mipmaps, sampler objects no enlazados y anisotropía 1.
+- Solo marca textureAlphaKnownOpaque. Shader/blend, clipping y estabilidad siguen desconocidos; no hay ocultación ni draw skip.
+- No usa CCImage::getDataLen() porque devuelve ancho × alto, no bytes RGBA.
+- 16 regresiones nuevas; 172 pruebas host totales. Android ARM64 + Windows x64.
 
 - Implementa máscara CPU RGBA8 en celdas 8×8; un solo texel no opaco invalida el bloque.
 - Las consultas UV amplían el área por un texel y usan suma prefija para verificar todos los bloques cubiertos.

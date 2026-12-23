@@ -6,9 +6,9 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.58-beta.1",
+  "version": "v0.10.59-beta.1",
   "developer": "Damian",
-  "description": "Optimizador de rendimiento para Geometry Dash. Fase 2 del detector de superposición exacta: prueba conservadora de opacidad RGBA8, aún sin culling ni cambios al render nativo.",
+  "description": "Optimizador de Geometry Dash. Fase 3: asociación acotada de máscaras RGBA8 y validación del sampler, solo diagnóstico; sin culling.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },

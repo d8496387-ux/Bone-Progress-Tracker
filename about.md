@@ -1,5 +1,14 @@
 # Render
 
+## v0.10.59-beta.1 — asociación segura de alpha de textura (fase 3)
+
+- Captura máscaras solo desde CCTexture2D::initWithImage si CCImage tiene alpha, 8 bits por componente, textura RGBA8888 y dimensiones/UV máximas exactas.
+- No usa CCImage::getDataLen(): Cocos devuelve ancho × alto, no bytes. El tamaño RGBA se calcula con overflow comprobado y formato validado.
+- Asocia la máscara con dirección + CCObject::m_uID + nombre GL + tamaño + formato. Caché LRU de 16 entradas; no retiene CCTexture2D y se invalida al reinitializar datos/PVR/ETC o liberar GL.
+- Consulta el sampler GL actual; acepta nearest/linear, clamp-to-edge, sin mipmaps, sampler objects no enlazados y anisotropía máxima 1.
+- El analizador marca alpha de textura conocido para candidatos; shader/blend, clipping y estabilidad siguen bloqueados. safeHiddenQuads=0; no se omiten draws.
+- 16 pruebas host nuevas; 172 casos totales. Contención Android preservada y producción intacta.
+
 ## v0.10.58-beta.1 — prueba conservadora de alpha de textura (fase 2)
 
 - Helper CPU RGBA8: cada bloque 8×8 solo se marca opaco si todos sus texels tienen alpha 255.

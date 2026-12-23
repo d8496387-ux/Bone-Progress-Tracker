@@ -1,6 +1,8 @@
 #include "RenderCore.hpp"
 #include "ExactOverlapDiagnostics.hpp"
 #include "TextureOpacityProof.hpp"
+#include "TextureOpacityRegistry.hpp"
+#include "TextureOpacitySampling.hpp"
 #include "RenderCapabilities.hpp"
 #include "PerformanceExtremes.hpp"
 #include "MobileRenderOptimizations.hpp"
@@ -1925,6 +1927,105 @@ void testTextureOpacityProofResetInvalidatesMask() {
     assert(!proof.regionOpaque({0.1f,0.9f,0.1f,0.9f},safeTextureOpacitySampling()));
 }
 
+
+rendercore::TextureOpacityProof makeRegistryOpaqueProof() {
+    auto pixels=makeTextureOpacityImage(8,8); rendercore::TextureOpacityProof proof;
+    assert(proof.buildRGBA8(pixels.data(),pixels.size(),8,8,32)); return proof;
+}
+rendercore::TextureOpacityIdentity makeTextureOpacityIdentity(std::uint32_t n) {
+    return {static_cast<std::uintptr_t>(0x1000u+n),100u+n,200u+n,8u,8u,1u};
+}
+void testTextureOpacityRegistryMatchesExactIdentity() {
+    rendercore::TextureOpacityRegistry r; auto k=makeTextureOpacityIdentity(1);
+    assert(r.store(k,makeRegistryOpaqueProof())); assert(r.size()==1); auto p=r.find(k); assert(p&&p->valid());
+}
+void testTextureOpacityRegistryRejectsReusedObjectAddress() {
+    rendercore::TextureOpacityRegistry r; auto k=makeTextureOpacityIdentity(2);
+    assert(r.store(k,makeRegistryOpaqueProof())); auto n=k; ++n.objectId;
+    assert(r.find(k)); assert(r.find(n)==nullptr);
+}
+void testTextureOpacityRegistryRejectsReusedGlName() {
+    rendercore::TextureOpacityRegistry r; auto k=makeTextureOpacityIdentity(3);
+    assert(r.store(k,makeRegistryOpaqueProof())); auto n=k; ++n.textureName;
+    assert(r.find(n)==nullptr);
+}
+void testTextureOpacityRegistryRejectsChangedDimensionsAndFormat() {
+    rendercore::TextureOpacityRegistry r; auto k=makeTextureOpacityIdentity(4);
+    assert(r.store(k,makeRegistryOpaqueProof())); auto n=k; ++n.width; assert(r.find(n)==nullptr);
+    n=k; ++n.pixelFormat; assert(r.find(n)==nullptr);
+}
+void testTextureOpacityRegistryInvalidatesBeforeTextureReinitialization() {
+    rendercore::TextureOpacityRegistry r; auto k=makeTextureOpacityIdentity(5);
+    assert(r.store(k,makeRegistryOpaqueProof())); r.invalidate(k.objectAddress,k.objectId);
+    assert(r.size()==0&&r.find(k)==nullptr);
+}
+void testTextureOpacityRegistryEvictsLeastRecentlyUsedWithoutRetainingObjects() {
+    rendercore::TextureOpacityRegistry r;
+    for(std::uint32_t i=1;i<=rendercore::TextureOpacityRegistry::kCapacity;++i)
+        assert(r.store(makeTextureOpacityIdentity(i),makeRegistryOpaqueProof()));
+    auto hot=makeTextureOpacityIdentity(1); assert(r.find(hot));
+    auto extra=makeTextureOpacityIdentity(static_cast<std::uint32_t>(rendercore::TextureOpacityRegistry::kCapacity+1));
+    assert(r.store(extra,makeRegistryOpaqueProof())); assert(r.find(hot));
+    assert(r.find(makeTextureOpacityIdentity(2))==nullptr); assert(r.find(extra));
+    assert(r.size()==rendercore::TextureOpacityRegistry::kCapacity);
+}
+void testTextureOpacityRegistryRejectsIncompleteIdentity() {
+    rendercore::TextureOpacityRegistry r; auto k=makeTextureOpacityIdentity(6);
+    k.objectId=0; assert(!r.store(k,makeRegistryOpaqueProof()));
+    k=makeTextureOpacityIdentity(6); k.textureName=0; assert(!r.store(k,makeRegistryOpaqueProof()));
+    assert(r.size()==0);
+}
+void testTextureOpacitySourceRequiresRgbaAlpha8AndExactDimensions() {
+    rendercore::TextureOpacitySourceInfo s{16,16,16,16,8,true,true,true,1.f,1.f};
+    assert(rendercore::isEligibleRgba8TextureSource(s)); s.hasAlpha=false; assert(!rendercore::isEligibleRgba8TextureSource(s));
+    s.hasAlpha=true;s.bitsPerComponent=4;assert(!rendercore::isEligibleRgba8TextureSource(s));
+    s.bitsPerComponent=8;s.rgba8888=false;assert(!rendercore::isEligibleRgba8TextureSource(s));
+    s.rgba8888=true;s.textureWidth=32;assert(!rendercore::isEligibleRgba8TextureSource(s));
+}
+void testTextureOpacitySourceRejectsPaddedUvRangesAndMissingData() {
+    rendercore::TextureOpacitySourceInfo s{16,16,16,16,8,true,true,true,0.5f,1.f};
+    assert(!rendercore::isEligibleRgba8TextureSource(s));s.maxS=1.f;s.maxT=0.75f;
+    assert(!rendercore::isEligibleRgba8TextureSource(s));s.maxT=1.f;s.dataAvailable=false;
+    assert(!rendercore::isEligibleRgba8TextureSource(s));
+}
+void testTextureOpacitySourceByteCountChecksOverflow() {
+    std::size_t b=0;assert(rendercore::checkedRgba8ByteCount(16,16,b));assert(b==1024);
+    assert(!rendercore::checkedRgba8ByteCount(0,16,b));
+    assert(!rendercore::checkedRgba8ByteCount(std::numeric_limits<std::uint32_t>::max(),
+        std::numeric_limits<std::uint32_t>::max(),b));
+}
+void testTextureOpacitySamplerAcceptsLinearClampWithoutMipmaps() {
+    rendercore::TextureOpacitySamplerParameters p{false,0x2601,0x2601,0x812F,0x812F,false,false,false,false,0.f};
+    auto s=rendercore::classifyTextureOpacitySampler(p);
+    assert(s.mipmapsKnownDisabled&&s.wrapClampToEdgeKnown&&s.filterFootprintKnownWithinOneTexel);
+}
+void testTextureOpacitySamplerRejectsMipmapsAndMipmapFilters() {
+    rendercore::TextureOpacitySamplerParameters p{true,0x2601,0x2601,0x812F,0x812F,false,false,false,false,0.f};
+    assert(!rendercore::classifyTextureOpacitySampler(p).mipmapsKnownDisabled);
+    p.hasMipmaps=false;p.minFilter=0x2703;auto s=rendercore::classifyTextureOpacitySampler(p);
+    assert(!s.mipmapsKnownDisabled&&!s.filterFootprintKnownWithinOneTexel);
+}
+void testTextureOpacitySamplerRejectsNonClampWrapping() {
+    rendercore::TextureOpacitySamplerParameters p{false,0x2600,0x2600,0x2901,0x812F,false,false,false,false,0.f};
+    assert(!rendercore::classifyTextureOpacitySampler(p).wrapClampToEdgeKnown);
+}
+void testTextureOpacitySamplerRejectsUnknownFilters() {
+    rendercore::TextureOpacitySamplerParameters p{false,0x2601,0x2600,0x812F,0x812F,false,false,false,false,0.f};
+    assert(rendercore::classifyTextureOpacitySampler(p).filterFootprintKnownWithinOneTexel);
+    p.magFilter=0x2602;assert(!rendercore::classifyTextureOpacitySampler(p).filterFootprintKnownWithinOneTexel);
+}
+void testTextureOpacitySamplerRejectsBoundSamplerObjects() {
+    rendercore::TextureOpacitySamplerParameters p{false,0x2601,0x2601,0x812F,0x812F,true,true,false,false,0.f};
+    assert(!rendercore::classifyTextureOpacitySampler(p).filterFootprintKnownWithinOneTexel);
+    p.samplerObjectBound=false;assert(rendercore::classifyTextureOpacitySampler(p).filterFootprintKnownWithinOneTexel);
+}
+void testTextureOpacitySamplerRejectsUnknownOrEnabledAnisotropy() {
+    rendercore::TextureOpacitySamplerParameters p{false,0x2601,0x2601,0x812F,0x812F,false,false,true,false,1.f};
+    assert(!rendercore::classifyTextureOpacitySampler(p).filterFootprintKnownWithinOneTexel);
+    p.anisotropyValueKnown=true;assert(rendercore::classifyTextureOpacitySampler(p).filterFootprintKnownWithinOneTexel);
+    p.anisotropy=2.f;assert(!rendercore::classifyTextureOpacitySampler(p).filterFootprintKnownWithinOneTexel);
+}
+
 int main() {
 
     testCompatibleAdjacentBatchesMerge();
@@ -2083,6 +2184,22 @@ int main() {
     testTextureOpacityProofRejectsOversizedTileGrid();
     testTextureOpacityProofClampsGuardAtTextureEdge();
     testTextureOpacityProofResetInvalidatesMask();
-    std::cout << "Render platform-neutral tests passed (156 cases).\n";
+    testTextureOpacityRegistryMatchesExactIdentity();
+    testTextureOpacityRegistryRejectsReusedObjectAddress();
+    testTextureOpacityRegistryRejectsReusedGlName();
+    testTextureOpacityRegistryRejectsChangedDimensionsAndFormat();
+    testTextureOpacityRegistryInvalidatesBeforeTextureReinitialization();
+    testTextureOpacityRegistryEvictsLeastRecentlyUsedWithoutRetainingObjects();
+    testTextureOpacityRegistryRejectsIncompleteIdentity();
+    testTextureOpacitySourceRequiresRgbaAlpha8AndExactDimensions();
+    testTextureOpacitySourceRejectsPaddedUvRangesAndMissingData();
+    testTextureOpacitySourceByteCountChecksOverflow();
+    testTextureOpacitySamplerAcceptsLinearClampWithoutMipmaps();
+    testTextureOpacitySamplerRejectsMipmapsAndMipmapFilters();
+    testTextureOpacitySamplerRejectsNonClampWrapping();
+    testTextureOpacitySamplerRejectsUnknownFilters();
+    testTextureOpacitySamplerRejectsBoundSamplerObjects();
+    testTextureOpacitySamplerRejectsUnknownOrEnabledAnisotropy();
+    std::cout << "Render platform-neutral tests passed (172 cases).\n";
     return 0;
 }

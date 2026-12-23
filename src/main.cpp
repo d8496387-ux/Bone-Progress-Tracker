@@ -15,6 +15,7 @@
 #include <Geode/cocos/sprite_nodes/CCSprite.h>
 #include <Geode/cocos/sprite_nodes/CCSpriteBatchNode.h>
 #include <Geode/cocos/textures/CCTexture2D.h>
+#include <Geode/cocos/platform/CCImage.h>
 #include <Geode/cocos/include/ccMacros.h>
 #include <Geode/cocos/shaders/ccGLStateCache.h>
 #include <Geode/cocos/shaders/CCShaderCache.h>
@@ -30,6 +31,7 @@
 #include <Geode/modify/CCSprite.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 #include <Geode/modify/CCSpriteBatchNode.hpp>
+#include <Geode/modify/CCTexture2D.hpp>
 #if !defined(__APPLE__)
 #include <Geode/cocos/textures/CCTextureAtlas.h>
 #endif
@@ -67,6 +69,8 @@
 #include <utility>
 #include "renderer/RenderCore.hpp"
 #include "renderer/ExactOverlapDiagnostics.hpp"
+#include "renderer/TextureOpacityRegistry.hpp"
+#include "renderer/TextureOpacitySampling.hpp"
 #include "renderer/PerformanceExtremes.hpp"
 #include "renderer/MobileRenderOptimizations.hpp"
 #include "renderer/DisplaySyncPlanner.hpp"
@@ -304,6 +308,7 @@ std::uint32_t g_renderCoreMergeSavings = 0;
 std::array<std::uint32_t, rendercore::kMergeBlockerCount> g_renderCoreBlockers{};
 rendercore::BatchOrderDiagnostics g_batchOrderDiagnostics{};
 rendercore::ExactOverlapReport g_exactOverlapReport{};
+rendercore::TextureOpacityRegistry g_textureOpacityRegistry{};
 std::uint64_t g_exactOverlapScanCursor = 0;
 constexpr std::uint32_t kExactOverlapScanBudget = 8192;
 rendercore::GlesCapabilities g_glesCapabilities{};
@@ -1973,10 +1978,84 @@ void captureNativeRenderStats(PlayLayer* layer) {
 }
 
 #if !defined(__APPLE__)
+rendercore::TextureOpacityIdentity textureOpacityIdentity(CCTexture2D* texture) noexcept {
+    if (!texture) return {};
+    return {reinterpret_cast<std::uintptr_t>(texture),texture->m_uID,
+        static_cast<std::uint32_t>(texture->getName()),texture->getPixelsWide(),
+        texture->getPixelsHigh(),static_cast<std::uint32_t>(texture->getPixelFormat())};
+}
+bool hasGlExtensionToken(char const* extensions,char const* wanted) noexcept {
+    if(!extensions||!wanted||!*wanted) return false;
+    auto const length=std::strlen(wanted); auto const* match=extensions;
+    while((match=std::strstr(match,wanted))!=nullptr) {
+        bool const start=match==extensions||match[-1]==' ';
+        char const next=match[length];
+        if(start&&(next=='\0'||next==' ')) return true;
+        match+=length;
+    }
+    return false;
+}
+rendercore::TextureOpacitySamplingState queryTextureOpacitySamplingState(CCTexture2D* texture) noexcept {
+    if(!texture||!texture->getName()||texture->hasMipmaps()) return {};
+    GLint previous=0; glGetIntegerv(GL_TEXTURE_BINDING_2D,&previous);
+    if(previous<0) return {};
+    glBindTexture(GL_TEXTURE_2D,texture->getName());
+    if(glIsTexture(texture->getName())!=GL_TRUE) {
+        glBindTexture(GL_TEXTURE_2D,static_cast<GLuint>(previous)); return {};
+    }
+    GLint minFilter=0,magFilter=0,wrapS=0,wrapT=0;
+    glGetTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,&minFilter);
+    glGetTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,&magFilter);
+    glGetTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,&wrapS);
+    glGetTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,&wrapT);
+    auto const* extBytes=glGetString(GL_EXTENSIONS);
+    auto const* exts=reinterpret_cast<char const*>(extBytes);
+    bool const extKnown=exts!=nullptr;
+    auto const* verBytes=glGetString(GL_VERSION);
+    auto const* ver=reinterpret_cast<char const*>(verBytes);
+    bool const es3=ver&&std::strstr(ver,"OpenGL ES 3")!=nullptr;
+    int glMajor=0,glMinor=0;
+    if(ver&&!es3) std::sscanf(ver,"%d.%d",&glMajor,&glMinor);
+    bool const coreSamplers=es3||glMajor>3||(glMajor==3&&glMinor>=3);
+    bool const samplerSupported=!extKnown
+        ||hasGlExtensionToken(exts,"GL_ARB_sampler_objects")
+        ||hasGlExtensionToken(exts,"GL_OES_sampler_objects")
+        ||hasGlExtensionToken(exts,"GL_EXT_sampler_objects")||coreSamplers;
+    GLint samplerBinding=1;
+    if(extKnown&&samplerSupported) glGetIntegerv(static_cast<GLenum>(0x8919),&samplerBinding);
+    bool const anisoSupported=extKnown&&(
+        hasGlExtensionToken(exts,"GL_EXT_texture_filter_anisotropic")
+        ||hasGlExtensionToken(exts,"GL_ARB_texture_filter_anisotropic"));
+    bool anisoKnown=false; GLfloat anisotropy=0.f;
+    if(anisoSupported) {
+        glGetTexParameterfv(GL_TEXTURE_2D,static_cast<GLenum>(0x84FE),&anisotropy);
+        anisoKnown=std::isfinite(anisotropy)&&anisotropy>=1.f;
+    }
+    glBindTexture(GL_TEXTURE_2D,static_cast<GLuint>(previous));
+    rendercore::TextureOpacitySamplerParameters p{};
+    p.hasMipmaps=texture->hasMipmaps();
+    p.minFilter=static_cast<std::uint32_t>(minFilter);
+    p.magFilter=static_cast<std::uint32_t>(magFilter);
+    p.wrapS=static_cast<std::uint32_t>(wrapS);
+    p.wrapT=static_cast<std::uint32_t>(wrapT);
+    p.samplerObjectsSupported=samplerSupported;
+    p.samplerObjectBound=samplerBinding!=0;
+    p.anisotropySupported=anisoSupported;
+    p.anisotropyValueKnown=anisoKnown;
+    p.anisotropy=anisotropy;
+    return rendercore::classifyTextureOpacitySampler(p);
+}
+void invalidateTextureOpacity(CCTexture2D* texture) noexcept {
+    if(texture) g_textureOpacityRegistry.invalidate(
+        reinterpret_cast<std::uintptr_t>(texture),texture->m_uID
+    );
+}
 void captureExactOverlapDiagnostics(PlayLayer* layer) {
     struct AtlasSpan {
         CCSpriteBatchNode* batch = nullptr;
         CCTextureAtlas* atlas = nullptr;
+        rendercore::TextureOpacityProof const* opacityProof = nullptr;
+        rendercore::TextureOpacitySamplingState opacitySampling{};
         std::uint64_t first = 0;
         std::uint32_t count = 0;
     };
@@ -1997,14 +2076,20 @@ void captureExactOverlapDiagnostics(PlayLayer* layer) {
         );
         if (!batch || !batch->isVisible()) continue;
         auto* atlas = batch->getTextureAtlas();
-        if (!atlas || !atlas->m_pQuads || !batch->getTexture()) continue;
+        auto* texture = batch->getTexture();
+        if (!atlas || !atlas->m_pQuads || !texture) continue;
         if (atlas->isDirty()) {
             if (dirtyAtlases < std::numeric_limits<std::uint32_t>::max()) ++dirtyAtlases;
             continue;
         }
         auto const count = static_cast<std::uint32_t>(atlas->getTotalQuads());
         if (count == 0) continue;
-        spans.push_back({batch, atlas, totalQuads, count});
+        auto const identity = textureOpacityIdentity(texture);
+        auto const* opacityProof = g_textureOpacityRegistry.find(identity);
+        auto const opacitySampling = opacityProof
+            ? queryTextureOpacitySamplingState(texture)
+            : rendercore::TextureOpacitySamplingState{};
+        spans.push_back({batch, atlas, opacityProof, opacitySampling, totalQuads, count});
         totalQuads += count;
     }
 
@@ -2047,8 +2132,22 @@ void captureExactOverlapDiagnostics(PlayLayer* layer) {
                     && quad.br.colors.a == 255
                     && quad.tr.colors.a == 255;
 
-                // Phase 1 never infers texture opacity or render-state equivalence.
+                // Phase 3 proves only texture-source alpha. The UV bounding box
+                // is a conservative superset of the four-corner sampling footprint.
                 sample.textureAlphaKnownOpaque = false;
+                if (span.opacityProof && sample.vertexAlphaOpaque) {
+                    auto const minU = std::min({quad.tl.texCoords.u, quad.bl.texCoords.u,
+                        quad.br.texCoords.u, quad.tr.texCoords.u});
+                    auto const maxU = std::max({quad.tl.texCoords.u, quad.bl.texCoords.u,
+                        quad.br.texCoords.u, quad.tr.texCoords.u});
+                    auto const minV = std::min({quad.tl.texCoords.v, quad.bl.texCoords.v,
+                        quad.br.texCoords.v, quad.tr.texCoords.v});
+                    auto const maxV = std::max({quad.tl.texCoords.v, quad.bl.texCoords.v,
+                        quad.br.texCoords.v, quad.tr.texCoords.v});
+                    sample.textureAlphaKnownOpaque = span.opacityProof->regionOpaque(
+                        {minU,maxU,minV,maxV}, span.opacitySampling
+                    );
+                }
                 sample.shaderBlendKnownOpaque = false;
                 sample.clipStateKnownEquivalent = false;
                 sample.stableForFrame = false;
@@ -5772,3 +5871,47 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
         g_rotationActionsWindow.addMilliseconds(elapsedMs);
     }
 };
+
+
+#if !defined(__APPLE__)
+class $modify(RenderTextureOpacityCapture, CCTexture2D) {
+    bool initWithData(void const* data,CCTexture2DPixelFormat format,
+        unsigned int width,unsigned int height,CCSize const& contentSize) {
+        invalidateTextureOpacity(this);
+        return CCTexture2D::initWithData(data,format,width,height,contentSize);
+    }
+    bool initWithPVRFile(char const* file) {
+        invalidateTextureOpacity(this); return CCTexture2D::initWithPVRFile(file);
+    }
+    bool initWithETCFile(char const* file) {
+        invalidateTextureOpacity(this); return CCTexture2D::initWithETCFile(file);
+    }
+    void releaseGLTexture() {
+        invalidateTextureOpacity(this); CCTexture2D::releaseGLTexture();
+    }
+    bool initWithImage(CCImage* image) {
+        invalidateTextureOpacity(this);
+        bool const initialized=CCTexture2D::initWithImage(image);
+        if(!initialized||!image) return initialized;
+        auto* const pixels=image->getData();
+        auto const iw=static_cast<std::uint32_t>(image->getWidth());
+        auto const ih=static_cast<std::uint32_t>(image->getHeight());
+        rendercore::TextureOpacitySourceInfo const source{
+            iw,ih,getPixelsWide(),getPixelsHigh(),image->getBitsPerComponent(),
+            image->hasAlpha(),getPixelFormat()==kCCTexture2DPixelFormat_RGBA8888,
+            pixels!=nullptr,getMaxS(),getMaxT()
+        };
+        if(!rendercore::isEligibleRgba8TextureSource(source)||!getName()
+            ||glIsTexture(getName())!=GL_TRUE) return initialized;
+        std::size_t bytes=0;
+        if(!rendercore::checkedRgba8ByteCount(iw,ih,bytes)) return initialized;
+        // CCImage::getDataLen() is width*height pixels, not bytes. For
+        // alpha/RGBA8888 Cocos uploads width*height 32-bit source pixels.
+        rendercore::TextureOpacityProof proof;
+        auto const stride=static_cast<std::size_t>(iw)*4;
+        if(proof.buildRGBA8(pixels,bytes,iw,ih,stride))
+            g_textureOpacityRegistry.store(textureOpacityIdentity(this),std::move(proof));
+        return initialized;
+    }
+};
+#endif
