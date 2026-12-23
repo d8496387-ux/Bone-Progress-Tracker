@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / "mod.json").read_text(encoding="utf-8"))
 version = manifest.get("version", "")
-CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1", "v0.10.58-beta.1", "v0.10.59-beta.1", "v0.10.60-beta.1", "v0.10.61-beta.1"}
+CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1", "v0.10.58-beta.1", "v0.10.59-beta.1", "v0.10.60-beta.1", "v0.10.61-beta.1", "v0.10.62-beta.1"}
 if not re.fullmatch(r"v\d+\.\d+\.\d+(-(alpha|beta|prerelease)(\.\d+)?)?", version):
     raise SystemExit(f"Invalid Geode version: {version!r}")
 if manifest.get("id") != "damian.render" or manifest.get("name") != "Render":
@@ -51,12 +51,13 @@ if "Personalizado" not in settings.get("draw-divide-profile", {}).get("one-of", 
     raise SystemExit("Custom profile is missing from sync options")
 
 fixed_draw_divide_profiles = (
-    "Fijo 90 FPS", "Fijo 120 FPS", "Fijo 240 FPS", "Fijo 360 FPS", "Fijo 480 FPS"
+    "Fijo 90 FPS", "Fijo 120 FPS", "Fijo 144 FPS", "Fijo 240 FPS", "Fijo 360 FPS", "Fijo 480 FPS"
 )
 profile_options = settings.get("draw-divide-profile", {}).get("one-of", [])
 planner_source = (ROOT / "src/renderer/DisplaySyncPlanner.hpp").read_text(encoding="utf-8")
 for label, enum_name in (
     ("Fijo 90 FPS", "Fixed90"), ("Fijo 120 FPS", "Fixed120"),
+    ("Fijo 144 FPS", "Fixed144"),
     ("Fijo 240 FPS", "Fixed240"), ("Fijo 360 FPS", "Fixed360"),
     ("Fijo 480 FPS", "Fixed480"),
 ):

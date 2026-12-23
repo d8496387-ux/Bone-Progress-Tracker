@@ -1,3 +1,9 @@
+## v0.10.62-beta.1 — perfil 144 FPS
+
+- Añade opción fija de 144 FPS a Draw Divide.
+- Planificador y validador comprueban el nuevo objetivo y mantienen el límite de Hz físicos.
+- Pruebas host ampliadas para el objetivo 144; Draw Divide sigue desactivado por defecto.
+
 ## v0.10.61-beta.1 — botón Render en pausa
 
 - Añade acceso directo **RENDER** a la configuración completa del mod desde PauseLayer.

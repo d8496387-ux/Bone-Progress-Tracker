@@ -1592,6 +1592,7 @@ rendercore::DrawDivideProfile selectedDrawDivideProfile() {
     if(selected=="Fijo 30 FPS")return rendercore::DrawDivideProfile::Fixed30;
     if(selected=="Fijo 90 FPS")return rendercore::DrawDivideProfile::Fixed90;
     if(selected=="Fijo 120 FPS")return rendercore::DrawDivideProfile::Fixed120;
+    if(selected=="Fijo 144 FPS")return rendercore::DrawDivideProfile::Fixed144;
     if(selected=="Fijo 240 FPS")return rendercore::DrawDivideProfile::Fixed240;
     if(selected=="Fijo 360 FPS")return rendercore::DrawDivideProfile::Fixed360;
     if(selected=="Fijo 480 FPS")return rendercore::DrawDivideProfile::Fixed480;

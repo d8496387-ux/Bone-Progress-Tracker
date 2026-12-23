@@ -6,9 +6,9 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.61-beta.1",
+  "version": "v0.10.62-beta.1",
   "developer": "Damian",
-  "description": "Optimizador de Geometry Dash. Fase 4 y acceso directo a la configuración Render desde el menú de pausa.",
+  "description": "Optimizador de Geometry Dash. Incluye perfiles Draw Divide de 30 a 480 FPS, acceso desde pausa y análisis conservador de renderizado.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -220,7 +220,7 @@
     },
     "draw-divide-profile": {
       "name": "Perfil de dibujo de Draw Divide",
-      "description": "Objetivo maximo de dibujos completos de escena: Auto, Hz nativo o perfiles fijos de 30/45/60/90/120/240/360/480 FPS. Se limita automaticamente a los Hz reales de la pantalla; si la proporcion no es un divisor entero, la cadencia puede ser irregular. Los perfiles manuales requieren confirmacion. No cambia los Hz fisicos ni la frecuencia de la simulacion; Draw Divide no esta disponible en iOS.",
+      "description": "Objetivo maximo de dibujos completos de escena: Auto, Hz nativo o perfiles fijos de 30/45/60/90/120/144/240/360/480 FPS. Se limita automaticamente a los Hz reales de la pantalla; si la proporcion no es un divisor entero, la cadencia puede ser irregular. Los perfiles manuales requieren confirmacion. No cambia los Hz fisicos ni la frecuencia de la simulacion; Draw Divide no esta disponible en iOS.",
       "type": "string",
       "default": "Auto agresivo (60/45/30)",
       "one-of": [
@@ -231,6 +231,7 @@
         "Fijo 60 FPS",
         "Fijo 90 FPS",
         "Fijo 120 FPS",
+        "Fijo 144 FPS",
         "Fijo 240 FPS",
         "Fijo 360 FPS",
         "Fijo 480 FPS",

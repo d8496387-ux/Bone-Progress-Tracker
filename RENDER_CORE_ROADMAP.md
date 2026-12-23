@@ -1,3 +1,9 @@
+## v0.10.62-beta.1 — perfil 144 FPS y comparación DavMod
+
+- Nuevo perfil Draw Divide fijo 144 FPS, limitado a refresco físico y con confirmación manual existente.
+- Comparación documentada: Render ya contiene Draw Divide, escalado de ShaderLayer, perfil adaptativo, culling de partículas, ULDM y optimización de glow. Bismuth duplicate removal/aggressive decoration thinning queda bloqueado hasta disponer de pruebas de equivalencia visual y seguridad de triggers/grupos.
+- No activar extrapolación de frames: no se encontró evidencia suficiente de que DavMod realice extrapolación del render; el archivo describe Draw Divide como replay de captura.
+
 ## v0.10.60-beta.1 — prueba de estado por batch (fase 4)
 
 - Captura read-only después del draw nativo en un solo frame por ventana de informe de 0,5 s (CAPTURA oculta de gameplay); no consulta todos los batches en todos los frames.

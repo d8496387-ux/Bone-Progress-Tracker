@@ -1,4 +1,8 @@
-# Render
+# v0.10.62-beta.1 — perfiles Draw Divide
+
+- Añade el perfil fijo de **144 FPS** a Draw Divide.
+- El planificador limita el objetivo a la frecuencia física detectada; no fuerza 144 Hz en pantallas que no lo admiten.
+- No modifica la simulación ni el scheduler nativo. Draw Divide continúa siendo experimental y requiere confirmación para perfiles manuales.
 
 ## v0.10.61-beta.1 — acceso a configuración desde pausa
 

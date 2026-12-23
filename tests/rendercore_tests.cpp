@@ -582,6 +582,8 @@ void testDisplaySyncPlannerSupportsNinetyThroughFourEightyFixedProfiles() {
     assert(plan.valid && plan.targetHz == 90.0 && !plan.clampedToDisplay);
     plan = planner.update(0.0, 480.0, DrawDivideProfile::Fixed120);
     assert(plan.valid && plan.targetHz == 120.0 && plan.refreshAligned);
+    plan = planner.update(0.0, 480.0, DrawDivideProfile::Fixed144);
+    assert(plan.valid && plan.targetHz == 144.0 && !plan.refreshAligned);
     plan = planner.update(0.0, 480.0, DrawDivideProfile::Fixed240);
     assert(plan.valid && plan.targetHz == 240.0 && plan.refreshAligned);
     plan = planner.update(0.0, 480.0, DrawDivideProfile::Fixed360);

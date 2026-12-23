@@ -1,6 +1,6 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-23 (America/Bogota) — v0.10.61-beta.1; pause settings shortcut
+Last updated: 2026-12-23 (America/Bogota) — v0.10.62-beta.1; DavMod feature comparison
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
@@ -2090,3 +2090,12 @@ CI y pruebas host pendientes para el commit de esta versión. No se afirma ganan
 - `mod.json`, `about.md`, `changelog.md`: versionados y documentados.
 - La captura compartida enumera extrapolación, resolución dinámica, límite de partículas, Auto Lite y presets de FPS; no identifica el mod ni expone su implementación. No se replican funciones no verificadas. Solicitar el nombre o el archivo `.geode` fuente para investigar algoritmos exactos.
 - Build/CI y auditoría de artefactos: pendientes. No entregar paquete aún.
+
+
+### 2026-12-23 — auditoría DavMod 6.2.2 y perfil 144 FPS
+
+- Usuario aportó `after.dav.geode`, identificado por manifiesto como `after.dav` / DavMod 6.2.2 de DavStudio. El archivo incluye binarios, manifiesto, about y changelog; no incluye código fuente editable.
+- Capacidades descritas por su documentación: Bismuth duplicate/decor culling, Draw Divide, resolución dinámica, culling de partículas, efectos FPS y VSync. Render ya tiene Draw Divide, ShaderLayer downscale, perfil adaptativo, culling de partículas, ULDM y optimización de glow.
+- Se añade el perfil fijo 144 FPS al planificador de Draw Divide. El objetivo siempre se limita a los Hz físicos detectados; no desbloquea ni fuerza el refresco del dispositivo.
+- La eliminación automática de duplicados de nivel y el thinning de decoración no se copian todavía: requieren conservar triggers/grupos/orden y demostrar equivalencia en niveles reales. No reactivar rutas de atlas suspendidas.
+- Faltan fuente del mod original para una comparación línea a línea y pruebas A/B en dispositivo.
