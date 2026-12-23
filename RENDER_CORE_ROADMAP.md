@@ -1,3 +1,20 @@
+## v0.10.60-beta.1 — prueba de estado por batch (fase 4)
+
+- Captura read-only después del draw nativo y solo durante CAPTURA oculta de gameplay.
+- Shader/blend: programa GL activo y programa de nodo deben coincidir con el programa cacheado PositionTextureColor; exige escritura RGBA completa. Con blending activo solo acepta ADD y factores RGB/alpha ONE o SRC_ALPHA como source y ZERO o ONE_MINUS_SRC_ALPHA como destination. La regla usa la prueba de alpha fuente 1 de fases anteriores.
+- Clipping: solo certifica estado sin clipping si la cadena de hasta 64 padres se inspeccionó sin grid y GL stencil/scissor/depth, sample alpha-to-coverage, sample coverage, alpha test y color logic op están desactivados. Grid, cadena excesiva, clip activo o estado desconocido bloquean.
+- Estabilidad: snapshot no propietario enlazado al contexto, IDs de batch/atlas/textura, nombre GL, buffers/arrays del atlas, quad count y serial del Director. Una segunda llamada del mismo batch en el mismo frame invalida ambas.
+- stableForFrame significa evidencia obtenida del draw nativo dentro del frame capturado; no se conserva para frames posteriores. Ningún quad ni llamada se omite.
+- Suite host: 11 casos nuevos; 183 totales. CI y compilaciones pendientes; A/B visual en Android/Windows pendiente.
+
+### Límites y próxima puerta — no habilitar culling todavía
+
+- El shader se identifica por el objeto/programa stock cacheado; una modificación externa del programa GL compartido necesita una prueba aparte.
+- Se captura el estado observado al final del draw; no se analizan todos los mecanismos de discard posibles y esto no autoriza reutilizar la evidencia después.
+- Un futuro descarte requiere volver a validar identidad/estado inmediatamente antes del draw en ese mismo frame, equivalencia visual y A/B físico. No reactivar atlas hooks ni rutas suspendidas.
+
+---
+
 ## v0.10.59-beta.1 — asociación de textura y prueba del sampler (fase 3)
 
 - `CCTexture2D::initWithImage` registra la máscara solo cuando `CCImage` tiene alpha, 8 bits por componente, salida `RGBA8888`, datos presentes, dimensiones iguales a la textura y `maxS/maxT == 1`.

@@ -64,11 +64,13 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <initializer_list>
 #include <string>
 #include <thread>
 #include <utility>
 #include "renderer/RenderCore.hpp"
 #include "renderer/ExactOverlapDiagnostics.hpp"
+#include "renderer/ExactOverlapBatchState.hpp"
 #include "renderer/TextureOpacityRegistry.hpp"
 #include "renderer/TextureOpacitySampling.hpp"
 #include "renderer/PerformanceExtremes.hpp"
@@ -309,6 +311,8 @@ std::array<std::uint32_t, rendercore::kMergeBlockerCount> g_renderCoreBlockers{}
 rendercore::BatchOrderDiagnostics g_batchOrderDiagnostics{};
 rendercore::ExactOverlapReport g_exactOverlapReport{};
 rendercore::TextureOpacityRegistry g_textureOpacityRegistry{};
+rendercore::ExactOverlapBatchStateRegistry g_exactOverlapBatchStateRegistry{};
+std::uint64_t g_exactOverlapProofFrameSerial = 0;
 std::uint64_t g_exactOverlapScanCursor = 0;
 constexpr std::uint32_t kExactOverlapScanBudget = 8192;
 rendercore::GlesCapabilities g_glesCapabilities{};
@@ -2050,12 +2054,95 @@ void invalidateTextureOpacity(CCTexture2D* texture) noexcept {
         reinterpret_cast<std::uintptr_t>(texture),texture->m_uID
     );
 }
+bool exactOverlapAncestorGridKnownAbsent(CCNode* node) noexcept {
+    if(!node)return false;
+    std::size_t visited=0;
+    for(auto* current=node;current;current=current->getParent())
+        if(++visited>64||current->getGrid()!=nullptr)return false;
+    return visited!=0;
+}
+rendercore::ExactOverlapBatchIdentity exactOverlapBatchIdentity(CCSpriteBatchNode* batch) noexcept {
+    rendercore::ExactOverlapBatchIdentity id{};
+    if(!batch)return id;
+    auto* atlas=batch->getTextureAtlas();auto* texture=batch->getTexture();
+    if(!atlas||atlas->isDirty()||!atlas->m_pQuads||!atlas->m_pIndices
+        ||!texture||!texture->getName()||atlas->getTotalQuads()==0)return id;
+    id.contextIdentity=currentDrawDivideContextIdentity();
+    id.batchAddress=reinterpret_cast<std::uintptr_t>(batch);id.batchObjectId=batch->m_uID;
+    id.atlasAddress=reinterpret_cast<std::uintptr_t>(atlas);id.atlasObjectId=atlas->m_uID;
+    id.textureAddress=reinterpret_cast<std::uintptr_t>(texture);id.textureObjectId=texture->m_uID;
+    id.textureName=static_cast<std::uint32_t>(texture->getName());
+    id.quadDataAddress=reinterpret_cast<std::uintptr_t>(atlas->m_pQuads);
+    id.indexDataAddress=reinterpret_cast<std::uintptr_t>(atlas->m_pIndices);
+    id.totalQuads=static_cast<std::uint32_t>(atlas->getTotalQuads());
+    id.atlasCapacity=static_cast<std::uint32_t>(atlas->getCapacity());
+    id.vertexVbo=static_cast<std::uint32_t>(atlas->m_pBuffersVBO[0]);
+    id.indexVbo=static_cast<std::uint32_t>(atlas->m_pBuffersVBO[1]);
+    return id;
+}
+// Read-only GL snapshot immediately after the original batch draw; only during CAPTURA.
+void captureExactOverlapBatchState(CCSpriteBatchNode* batch) noexcept {
+    if(!batch||!g_gpuCaptureThisFrame||!g_performanceCaptureEnabled||g_performanceGraphVisible
+        ||!g_exactOverlapProofFrameSerial||!Mod::get()
+        ||!Mod::get()->getSettingValue<bool>("renderer-shadow-analysis"))return;
+    auto const id=exactOverlapBatchIdentity(batch);
+    if(!id.valid())return;
+    GLint currentProgram=-1,srcRgb=-1,dstRgb=-1,srcAlpha=-1,dstAlpha=-1,eqRgb=-1,eqAlpha=-1;
+    std::array<GLboolean,4> mask{GL_FALSE,GL_FALSE,GL_FALSE,GL_FALSE};
+    glGetIntegerv(static_cast<GLenum>(0x8B8D),&currentProgram);
+    glGetIntegerv(static_cast<GLenum>(0x80C9),&srcRgb);
+    glGetIntegerv(static_cast<GLenum>(0x80C8),&dstRgb);
+    glGetIntegerv(static_cast<GLenum>(0x80CB),&srcAlpha);
+    glGetIntegerv(static_cast<GLenum>(0x80CA),&dstAlpha);
+    glGetIntegerv(static_cast<GLenum>(0x8009),&eqRgb);
+    glGetIntegerv(static_cast<GLenum>(0x883D),&eqAlpha);
+    glGetBooleanv(static_cast<GLenum>(0x0C23),mask.data());
+    bool known=currentProgram>=0;
+    for(GLint v:{srcRgb,dstRgb,srcAlpha,dstAlpha,eqRgb,eqAlpha})known=known&&v>=0;
+    auto* nodeProgram=batch->getShaderProgram();
+    auto* cache=CCShaderCache::sharedShaderCache();
+    auto* stockProgram=cache?cache->programForKey(kCCShader_PositionTextureColor):nullptr;
+    rendercore::ExactOverlapShaderBlendParameters blend{};
+    blend.queryComplete=known;
+    blend.blendingEnabled=glIsEnabled(static_cast<GLenum>(0x0BE2))==GL_TRUE;
+    blend.currentProgram=currentProgram>=0?static_cast<std::uint32_t>(currentProgram):0;
+    blend.nodeProgram=nodeProgram?static_cast<std::uint32_t>(nodeProgram->getProgram()):0;
+    blend.stockProgram=stockProgram?static_cast<std::uint32_t>(stockProgram->getProgram()):0;
+    for(std::size_t i=0;i<4;++i)blend.colorWriteMask[i]=mask[i]==GL_TRUE;
+    blend.sourceRgb=srcRgb>=0?static_cast<std::uint32_t>(srcRgb):0;
+    blend.destinationRgb=dstRgb>=0?static_cast<std::uint32_t>(dstRgb):0;
+    blend.sourceAlpha=srcAlpha>=0?static_cast<std::uint32_t>(srcAlpha):0;
+    blend.destinationAlpha=dstAlpha>=0?static_cast<std::uint32_t>(dstAlpha):0;
+    blend.equationRgb=eqRgb>=0?static_cast<std::uint32_t>(eqRgb):0;
+    blend.equationAlpha=eqAlpha>=0?static_cast<std::uint32_t>(eqAlpha):0;
+    rendercore::ExactOverlapClipParameters clip{};
+    clip.queryComplete=id.contextIdentity!=0;
+    clip.ancestorGridKnownAbsent=exactOverlapAncestorGridKnownAbsent(batch);
+    clip.stencilEnabled=glIsEnabled(static_cast<GLenum>(0x0B90))==GL_TRUE;
+    clip.scissorEnabled=glIsEnabled(static_cast<GLenum>(0x0C11))==GL_TRUE;
+    clip.depthEnabled=glIsEnabled(static_cast<GLenum>(0x0B71))==GL_TRUE;
+    clip.sampleAlphaToCoverageEnabled=glIsEnabled(static_cast<GLenum>(0x809E))==GL_TRUE;
+    clip.sampleCoverageEnabled=glIsEnabled(static_cast<GLenum>(0x80A0))==GL_TRUE;
+#if defined(_WIN32)
+    clip.alphaTestEnabled=glIsEnabled(static_cast<GLenum>(0x0BC0))==GL_TRUE;
+    clip.colorLogicOpEnabled=glIsEnabled(static_cast<GLenum>(0x0BF2))==GL_TRUE;
+#else
+    clip.alphaTestEnabled=false;clip.colorLogicOpEnabled=false;
+#endif
+    rendercore::ExactOverlapBatchStateSnapshot snapshot{};
+    snapshot.identity=id;snapshot.frameSerial=g_exactOverlapProofFrameSerial;
+    snapshot.shaderBlendKnownOpaque=rendercore::provesExactOverlapOpaqueOutput(blend);
+    snapshot.clipStateKnownEquivalent=rendercore::provesExactOverlapClipEquivalent(clip);
+    snapshot.stableForFrame=true; // Same native draw and Director frame only.
+    g_exactOverlapBatchStateRegistry.record(snapshot);
+}
 void captureExactOverlapDiagnostics(PlayLayer* layer) {
     struct AtlasSpan {
         CCSpriteBatchNode* batch = nullptr;
         CCTextureAtlas* atlas = nullptr;
         rendercore::TextureOpacityProof const* opacityProof = nullptr;
         rendercore::TextureOpacitySamplingState opacitySampling{};
+        rendercore::ExactOverlapBatchStateProof batchState{};
         std::uint64_t first = 0;
         std::uint32_t count = 0;
     };
@@ -2089,7 +2176,9 @@ void captureExactOverlapDiagnostics(PlayLayer* layer) {
         auto const opacitySampling = opacityProof
             ? queryTextureOpacitySamplingState(texture)
             : rendercore::TextureOpacitySamplingState{};
-        spans.push_back({batch, atlas, opacityProof, opacitySampling, totalQuads, count});
+        auto const batchIdentity = exactOverlapBatchIdentity(batch);
+        auto const batchState = g_exactOverlapBatchStateRegistry.find(batchIdentity,g_exactOverlapProofFrameSerial);
+        spans.push_back({batch,atlas,opacityProof,opacitySampling,batchState,totalQuads,count});
         totalQuads += count;
     }
 
@@ -2148,9 +2237,9 @@ void captureExactOverlapDiagnostics(PlayLayer* layer) {
                         {minU,maxU,minV,maxV}, span.opacitySampling
                     );
                 }
-                sample.shaderBlendKnownOpaque = false;
-                sample.clipStateKnownEquivalent = false;
-                sample.stableForFrame = false;
+                sample.shaderBlendKnownOpaque = span.batchState.shaderBlendKnownOpaque;
+                sample.clipStateKnownEquivalent = span.batchState.clipStateKnownEquivalent;
+                sample.stableForFrame = span.batchState.stableForFrame;
                 samples.push_back(sample);
             }
         }
@@ -3949,6 +4038,9 @@ class $modify(RenderDirector, CCDirector) {
 #endif
 
     void drawScene() {
+        if(g_exactOverlapProofFrameSerial==std::numeric_limits<std::uint64_t>::max()) {
+            g_exactOverlapBatchStateRegistry.clear();g_exactOverlapProofFrameSerial=1;
+        } else ++g_exactOverlapProofFrameSerial;
         auto const now = std::chrono::steady_clock::now();
         double loopFrameMs = 0.0;
         if (g_lastDrawStart.time_since_epoch().count() != 0) {
@@ -4889,11 +4981,16 @@ class $modify(RenderSpriteBatchNode, CCSpriteBatchNode) {
             customDrawCompleted = this->drawWithCleanSubtreeFastPath();
         }
 #endif
-        if (!customDrawCompleted) {
+        bool nativeBatchDrawCalled=false;
+        if(!customDrawCompleted) {
             // Exactly one stock fallback draw when the custom path is disabled
             // or rejects an unknown atlas/children storage state.
             CCSpriteBatchNode::draw();
+            nativeBatchDrawCalled=true;
         }
+#if !defined(__APPLE__)
+        if(nativeBatchDrawCalled)captureExactOverlapBatchState(this);
+#endif
         if (selectedForCapture) {
             auto const cpuDrawEnd = std::chrono::steady_clock::now();
             auto const elapsedMs = std::chrono::duration<double, std::milli>(cpuDrawEnd - cpuDrawStart).count();

@@ -3,6 +3,7 @@
 #include "TextureOpacityProof.hpp"
 #include "TextureOpacityRegistry.hpp"
 #include "TextureOpacitySampling.hpp"
+#include "ExactOverlapBatchState.hpp"
 #include "RenderCapabilities.hpp"
 #include "PerformanceExtremes.hpp"
 #include "MobileRenderOptimizations.hpp"
@@ -2026,6 +2027,99 @@ void testTextureOpacitySamplerRejectsUnknownOrEnabledAnisotropy() {
     p.anisotropy=2.f;assert(!rendercore::classifyTextureOpacitySampler(p).filterFootprintKnownWithinOneTexel);
 }
 
+void testExactOverlapShaderBlendAcceptsCanonicalStraightAlpha() {
+ rendercore::ExactOverlapShaderBlendParameters p{};p.queryComplete=true;p.currentProgram=p.nodeProgram=p.stockProgram=7;
+ p.colorWriteMask={true,true,true,true};p.blendingEnabled=true;
+ p.sourceRgb=p.sourceAlpha=rendercore::exactOverlapGl::kSrcAlpha;
+ p.destinationRgb=p.destinationAlpha=rendercore::exactOverlapGl::kOneMinusSrcAlpha;
+ p.equationRgb=p.equationAlpha=rendercore::exactOverlapGl::kFuncAdd;
+ assert(rendercore::provesExactOverlapOpaqueOutput(p));
+}
+void testExactOverlapShaderBlendAcceptsPremultipliedAlpha() {
+ rendercore::ExactOverlapShaderBlendParameters p{};p.queryComplete=true;p.currentProgram=p.nodeProgram=p.stockProgram=9;
+ p.colorWriteMask={true,true,true,true};p.blendingEnabled=true;
+ p.sourceRgb=p.sourceAlpha=rendercore::exactOverlapGl::kOne;
+ p.destinationRgb=p.destinationAlpha=rendercore::exactOverlapGl::kOneMinusSrcAlpha;
+ p.equationRgb=p.equationAlpha=rendercore::exactOverlapGl::kFuncAdd;
+ assert(rendercore::provesExactOverlapOpaqueOutput(p));
+}
+void testExactOverlapShaderBlendAcceptsBlendDisabled() {
+ rendercore::ExactOverlapShaderBlendParameters p{};p.queryComplete=true;p.currentProgram=p.nodeProgram=p.stockProgram=3;
+ p.colorWriteMask={true,true,true,true};p.blendingEnabled=false;
+ assert(rendercore::provesExactOverlapOpaqueOutput(p));
+}
+void testExactOverlapShaderBlendRejectsNonCanonicalProgram() {
+ rendercore::ExactOverlapShaderBlendParameters p{};p.queryComplete=true;p.currentProgram=p.nodeProgram=4;p.stockProgram=5;
+ p.colorWriteMask={true,true,true,true};assert(!rendercore::provesExactOverlapOpaqueOutput(p));
+ p.nodeProgram=p.stockProgram;assert(!rendercore::provesExactOverlapOpaqueOutput(p));
+}
+void testExactOverlapShaderBlendRejectsMaskedChannels() {
+ rendercore::ExactOverlapShaderBlendParameters p{};p.queryComplete=true;p.currentProgram=p.nodeProgram=p.stockProgram=7;
+ p.colorWriteMask={true,true,true,false};p.blendingEnabled=false;
+ assert(!rendercore::provesExactOverlapOpaqueOutput(p));
+}
+void testExactOverlapShaderBlendRejectsUnknownFactorsAndEquations() {
+ rendercore::ExactOverlapShaderBlendParameters p{};p.queryComplete=true;p.currentProgram=p.nodeProgram=p.stockProgram=7;
+ p.colorWriteMask={true,true,true,true};p.blendingEnabled=true;
+ p.sourceRgb=p.sourceAlpha=rendercore::exactOverlapGl::kSrcAlpha;
+ p.destinationRgb=p.destinationAlpha=rendercore::exactOverlapGl::kOneMinusSrcAlpha;
+ p.equationRgb=p.equationAlpha=rendercore::exactOverlapGl::kFuncAdd;
+ assert(rendercore::provesExactOverlapOpaqueOutput(p));
+ p.destinationAlpha=0x0304;assert(!rendercore::provesExactOverlapOpaqueOutput(p));
+ p.destinationAlpha=rendercore::exactOverlapGl::kOneMinusSrcAlpha;p.equationRgb=0x800A;
+ assert(!rendercore::provesExactOverlapOpaqueOutput(p));
+ p.equationRgb=rendercore::exactOverlapGl::kFuncAdd;p.queryComplete=false;
+ assert(!rendercore::provesExactOverlapOpaqueOutput(p));
+}
+void testExactOverlapClipAcceptsOnlyKnownUnclipped2DState() {
+ rendercore::ExactOverlapClipParameters p{};p.queryComplete=true;p.ancestorGridKnownAbsent=true;
+ p.stencilEnabled=p.scissorEnabled=p.depthEnabled=false;
+ p.sampleAlphaToCoverageEnabled=p.sampleCoverageEnabled=false;p.alphaTestEnabled=p.colorLogicOpEnabled=false;
+ assert(rendercore::provesExactOverlapClipEquivalent(p));
+}
+void testExactOverlapClipRejectsEveryUnknownOrActiveBarrier() {
+ rendercore::ExactOverlapClipParameters p{};p.queryComplete=true;p.ancestorGridKnownAbsent=true;
+ p.stencilEnabled=p.scissorEnabled=p.depthEnabled=false;p.sampleAlphaToCoverageEnabled=p.sampleCoverageEnabled=false;
+ p.alphaTestEnabled=p.colorLogicOpEnabled=false;assert(rendercore::provesExactOverlapClipEquivalent(p));
+ p.ancestorGridKnownAbsent=false;assert(!rendercore::provesExactOverlapClipEquivalent(p));
+ p.ancestorGridKnownAbsent=true;p.stencilEnabled=true;assert(!rendercore::provesExactOverlapClipEquivalent(p));
+ p.stencilEnabled=false;p.scissorEnabled=true;assert(!rendercore::provesExactOverlapClipEquivalent(p));
+ p.scissorEnabled=false;p.depthEnabled=true;assert(!rendercore::provesExactOverlapClipEquivalent(p));
+ p.depthEnabled=false;p.sampleAlphaToCoverageEnabled=true;assert(!rendercore::provesExactOverlapClipEquivalent(p));
+ p.sampleAlphaToCoverageEnabled=false;p.sampleCoverageEnabled=true;assert(!rendercore::provesExactOverlapClipEquivalent(p));
+ p.sampleCoverageEnabled=false;p.alphaTestEnabled=true;assert(!rendercore::provesExactOverlapClipEquivalent(p));
+ p.alphaTestEnabled=false;p.colorLogicOpEnabled=true;assert(!rendercore::provesExactOverlapClipEquivalent(p));
+ p.colorLogicOpEnabled=false;p.queryComplete=false;assert(!rendercore::provesExactOverlapClipEquivalent(p));
+}
+rendercore::ExactOverlapBatchIdentity exactOverlapTestIdentity() {
+ rendercore::ExactOverlapBatchIdentity id{};id.contextIdentity=1;id.batchAddress=2;id.batchObjectId=3;
+ id.atlasAddress=4;id.atlasObjectId=5;id.textureAddress=6;id.textureObjectId=7;id.textureName=8;
+ id.quadDataAddress=9;id.indexDataAddress=10;id.totalQuads=16;id.atlasCapacity=32;
+ id.vertexVbo=11;id.indexVbo=12;return id;
+}
+void testExactOverlapBatchStateRegistryRequiresExactIdentityAndFrame() {
+ rendercore::ExactOverlapBatchStateRegistry registry;rendercore::ExactOverlapBatchStateSnapshot s{};
+ s.identity=exactOverlapTestIdentity();s.frameSerial=55;
+ s.shaderBlendKnownOpaque=s.clipStateKnownEquivalent=s.stableForFrame=true;assert(registry.record(s));
+ auto p=registry.find(s.identity,55);assert(p.shaderBlendKnownOpaque&&p.clipStateKnownEquivalent&&p.stableForFrame);
+ assert(!registry.find(s.identity,56).stableForFrame);auto changed=s.identity;changed.batchObjectId++;
+ assert(!registry.find(changed,55).shaderBlendKnownOpaque);changed=s.identity;changed.indexVbo++;
+ assert(!registry.find(changed,55).stableForFrame);
+}
+void testExactOverlapBatchStateRegistryRejectsRepeatedDrawInOneFrame() {
+ rendercore::ExactOverlapBatchStateRegistry registry;rendercore::ExactOverlapBatchStateSnapshot s{};
+ s.identity=exactOverlapTestIdentity();s.frameSerial=77;
+ s.shaderBlendKnownOpaque=s.clipStateKnownEquivalent=s.stableForFrame=true;
+ assert(registry.record(s));assert(!registry.record(s));auto p=registry.find(s.identity,77);
+ assert(!p.shaderBlendKnownOpaque&&!p.clipStateKnownEquivalent&&!p.stableForFrame);
+}
+void testExactOverlapBatchStateRegistryRejectsInvalidAndClearedSnapshots() {
+ rendercore::ExactOverlapBatchStateRegistry registry;rendercore::ExactOverlapBatchStateSnapshot s{};
+ s.identity=exactOverlapTestIdentity();s.frameSerial=1;s.stableForFrame=true;assert(registry.record(s));
+ registry.clear();assert(!registry.find(s.identity,1).stableForFrame);s.frameSerial=0;assert(!registry.record(s));
+ s.frameSerial=2;s.identity.indexDataAddress=0;assert(!registry.record(s));
+}
+
 int main() {
 
     testCompatibleAdjacentBatchesMerge();
@@ -2200,6 +2294,17 @@ int main() {
     testTextureOpacitySamplerRejectsUnknownFilters();
     testTextureOpacitySamplerRejectsBoundSamplerObjects();
     testTextureOpacitySamplerRejectsUnknownOrEnabledAnisotropy();
-    std::cout << "Render platform-neutral tests passed (172 cases).\n";
+    testExactOverlapShaderBlendAcceptsCanonicalStraightAlpha();
+    testExactOverlapShaderBlendAcceptsPremultipliedAlpha();
+    testExactOverlapShaderBlendAcceptsBlendDisabled();
+    testExactOverlapShaderBlendRejectsNonCanonicalProgram();
+    testExactOverlapShaderBlendRejectsMaskedChannels();
+    testExactOverlapShaderBlendRejectsUnknownFactorsAndEquations();
+    testExactOverlapClipAcceptsOnlyKnownUnclipped2DState();
+    testExactOverlapClipRejectsEveryUnknownOrActiveBarrier();
+    testExactOverlapBatchStateRegistryRequiresExactIdentityAndFrame();
+    testExactOverlapBatchStateRegistryRejectsRepeatedDrawInOneFrame();
+    testExactOverlapBatchStateRegistryRejectsInvalidAndClearedSnapshots();
+    std::cout << "Render platform-neutral tests passed (183 cases).\n";
     return 0;
 }

@@ -1,5 +1,14 @@
 # Render
 
+## v0.10.60-beta.1 — prueba por batch del estado de render (fase 4)
+
+- Captura estado inmediatamente después del draw nativo y solo durante CAPTURA explícita.
+- Solo acepta el programa stock PositionTextureColor activo, escritura RGBA completa y blending desactivado o ADD con factores que anulan el destino cuando alpha fuente es 1.
+- La prueba de clipping exige padres inspeccionados sin grid y stencil, scissor, depth, alpha-to-coverage, sample coverage, alpha-test y color logic op desactivados.
+- Asocia la prueba a identidad de batch/atlas/textura, buffers, contexto GL y frame exacto; draws duplicados del mismo batch invalidan la prueba.
+- 11 pruebas host nuevas; 183 totales. Ruta nativa intacta, sin culling ni promesa de FPS. Validación en dispositivo pendiente.
+
+
 ## v0.10.59-beta.1 — asociación segura de alpha de textura (fase 3)
 
 - Captura máscaras solo desde CCTexture2D::initWithImage si CCImage tiene alpha, 8 bits por componente, textura RGBA8888 y dimensiones/UV máximas exactas.

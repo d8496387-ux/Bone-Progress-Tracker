@@ -530,3 +530,12 @@ La primera ejecución Actions `50531667830` se detuvo en la validación porque l
 - Paquete combinado: `Render-v0.10.59-beta.1-GD2.2091-Android-Windows.geode`, SHA-256 `594c95269f2f7230fbd619c2ca998e433c1e65da871df4eedb243740279c8bff`.
 - Los manifiestos internos declaran solo Android/Windows. Se verificaron los miembros comprimidos Zstandard por descompresión, tamaños y CRC; Android es ELF AArch64 y Windows PE x86_64. No hay dylib iOS ni declaración `gd.ios`.
 - La compilación CI no sustituye las pruebas de carga, vida útil y comportamiento en dispositivos reales. El incidente SIGILL Android sigue abierto hasta una retest del dispositivo afectado.
+
+
+## 2026-12-22 — fase 4: auditoría de estado por batch
+
+- SDK Geode 6.1.0 revisado para CCNode shader/grid, CCGLProgram y CCClippingNode; implementación de clipping consultada para identificar stencil/scissor y alpha-test del stencil.
+- La captura usa solo el estado del draw nativo del mismo batch/frame. Sin grid y sin tests stencil/scissor/depth, coverage, alpha-test y color logic op es una condición conservadora, no equivalencia general para clipping activo.
+- La regla de blending se limita a ADD y factores que, con source alpha 1 probado por vertex/texture alpha, anulan el destino en RGB y alpha. Estados desconocidos fallan cerrado.
+- Snapshot no reutilizable entre frames; segunda llamada del mismo batch en el frame invalida el resultado.
+- v0.10.60-beta.1; CI, paquetes y pruebas físicas pendientes de verificación.

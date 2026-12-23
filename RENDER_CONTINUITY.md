@@ -1,13 +1,13 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-22 (America/Bogota) — v0.10.59-beta.1; phase 3 texture identity and sampler proof
+Last updated: 2026-12-22 (America/Bogota) — v0.10.60-beta.1; phase 4 per-batch state proof
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
 > **AVISO OBLIGATORIO:** also read `RENDER_AUDIT_2026-12-18.md` before touching versions, assets, packaging, installation, or testing. A ZIP-valid archive can still contain a Geode-invalid version tag or a corrupt PNG chunk.
 
 
-## Current incident status — v0.10.59-beta.1 (2026-12-22)
+## Current incident status — v0.10.60-beta.1 (2026-12-22)
 
 - User supplied an Android 13 / arm64-v8a SIGILL crash whose stack terminates inside `cocos2d::CCTextureAtlas::~CCTextureAtlas()`. Treat this as the failing frame, not definitive proof of root cause.
 - Experimental hotfix on `render-v0.10.54-experiment`: removes Render's `CCTextureAtlas` detours and atlas dirty-range cache; suspends custom atlas filtering/compute/partial upload, clean-subtree batch path, and custom Move/Rotate processing. Native Cocos atlas and native Geometry Dash Move/Rotate routines are restored. Particle/glow/ShaderLayer controls remain.
@@ -15,7 +15,7 @@ This file is the persistent project handoff. At the beginning of every Render ta
 - Phase 2 added the RGBA8 opacity-mask helper. Phase 3 captures masks only from eligible `CCTexture2D::initWithImage` sources and associates them through a bounded non-owning registry keyed by object address, monotonic `CCObject::m_uID`, GL texture name, dimensions and pixel format. No texture is retained and no destructor is hooked.
 - `CCImage::getDataLen()` is forbidden as an RGBA byte count: Cocos returns width × height pixels. The runtime derives width × height × 4 only after verifying alpha, 8-bpc, RGBA8888 and matching texture dimensions.
 - The live sampler is checked during explicit diagnostics and must prove nearest/linear filters, clamp-to-edge wrapping, no mipmaps, no bound sampler object and anisotropy ≤ 1. Unknown GL state fails closed.
-- Phase 3 only populates texture-alpha evidence for overlap candidates. Shader/blend, clipping and frame stability remain false; `safeHiddenQuads` remains zero and no draw is skipped.
+- Phase 4 captures shader/blend, clipping and same-frame evidence immediately after each original `CCSpriteBatchNode::draw()`, only during explicit hidden-gameplay CAPTURA. Shader proof accepts only the canonical stock PositionTextureColor program with full RGBA writes and either blending disabled or ADD plus source/destination factors that overwrite the destination for source alpha 1. Clipping proof requires a fully inspected parent chain without grid and stencil/scissor/depth, sample coverage, alpha-test and color logic op disabled. State is keyed by context, object IDs, atlas/texture and buffer identities, and frame serial; repeated draws of one batch in a frame fail closed. `stableForFrame` is not reusable next frame and does not authorize culling. Native rendering and atlas hooks remain unchanged; device validation is pending.
 - v0.10.59 packages target Android ARM64 + Windows x64 only. Geode 6/GD 2.2091 and legacy Geode 5/GD 2.2081 packages include both binaries; iOS is omitted from gd metadata because no iOS binary is shipped. CI and package verification passed.
 - Keep production branch `render` untouched. Do not re-enable atlas hooks, partial uploads, custom batch paths or custom Move/Rotate until the affected Android device is retested. Do not claim the destructor was the root cause without a reproducible A/B.
 
@@ -129,6 +129,8 @@ After a verified delivery, ask the user to confirm the installed mod version in 
 Do not ask the user to repeat environment details already recorded here. Keep explanations in Spanish unless the user changes language. Be direct, distinguish compile success from device testing, and never claim unconfirmed results.
 
 ## 9. Change log
+
+- 2026-12-22: v0.10.60-beta.1 phase 4: same-frame per-batch shader/blend and clipping proof, identity registry, repeat-draw rejection. Captured after native draw only during explicit CAPTURA. 11 host tests added (183 total); CI/build/package pending.
 
 - 2026-12-21: v0.10.45-beta.1: research across Bismuth developer posts/repository, Level Shaders Fix and Better Visuals. Bismuth's synthetic results are not transferable FPS guarantees; its Windows/OpenGL 4.3 architecture is not a direct Android GLES port and its license disallows distributing AI-modified binaries. Render aggregates native Move/Rotate call timings per capture window (average, peak, count) with CpuPhaseWindow; native methods still run once, unchanged. Diagnostic-only improvement. First CI attempt exposed a stale validator check for the removed last-call scalars; updated validator to require new window accumulation, reset and hidden-capture guard. Runtime behavior unchanged by this validator correction; CI retry pending.
 

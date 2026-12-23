@@ -1,5 +1,14 @@
 ## v0.10.59-beta.1 — asociación segura de alpha de textura (fase 3)
 
+## v0.10.60-beta.1 — prueba por batch de shader/blend y clipping
+
+- Captura GL state tras el draw nativo: programa stock activo, blending y máscara RGBA.
+- Acepta solo blending ADD con factores compatibles con alpha fuente 1 o blending desactivado.
+- Bloquea clipping si hay grid, stencil, scissor, depth, cobertura, alpha-test, color logic op o padres no verificables.
+- Snapshot ligado a batch/atlas/textura/VBO/contexto y frame; doble draw invalida el resultado.
+- 11 pruebas host nuevas; 183 totales. Sin cambios a la ruta nativa ni culling; FPS real pendiente de A/B.
+
+
 - Añade caché LRU no propietaria de 16 máscaras RGBA8, keyed por dirección, ID Cocos, nombre GL, dimensiones y formato; no retiene objetos ni engancha destructores.
 - Captura solo CCImage con alpha + 8 bpc que produce RGBA8888 y UV sin padding. Invalida entradas al reinitializar datos/PVR/ETC o liberar textura GL.
 - Verifica el sampler real: filtros nearest/linear, clamp-to-edge, sin mipmaps, sampler objects no enlazados y anisotropía 1.
