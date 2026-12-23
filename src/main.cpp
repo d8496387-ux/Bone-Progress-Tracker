@@ -845,6 +845,8 @@ bool isDefaultDrawDivideFramebufferBound() {
 
 
 #if !defined(__APPLE__)
+bool isDefaultDrawDivideFramebufferBound();
+
 constexpr GLenum kSceneResolutionFramebuffer = static_cast<GLenum>(0x8D40u);
 constexpr GLenum kSceneResolutionFramebufferBinding = static_cast<GLenum>(0x8CA6u);
 constexpr GLenum kSceneResolutionFramebufferComplete = static_cast<GLenum>(0x8CD5u);
