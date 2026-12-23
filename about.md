@@ -1,6 +1,12 @@
-Render v0.10.67-beta.1: reutilización acotada del render target validado entre recreaciones de PlayLayer al salir y volver a entrar a un nivel. Conserva un único framebuffer mientras el contexto OpenGL siga vigente; libera el recurso al detectar fallos o cambio de contexto. No altera geometría, físicas ni orden de dibujo.
-
 # Render
+
+## v0.10.67-beta.1 — caché de recursos gráficos entre sesiones
+
+- Conserva un render target validado al salir del nivel y volver a entrar, siempre que el contexto OpenGL permanezca igual.
+- Descarta el target secundario para limitar memoria retenida.
+- Libera recursos de forma segura ante fallos o cambios de contexto.
+- Esta caché aplica a recreaciones de PlayLayer; no acelera el botón de reinicio tras morir.
+- No modifica objetos, geometría, físicas, triggers ni orden Z.
 
 ## v0.10.65-beta.1 — resolución global desde 20 %
 
