@@ -6,9 +6,9 @@
   },
   "id": "damian.render",
   "name": "Render",
-  "version": "v0.10.62-beta.1",
+  "version": "v0.10.63-beta.1",
   "developer": "Damian",
-  "description": "Optimizador de Geometry Dash. Incluye perfiles Draw Divide de 30 a 480 FPS, acceso desde pausa y análisis conservador de renderizado.",
+  "description": "Optimizador de Geometry Dash con resolución global dinámica de escena, perfiles Draw Divide y control de carga gráfica.",
   "links": {
     "source": "https://github.com/d8496387-ux/Bone-Progress-Tracker"
   },
@@ -109,7 +109,7 @@
     },
     "performance-mode": {
       "name": "Prioridad de rendimiento",
-      "description": "Estabilidad sin caídas conserva la calidad y reduce gradualmente la carga si los FPS caen de forma sostenida. Máxima potencia ajusta partículas, ShaderLayer y glow transparente; el filtrado de quads del atlas permanece suspendido temporalmente en beta.2. Puede sacrificar calidad visual.",
+      "description": "Estabilidad sin caídas conserva la calidad y reduce gradualmente la carga si los FPS caen de forma sostenida. Máxima potencia activa límites de partículas, glow, ShaderLayer y resolución global de escena, con ajuste dinámico y restauración nativa si falla el render target. Puede reducir la nitidez.",
       "type": "string",
       "default": "Estabilidad sin caídas",
       "one-of": [
@@ -292,6 +292,31 @@
       "description": "Temporalmente suspendido en beta.2 durante la investigación de estabilidad Android; se conserva el ajuste, pero se usa la ruta nativa.",
       "type": "bool",
       "default": false
+    },
+    "scene-resolution-enabled": {
+      "name": "Resolución global de escena",
+      "description": "Renderiza la escena completa del nivel en una textura reducida. Se activa manualmente o automáticamente en Máxima potencia; puede reducir nitidez. Si falla la textura o el framebuffer, vuelve al dibujo nativo.",
+      "type": "bool",
+      "default": false
+    },
+    "scene-resolution-scale": {
+      "name": "Escala de resolución global",
+      "description": "Porcentaje de resolución interna de la escena. 80 usa aproximadamente el 64% de los píxeles; 50 usa el 25%. El objetivo se adapta si el render pierde rendimiento.",
+      "type": "int",
+      "default": 80,
+      "min": 50,
+      "max": 100,
+      "control": {
+        "slider": true,
+        "slider-step": 5,
+        "input": true
+      }
+    },
+    "scene-resolution-adaptive": {
+      "name": "Ajuste dinámico de resolución global",
+      "description": "Baja 10 puntos tras varios fotogramas lentos y recupera 5 puntos después de estabilidad sostenida. No cambia la simulación ni el input.",
+      "type": "bool",
+      "default": true
     }
   }
 }
