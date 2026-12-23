@@ -1,3 +1,5 @@
+Render v0.10.67-beta.1: reutilización acotada del render target validado entre reinicios de niveles. Conserva un único framebuffer mientras el contexto OpenGL siga vigente; libera el recurso al detectar fallos o cambio de contexto. No altera geometría, físicas ni orden de dibujo.
+
 # Render
 
 ## v0.10.65-beta.1 — resolución global desde 20 %
