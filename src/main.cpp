@@ -1013,7 +1013,11 @@ bool ensureSceneResolutionTarget(CCDirector* director, int percent) {
 }
 
 bool beginSceneResolutionPass(CCDirector* director, CCNode* scene) {
-    if (!g_sceneResolutionVisitEnabled || !scene || !scene->isVisible()
+    // PauseLayer is part of PlayLayer's scene tree. Rendering the whole root
+    // into the reduced-resolution target also scales the pause UI and can make
+    // its controls appear oversized. Keep the complete scene native while paused.
+    if (g_pauseMenuActive || g_gameplayPaused
+        || !g_sceneResolutionVisitEnabled || !scene || !scene->isVisible()
         || scene->getGrid() != nullptr
         || typeinfo_cast<CCTransitionScene*>(scene)
         || !ensureSceneResolutionTarget(director, g_sceneResolutionPercent)) {
