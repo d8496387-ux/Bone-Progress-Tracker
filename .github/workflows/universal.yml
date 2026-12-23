@@ -2,7 +2,7 @@ name: Build Render Universal (Geode 5 + Geode 6)
 
 on:
   push:
-    branches: [render, render-v0.10.53-experiment, render-v0.10.54-experiment, render-v0.10.57-object-analysis]
+    branches: [render, render-v0.10.53-experiment, render-v0.10.54-experiment, render-v0.10.57-object-analysis, render-v0.10.57-level-optimizer-fusion]
   workflow_dispatch:
 
 permissions:
@@ -81,6 +81,10 @@ jobs:
       - name: Test Geometry Dash save optimizer
         shell: bash
         run: python3 -m unittest discover -s tools -p 'test_optimize_gd_save.py' -v
+
+      - name: Test advanced Render level optimizer
+        shell: bash
+        run: python3 -m unittest discover -s tools -p 'test_optimize_level_render.py' -v
 
       - name: Validate both staged compatibility manifests
         shell: bash
