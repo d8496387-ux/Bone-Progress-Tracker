@@ -1,3 +1,10 @@
+## v0.10.67-beta.1 — Reutilización de recursos entre reinicios
+
+- Conserva un render target validado entre sesiones de PlayLayer cuando el contexto OpenGL permanece igual.
+- Descarta el target spare al salir del nivel para limitar memoria retenida.
+- Libera o abandona de forma segura recursos ante fallos o cambio de contexto.
+- No modifica objetos, geometría, físicas, triggers ni orden Z.
+
 ## v0.10.65-beta.1 — resolución global desde 20 %
 
 - Amplía el control de resolución global de escena a 20–100 % (antes 50–100 %).
