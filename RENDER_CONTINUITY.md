@@ -1,19 +1,22 @@
 # RENDER — CONTINUITY AND WORK RULES
 
-Last updated: 2026-12-22 (America/Bogota) — v0.10.58-beta.1; exact-overlap phase 2 alpha-mask proof primitive
+Last updated: 2026-12-22 (America/Bogota) — v0.10.59-beta.1; phase 3 texture identity and sampler proof
 
 This file is the persistent project handoff. At the beginning of every Render task, read this file and then inspect the live repository. This file is context, not a substitute for checking the current branch, code, workflow, build logs, and artifacts.
 
 > **AVISO OBLIGATORIO:** also read `RENDER_AUDIT_2026-12-18.md` before touching versions, assets, packaging, installation, or testing. A ZIP-valid archive can still contain a Geode-invalid version tag or a corrupt PNG chunk.
 
 
-## Current incident status — v0.10.58-beta.1 (2026-12-22)
+## Current incident status — v0.10.59-beta.1 (2026-12-22)
 
 - User supplied an Android 13 / arm64-v8a SIGILL crash whose stack terminates inside `cocos2d::CCTextureAtlas::~CCTextureAtlas()`. Treat this as the failing frame, not definitive proof of root cause.
 - Experimental hotfix on `render-v0.10.54-experiment`: removes Render's `CCTextureAtlas` detours and atlas dirty-range cache; suspends custom atlas filtering/compute/partial upload, clean-subtree batch path, and custom Move/Rotate processing. Native Cocos atlas and native Geometry Dash Move/Rotate routines are restored. Particle/glow/ShaderLayer controls remain.
-- Isolation baseline: `v0.10.56-beta.2`; diagnostic candidate: `v0.10.57-beta.1`; alpha-proof candidate: `v0.10.58-beta.1`. The crash remains unresolved until the affected Android device is retested.
-- Phase 2 adds a standalone RGBA8 opacity-mask helper and 11 host regressions. It is not connected to texture hooks or draw submission; runtime texture ownership/source lifetime and sampler settings remain unproven.
-- v0.10.58 packages target Android ARM64 + Windows x64 only. Geode 6/GD 2.2091 and legacy Geode 5/GD 2.2081 packages include both binaries; iOS is omitted from gd metadata because no iOS binary is shipped.
+- Isolation baseline: `v0.10.56-beta.2`; diagnostic candidate: `v0.10.57-beta.1`; texture/sampler proof candidate: `v0.10.59-beta.1`. The crash remains unresolved until the affected Android device is retested.
+- Phase 2 added the RGBA8 opacity-mask helper. Phase 3 captures masks only from eligible `CCTexture2D::initWithImage` sources and associates them through a bounded non-owning registry keyed by object address, monotonic `CCObject::m_uID`, GL texture name, dimensions and pixel format. No texture is retained and no destructor is hooked.
+- `CCImage::getDataLen()` is forbidden as an RGBA byte count: Cocos returns width × height pixels. The runtime derives width × height × 4 only after verifying alpha, 8-bpc, RGBA8888 and matching texture dimensions.
+- The live sampler is checked during explicit diagnostics and must prove nearest/linear filters, clamp-to-edge wrapping, no mipmaps, no bound sampler object and anisotropy ≤ 1. Unknown GL state fails closed.
+- Phase 3 only populates texture-alpha evidence for overlap candidates. Shader/blend, clipping and frame stability remain false; `safeHiddenQuads` remains zero and no draw is skipped.
+- v0.10.59 packages target Android ARM64 + Windows x64 only. Geode 6/GD 2.2091 and legacy Geode 5/GD 2.2081 packages include both binaries; iOS is omitted from gd metadata because no iOS binary is shipped. CI and package verification passed.
 - Keep production branch `render` untouched. Do not re-enable atlas hooks, partial uploads, custom batch paths or custom Move/Rotate until the affected Android device is retested. Do not claim the destructor was the root cause without a reproducible A/B.
 
 ## 1. Repository and target environment
