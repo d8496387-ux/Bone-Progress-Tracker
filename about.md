@@ -1,5 +1,13 @@
 # Render
 
+## v0.10.68-beta.1 — optimizaciones runtime de Fase 3
+
+- Reduce capas de glow decorativo redundantes cuando hay cuatro o más objetos No Touch próximos; conserva el objeto principal y los grupos con triggers.
+- Limita la frecuencia de Area Move/Rotate/Scale/Fade/Tint solo si hay varios efectos activos y todos sus grupos están compuestos por decoración No Touch.
+- En ULDM oculta textos 914 largos repetidos en cascada solo cuando son estáticos, No Touch y no pertenecen a grupos; restaura visibilidad al salir del nivel.
+- Limita ciclos Spawn Multi Trigger de delay corto únicamente para grupos No Touch; la primera activación se conserva y los grupos ambiguos siguen la ruta nativa.
+- Añade contadores runtime de cambios aplicados. No representa una medición de FPS ni garantiza una ganancia sin pruebas A/B en dispositivos.
+
 ## v0.10.67-beta.1 — caché de recursos gráficos entre sesiones
 
 - Conserva un render target validado al salir del nivel y volver a entrar, siempre que el contexto OpenGL permanezca igual.
