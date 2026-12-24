@@ -1,3 +1,12 @@
+## v0.10.68-beta.1 — optimizaciones runtime de Fase 3
+
+- Reduce glow decorativo duplicado en clústeres densos de objetos No Touch; conserva el objeto base.
+- Limita actualizaciones Area solo con múltiples efectos y grupos objetivo verificados como decorativos, acumulando el tiempo para conservar la duración visual.
+- En ULDM oculta duplicados largos de Text Object 914 estáticos, No Touch y sin grupos; restaura su visibilidad al salir del nivel.
+- Limita repeticiones de Spawn Multi Trigger solo cuando el grupo objetivo se verifica como decorativo: Balanced ajusta temporalmente delays cortos y ULDM conserva la primera activación.
+- Nunca elimina objetos ni triggers. Los grupos de gameplay, los objetos con hitbox y los casos ambiguos usan la ruta nativa.
+- Añade contadores runtime y cinco pruebas de política. Sin afirmación de FPS hasta medir en dispositivos reales.
+
 ## v0.10.67-beta.1 — Caché acotada entre sesiones de PlayLayer
 
 - Conserva un render target validado al salir del nivel y volver a entrar, cuando el contexto OpenGL permanece igual.

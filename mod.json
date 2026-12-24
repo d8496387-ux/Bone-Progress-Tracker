@@ -6,7 +6,7 @@
     },
     "id": "damian.render",
     "name": "Render",
-    "version": "v0.10.67-beta.1",
+    "version": "v0.10.68-beta.1",
     "developer": "Damian",
     "description": "Optimizador de Geometry Dash con resolución global dinámica de escena, perfiles Draw Divide y control de carga gráfica.",
     "links": {
@@ -315,6 +315,30 @@
         "scene-resolution-adaptive": {
             "name": "Ajuste dinámico de resolución global",
             "description": "Baja 10 puntos tras varios fotogramas lentos y recupera 5 puntos después de estabilidad sostenida. No cambia la simulación ni el input.",
+            "type": "bool",
+            "default": true
+        },
+        "phase3-dense-glow": {
+            "name": "Fase 3: reducir glow decorativo superpuesto",
+            "description": "En grupos de al menos cuatro objetos No Touch dentro de 15 unidades, oculta capas de brillo redundantes y conserva la de mayor área. Nunca oculta el objeto base ni objetos con hitbox.",
+            "type": "bool",
+            "default": true
+        },
+        "phase3-area-throttle": {
+            "name": "Fase 3: limitar Area Triggers decorativos",
+            "description": "Agrupa el tiempo de actualización de Area Move/Rotate/Scale/Fade/Tint solo cuando hay al menos dos efectos activos y todos sus grupos contienen exclusivamente objetos No Touch que no son triggers. Balanced: hasta 45 Hz; ULDM: hasta 30 Hz. Conserva el tiempo acumulado y deja intactos los grupos ambiguos.",
+            "type": "bool",
+            "default": true
+        },
+        "phase3-text-cascade": {
+            "name": "Fase 3: simplificar cascadas de texto",
+            "description": "Solo en ULDM, oculta duplicados de Text Object 914 de 12 a 512 caracteres si están estáticos, No Touch, sin grupos y a 24 unidades o menos del mismo texto. Restaura su visibilidad al salir del nivel.",
+            "type": "bool",
+            "default": true
+        },
+        "phase3-spawn-throttle": {
+            "name": "Fase 3: limitar Spawn Loops decorativos",
+            "description": "Solo actúa sobre Spawn Multi Trigger con delay <= 0.05 s cuyos grupos objetivo se verifican como No Touch y sin triggers. Balanced eleva temporalmente el delay a 0.08 s; ULDM limita repeticiones a una cada 0.25 s después de la primera. No elimina ni modifica triggers de gameplay.",
             "type": "bool",
             "default": true
         }

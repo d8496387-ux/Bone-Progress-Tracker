@@ -24,6 +24,8 @@
 #include <Geode/cocos/layers_scenes_transitions_nodes/CCTransition.h>
 #include <Geode/cocos/CCCamera.h>
 #include <Geode/modify/PauseLayer.hpp>
+#include <Geode/modify/SpawnTriggerGameObject.hpp>
+#include <Geode/binding/TextGameObject.hpp>
 #include <Geode/modify/CCDirector.hpp>
 #include <Geode/modify/CCNode.hpp>
 #include <Geode/modify/CCLabelBMFont.hpp>
@@ -69,7 +71,9 @@
 #include <string>
 #include <thread>
 #include <utility>
+#include <unordered_map>
 #include "renderer/RenderCore.hpp"
+#include "renderer/Phase3RuntimePolicy.hpp"
 #include "renderer/ExactOverlapDiagnostics.hpp"
 #include "renderer/ExactOverlapBatchState.hpp"
 #include "renderer/TextureOpacityRegistry.hpp"
@@ -135,6 +139,10 @@ bool g_ultraLowDetailSkippedPlatformer = false;
 bool g_cachedParticlesDisabled = false;
 bool g_cachedLimitParticles = true;
 bool g_cachedReduceObjectGlow = false;
+bool g_cachedPhase3DenseGlow = false;
+bool g_cachedPhase3AreaThrottle = false;
+bool g_cachedPhase3TextCascade = false;
+bool g_cachedPhase3SpawnThrottle = false;
 unsigned int g_cachedParticleCap = 64;
 std::uint8_t g_cachedParticleInterval = 1;
 bool g_cachedShaderRtEnabled = false;
@@ -477,6 +485,14 @@ CCLabelBMFont* g_performanceGraphCaptureLabel = nullptr;
 CCNode* g_performanceGraphOwner = nullptr;
 std::vector<std::pair<GameObject*, bool>> g_originalObjectGlowVisibility;
 std::uint32_t g_optimizedObjectGlowCount = 0;
+std::vector<std::pair<GameObject*, bool>> g_phase3OriginalTextVisibility;
+rendercore::Phase3AreaThrottle g_phase3AreaThrottle{};
+std::unordered_map<SpawnTriggerGameObject*, std::chrono::steady_clock::time_point> g_phase3SpawnLastActivation;
+std::uint32_t g_phase3DenseGlowsHidden = 0;
+std::uint32_t g_phase3TextObjectsHidden = 0;
+std::uint32_t g_phase3AreaCallsDeferred = 0;
+std::uint32_t g_phase3SpawnCallsSuppressed = 0;
+std::uint32_t g_phase3SpawnDelaysAdjusted = 0;
 void updatePerformanceGraph();
 void dismissFpsExtremesOverlay();
 void updateEmergencyDecorationRelief(bool enabled);
@@ -1490,6 +1506,10 @@ void refreshRuntimeSettings() {
         g_emergencyParticleReliefEnabled = false;
         g_cachedLimitParticles = g_ultraLowDetailActive;
         g_cachedReduceObjectGlow = false;
+        g_cachedPhase3DenseGlow = false;
+        g_cachedPhase3AreaThrottle = false;
+        g_cachedPhase3TextCascade = false;
+        g_cachedPhase3SpawnThrottle = false;
         g_cachedParticleCap = g_ultraLowDetailActive ? 8u : 64u;
         g_cachedParticleInterval = g_ultraLowDetailActive ? 4u : 1u;
         g_cachedShaderRtEnabled = false;
@@ -1528,6 +1548,11 @@ void refreshRuntimeSettings() {
     g_cachedReduceObjectGlow =
         mod->getSettingValue<bool>("reduce-object-glow")
         && mod->getSettingValue<int64_t>("glow-object-limit") > 0;
+    g_cachedPhase3DenseGlow = mod->getSettingValue<bool>("phase3-dense-glow");
+    g_cachedPhase3AreaThrottle = mod->getSettingValue<bool>("phase3-area-throttle");
+    g_cachedPhase3TextCascade = g_ultraLowDetailActive
+        && mod->getSettingValue<bool>("phase3-text-cascade");
+    g_cachedPhase3SpawnThrottle = mod->getSettingValue<bool>("phase3-spawn-throttle");
     g_cachedLimitParticles =
         g_ultraLowDetailActive || mod->getSettingValue<bool>("limit-particles");
     g_cachedParticleCap = g_ultraLowDetailActive ? 8u : effectiveParticleCap();
@@ -3708,6 +3733,115 @@ void restoreObjectGlowReduction() {
     }
     g_originalObjectGlowVisibility.clear();
     g_optimizedObjectGlowCount = 0;
+}
+
+
+void restorePhase3TextVisibility() {
+    for (auto const& entry : g_phase3OriginalTextVisibility) {
+        if (entry.first) entry.first->setVisible(entry.second);
+    }
+    g_phase3OriginalTextVisibility.clear();
+}
+
+bool isPhase3PureDecorativeGroup(GJBaseGameLayer* layer, int groupID) {
+    if (!layer || groupID <= 0) return false;
+    auto* group = layer->getGroup(groupID);
+    if (!group) return false;
+    auto const count = group->count();
+    if (count == 0 || count > 4096) return false;
+    for (unsigned int i = 0; i < count; ++i) {
+        auto* object = static_cast<GameObject*>(group->objectAtIndex(i));
+        if (!object || !object->m_isNoTouch || object->m_isTrigger
+            || object->m_isStartPos) return false;
+    }
+    return true;
+}
+
+void applyPhase3DenseGlowReduction(PlayLayer* layer) {
+    if (!g_cachedPhase3DenseGlow || !layer || !layer->m_objects) return;
+    std::vector<GameObject*> candidates;
+    std::vector<rendercore::Phase3GlowSample> samples;
+    auto const count = layer->m_objects->count();
+    candidates.reserve(std::min<unsigned int>(count, 4096));
+    samples.reserve(std::min<unsigned int>(count, 4096));
+    for (unsigned int i = 0; i < count; ++i) {
+        auto* object = static_cast<GameObject*>(layer->m_objects->objectAtIndex(i));
+        if (!object || !object->m_isNoTouch || object->m_isTrigger
+            || object->m_isStartPos || !object->isVisible()
+            || !object->m_glowSprite || !object->m_glowSprite->isVisible()) continue;
+        auto* glow = object->m_glowSprite;
+        auto const size = glow->getContentSize();
+        if (!finiteSize(size)) continue;
+        auto const origin = glow->convertToWorldSpace({0.f, 0.f});
+        double const area = static_cast<double>(size.width) * size.height;
+        if (!std::isfinite(origin.x) || !std::isfinite(origin.y)
+            || !std::isfinite(area) || area <= 0.0) continue;
+        candidates.push_back(object);
+        samples.push_back({origin.x, origin.y, area});
+    }
+    auto const mask = rendercore::phase3DenseGlowSuppressionMask(samples, 15.0, 4);
+    constexpr std::size_t kPhase3MaxDenseGlowChanges = 256;
+    std::size_t changed = 0;
+    for (std::size_t i = 0; i < mask.size(); ++i) {
+        if (!mask[i] || changed >= kPhase3MaxDenseGlowChanges) continue;
+        auto* object = candidates[i];
+        if (!object || !object->m_glowSprite || !object->m_glowSprite->isVisible()) continue;
+        g_originalObjectGlowVisibility.emplace_back(object, true);
+        object->m_glowSprite->setVisible(false);
+        ++changed;
+        if (g_phase3DenseGlowsHidden != std::numeric_limits<std::uint32_t>::max())
+            ++g_phase3DenseGlowsHidden;
+        if (g_optimizedObjectGlowCount != std::numeric_limits<std::uint32_t>::max())
+            ++g_optimizedObjectGlowCount;
+    }
+}
+
+void applyPhase3TextCascadeReduction(PlayLayer* layer) {
+    if (!g_cachedPhase3TextCascade || !g_ultraLowDetailActive
+        || !layer || !layer->m_objects) return;
+    std::unordered_map<std::string, std::vector<CCPoint>> firstPositions;
+    auto const count = layer->m_objects->count();
+    firstPositions.reserve(std::min<unsigned int>(count, 1024));
+    for (unsigned int i = 0; i < count; ++i) {
+        auto* object = static_cast<GameObject*>(layer->m_objects->objectAtIndex(i));
+        if (!object || object->m_objectID != 914 || !object->m_isNoTouch
+            || object->m_isTrigger || object->m_isStartPos
+            || object->m_groupCount != 0 || object->m_linkedGroup != 0
+            || !object->isVisible()) continue;
+        auto* textObject = static_cast<TextGameObject*>(object);
+        auto const* rawText = textObject->m_text.c_str();
+        if (!rawText) continue;
+        std::string text(rawText);
+        if (text.size() < 12 || text.size() > 512) continue;
+        auto const position = object->getPosition();
+        auto& positions = firstPositions[text];
+        bool duplicate = false;
+        for (auto const& prior : positions) {
+            double const dx = static_cast<double>(position.x - prior.x);
+            double const dy = static_cast<double>(position.y - prior.y);
+            if (dx * dx + dy * dy <= 24.0 * 24.0) { duplicate = true; break; }
+        }
+        if (duplicate) {
+            g_phase3OriginalTextVisibility.emplace_back(object, true);
+            object->setVisible(false);
+            if (g_phase3TextObjectsHidden != std::numeric_limits<std::uint32_t>::max())
+                ++g_phase3TextObjectsHidden;
+        }
+        else positions.push_back(position);
+    }
+}
+
+template <typename EffectContainer>
+bool phase3AreaEffectsAreDecorative(
+    GJBaseGameLayer* layer, EffectContainer const* effects
+) {
+    if (!layer || !effects || effects->size() < 2) return false;
+    for (auto const& effect : *effects) {
+        auto* object = effect.m_gameObject;
+        if (!object || object->m_objectID < 3006 || object->m_objectID > 3010
+            || !isPhase3PureDecorativeGroup(layer, object->m_targetGroupID)) return false;
+    }
+    return true;
 }
 
 void applyObjectGlowReduction(PlayLayer* layer, std::size_t budgetOverride = 0) {
@@ -5944,6 +6078,56 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
     }
 };
 
+
+class $modify(RenderPhase3SpawnTrigger, SpawnTriggerGameObject) {
+#if GEODE_COMP_GD_VERSION >= 22090
+    void triggerObject(
+        GJBaseGameLayer* layer, int uniqueID, std::vector<int> const* remapKeys
+    ) {
+#else
+    void triggerObject(
+        GJBaseGameLayer* layer, int uniqueID, gd::vector<int> const* remapKeys
+    ) {
+#endif
+        bool const eligible = g_cachedPhase3SpawnThrottle
+            && PlayLayer::get()
+            && layer == static_cast<GJBaseGameLayer*>(PlayLayer::get())
+            && layer && !layer->m_isEditor && m_isMultiTriggered
+            && std::isfinite(m_spawnDelay) && m_spawnDelay >= 0.f
+            && m_spawnDelay <= 0.05f && std::isfinite(m_delayRange)
+            && std::fabs(m_delayRange) <= 0.0001f
+            && isPhase3PureDecorativeGroup(layer, m_targetGroupID);
+        if (!eligible) {
+            SpawnTriggerGameObject::triggerObject(layer, uniqueID, remapKeys);
+            return;
+        }
+        if (g_ultraLowDetailActive) {
+            auto const now = std::chrono::steady_clock::now();
+            auto const found = g_phase3SpawnLastActivation.find(this);
+            if (found != g_phase3SpawnLastActivation.end()) {
+                auto const elapsed = std::chrono::duration<double>(now - found->second).count();
+                if (rendercore::phase3ShouldSuppressSpawnRepeat(elapsed, 0.25)) {
+                    if (g_phase3SpawnCallsSuppressed != std::numeric_limits<std::uint32_t>::max())
+                        ++g_phase3SpawnCallsSuppressed;
+                    return;
+                }
+            }
+            g_phase3SpawnLastActivation[this] = now;
+            SpawnTriggerGameObject::triggerObject(layer, uniqueID, remapKeys);
+            return;
+        }
+        float const originalDelay = m_spawnDelay;
+        float const adjustedDelay = rendercore::phase3AdjustedSpawnDelay(originalDelay);
+        if (adjustedDelay > originalDelay) {
+            m_spawnDelay = adjustedDelay;
+            if (g_phase3SpawnDelaysAdjusted != std::numeric_limits<std::uint32_t>::max())
+                ++g_phase3SpawnDelaysAdjusted;
+        }
+        SpawnTriggerGameObject::triggerObject(layer, uniqueID, remapKeys);
+        m_spawnDelay = originalDelay;
+    }
+};
+
 class $modify(RenderLabelFastPath, CCLabelBMFont) {
     void setString(char const* newString) {
         if (newString) {
@@ -6105,6 +6289,14 @@ class $modify(RenderPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
 #endif
         restoreObjectGlowReduction();
+        restorePhase3TextVisibility();
+        g_phase3AreaThrottle.reset();
+        g_phase3SpawnLastActivation.clear();
+        g_phase3DenseGlowsHidden = 0;
+        g_phase3TextObjectsHidden = 0;
+        g_phase3AreaCallsDeferred = 0;
+        g_phase3SpawnCallsSuppressed = 0;
+        g_phase3SpawnDelaysAdjusted = 0;
 #if !defined(__APPLE__)
         // Reuse the previous level's target when its GL context is still valid.
         if (g_sceneResolutionFaulted
@@ -6232,9 +6424,9 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_batchOrderDiagnostics = {};
         closePerformanceGraph();
 
-        if (Mod::get()->getSettingValue<bool>("reduce-object-glow")) {
-            applyObjectGlowReduction(this);
-        }
+        if (g_cachedReduceObjectGlow) applyObjectGlowReduction(this);
+        applyPhase3DenseGlowReduction(this);
+        applyPhase3TextCascadeReduction(this);
 
         auto const now = std::chrono::steady_clock::now();
         g_levelStartedAt = now;
@@ -6307,6 +6499,16 @@ class $modify(RenderPlayLayer, PlayLayer) {
     }
 
     void onExit() {
+        log::info(
+            "Render Phase 3 runtime: dense glow hidden={}, duplicate long Text 914 hidden={}, "
+            "decorative Area updates deferred={}, decorative Spawn repeats suppressed={}, Spawn delays raised={}",
+            g_phase3DenseGlowsHidden, g_phase3TextObjectsHidden,
+            g_phase3AreaCallsDeferred, g_phase3SpawnCallsSuppressed,
+            g_phase3SpawnDelaysAdjusted
+        );
+        restorePhase3TextVisibility();
+        g_phase3SpawnLastActivation.clear();
+        g_phase3AreaThrottle.reset();
         g_performanceCaptureEnabled = false;
 #if !defined(__APPLE__)
         g_batchQuadFilterCache.fill({});
@@ -6409,6 +6611,17 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
         GJAreaActionType type, float dt, bool visibleFrame
     ) {
 #endif
+        if (g_cachedPhase3AreaThrottle && phase3AreaEffectsAreDecorative(this, effects)) {
+            float combinedDt = dt;
+            auto const actionIndex = static_cast<std::size_t>(type);
+            float const targetHz = g_ultraLowDetailActive ? 30.f : 45.f;
+            if (g_phase3AreaThrottle.shouldDefer(actionIndex, dt, targetHz, combinedDt)) {
+                if (g_phase3AreaCallsDeferred != std::numeric_limits<std::uint32_t>::max())
+                    ++g_phase3AreaCallsDeferred;
+                return;
+            }
+            dt = combinedDt;
+        }
         if (g_visibilityBreakdownDepth == 0) {
             GJBaseGameLayer::processAreaEffects(effects, type, dt, visibleFrame);
             return;
