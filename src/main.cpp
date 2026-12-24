@@ -3844,6 +3844,28 @@ bool phase3AreaEffectsAreDecorative(
     return true;
 }
 
+template <typename EffectContainer>
+std::uint64_t phase3AreaEffectsIdentity(EffectContainer const* effects) noexcept {
+    if (!effects || effects->size() < 2) return 0;
+    constexpr std::uint64_t kFnvOffset = 14695981039346656037ull;
+    constexpr std::uint64_t kFnvPrime = 1099511628211ull;
+    std::uint64_t hash = kFnvOffset;
+    hash ^= static_cast<std::uint64_t>(effects->size());
+    hash *= kFnvPrime;
+    for (auto const& effect : *effects) {
+        auto* object = effect.m_gameObject;
+        hash ^= static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(object));
+        hash *= kFnvPrime;
+        if (object) {
+            hash ^= static_cast<std::uint64_t>(static_cast<std::uint32_t>(object->m_objectID));
+            hash *= kFnvPrime;
+            hash ^= static_cast<std::uint64_t>(static_cast<std::uint32_t>(object->m_targetGroupID));
+            hash *= kFnvPrime;
+        }
+    }
+    return hash ? hash : 1ull;
+}
+
 void applyObjectGlowReduction(PlayLayer* layer, std::size_t budgetOverride = 0) {
     constexpr std::size_t kMaxOptimizedGlowObjects = 64;
     struct GlowCandidate {
@@ -6096,6 +6118,9 @@ class $modify(RenderPhase3SpawnTrigger, SpawnTriggerGameObject) {
             && std::isfinite(m_spawnDelay) && m_spawnDelay >= 0.f
             && m_spawnDelay <= 0.05f && std::isfinite(m_delayRange)
             && std::fabs(m_delayRange) <= 0.0001f
+            // Group remapping can redirect this trigger to gameplay objects.
+            // Any remap therefore disables the optimization.
+            && (!remapKeys || remapKeys->size() == 0)
             && isPhase3PureDecorativeGroup(layer, m_targetGroupID);
         if (!eligible) {
             SpawnTriggerGameObject::triggerObject(layer, uniqueID, remapKeys);
@@ -6611,16 +6636,23 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
         GJAreaActionType type, float dt, bool visibleFrame
     ) {
 #endif
+        auto const actionIndex = static_cast<std::size_t>(type);
         if (g_cachedPhase3AreaThrottle && phase3AreaEffectsAreDecorative(this, effects)) {
             float combinedDt = dt;
-            auto const actionIndex = static_cast<std::size_t>(type);
             float const targetHz = g_ultraLowDetailActive ? 30.f : 45.f;
-            if (g_phase3AreaThrottle.shouldDefer(actionIndex, dt, targetHz, combinedDt)) {
+            auto const contextKey = phase3AreaEffectsIdentity(effects);
+            if (g_phase3AreaThrottle.shouldDefer(
+                    actionIndex, dt, targetHz, combinedDt, contextKey
+                )) {
                 if (g_phase3AreaCallsDeferred != std::numeric_limits<std::uint32_t>::max())
                     ++g_phase3AreaCallsDeferred;
                 return;
             }
             dt = combinedDt;
+        }
+        else {
+            // Drop any pending time when this action is no longer safely eligible.
+            g_phase3AreaThrottle.reset(actionIndex);
         }
         if (g_visibilityBreakdownDepth == 0) {
             GJBaseGameLayer::processAreaEffects(effects, type, dt, visibleFrame);

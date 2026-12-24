@@ -1,3 +1,10 @@
+## v0.10.69-beta.1 — correcciones de estabilidad en Fase 3
+
+- El acumulador de Area Effects ahora separa cada conjunto de efectos por identidad y reinicia el tiempo pendiente al cambiar el conjunto o dejar de ser seguro; evita transferir delta de un grupo decorativo a otro.
+- Spawn Multi Trigger con remapeo de grupos sigue siempre la ruta nativa; el throttle solo se aplica cuando no hay remapeo que pueda redirigirlo a objetos de gameplay.
+- Añade una regresión de prueba para el aislamiento de acumuladores por conjunto de efectos.
+- No elimina objetos ni triggers. Los casos ambiguos siguen la ruta nativa.
+
 ## v0.10.68-beta.1 — optimizaciones runtime de Fase 3
 
 - Reduce glow decorativo duplicado en clústeres densos de objetos No Touch; conserva el objeto base.

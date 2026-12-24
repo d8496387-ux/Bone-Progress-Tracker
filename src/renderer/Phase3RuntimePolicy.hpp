@@ -99,13 +99,21 @@ class Phase3AreaThrottle {
 public:
     static constexpr std::size_t kActionCount = 5;
     bool shouldDefer(std::size_t index, float dt, float targetHz,
-                     float& combinedDt) noexcept {
+                     float& combinedDt, std::uint64_t contextKey) noexcept {
         combinedDt = dt;
-        if (index >= m_accumulated.size() || !std::isfinite(dt) || dt <= 0.f
+        if (index >= m_accumulated.size()) return false;
+        if (!contextKey || !std::isfinite(dt) || dt <= 0.f
             || !std::isfinite(targetHz) || targetHz <= 0.f || targetHz > 240.f) {
-            if (index < m_accumulated.size()) m_accumulated[index] = 0.f;
+            reset(index);
             return false;
         }
+
+        // Never carry elapsed time from one active effect set into another.
+        if (m_contextKeys[index] != contextKey) {
+            m_contextKeys[index] = contextKey;
+            m_accumulated[index] = 0.f;
+        }
+
         auto& accumulated = m_accumulated[index];
         accumulated = std::min(accumulated + dt, 0.25f);
         if (accumulated + 1e-6f < 1.f / targetHz) return true;
@@ -113,9 +121,20 @@ public:
         accumulated = 0.f;
         return false;
     }
-    void reset() noexcept { m_accumulated.fill(0.f); }
+
+    void reset(std::size_t index) noexcept {
+        if (index >= m_accumulated.size()) return;
+        m_accumulated[index] = 0.f;
+        m_contextKeys[index] = 0;
+    }
+
+    void reset() noexcept {
+        m_accumulated.fill(0.f);
+        m_contextKeys.fill(0);
+    }
 private:
     std::array<float, kActionCount> m_accumulated{};
+    std::array<std::uint64_t, kActionCount> m_contextKeys{};
 };
 
 inline float phase3AdjustedSpawnDelay(float delay) noexcept {

@@ -1,3 +1,5 @@
+## v0.10.69-beta.1 — correcciones de estabilidad
+
 # Render
 
 ## v0.10.68-beta.1 — optimizaciones runtime de Fase 3
