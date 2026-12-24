@@ -2,7 +2,7 @@ name: Build Render Universal (Geode 5 + Geode 6)
 
 on:
   push:
-    branches: [render, render-v0.10.53-experiment, render-v0.10.54-experiment, render-v0.10.57-object-analysis, render-v0.10.57-level-optimizer-fusion, render-profiles-v0.11.0, render-phase3-optimizations-v0.12.0]
+    branches: [render, render-v0.10.53-experiment, render-v0.10.54-experiment, render-v0.10.57-object-analysis, render-v0.10.57-level-optimizer-fusion, render-profiles-v0.11.0, render-phase3-optimizations-v0.12.0, render-phase3-cpp-v0.10.68-beta.1]
   workflow_dispatch:
 
 permissions:

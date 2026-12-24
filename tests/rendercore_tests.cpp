@@ -1,4 +1,5 @@
 #include "RenderCore.hpp"
+#include "Phase3RuntimePolicy.hpp"
 #include "ExactOverlapDiagnostics.hpp"
 #include "TextureOpacityProof.hpp"
 #include "TextureOpacityRegistry.hpp"
@@ -2300,6 +2301,63 @@ void testSceneResolutionAdaptiveCanReachTwentyPercentFloor() {
     }
 }
 
+
+void testPhase3DenseGlowKeepsLargestOnly() {
+    std::vector<rendercore::Phase3GlowSample> samples{
+        {0.0, 0.0, 100.0}, {1.0, 1.0, 80.0},
+        {3.0, 2.0, 60.0}, {4.0, 3.0, 40.0}
+    };
+    auto const mask = rendercore::phase3DenseGlowSuppressionMask(samples, 15.0, 4);
+    assert(mask.size() == 4 && !mask[0] && mask[1] && mask[2] && mask[3]);
+}
+void testPhase3DenseGlowFailsOpenForSparseAndInvalidSamples() {
+    std::vector<rendercore::Phase3GlowSample> sparse{
+        {0.0, 0.0, 10.0}, {1.0, 0.0, 9.0}, {2.0, 0.0, 8.0}
+    };
+    auto const sparseMask = rendercore::phase3DenseGlowSuppressionMask(sparse);
+    for (bool value : sparseMask) assert(!value);
+    std::vector<rendercore::Phase3GlowSample> invalid{
+        {0.0, 0.0, 10.0}, {1.0, 0.0, 9.0}, {2.0, 0.0, 8.0},
+        {std::numeric_limits<double>::quiet_NaN(), 0.0, 7.0}
+    };
+    auto const invalidMask = rendercore::phase3DenseGlowSuppressionMask(invalid);
+    for (bool value : invalidMask) assert(!value);
+    std::vector<rendercore::Phase3GlowSample> separated{
+        {0.0, 0.0, 10.0}, {30.0, 0.0, 9.0}, {60.0, 0.0, 8.0}, {90.0, 0.0, 7.0}
+    };
+    auto const separatedMask = rendercore::phase3DenseGlowSuppressionMask(separated);
+    for (bool value : separatedMask) assert(!value);
+}
+void testPhase3AreaThrottleCombinesDeltaAndResets() {
+    rendercore::Phase3AreaThrottle throttle;
+    float combined = 0.f;
+    assert(throttle.shouldDefer(0, 0.01f, 30.f, combined));
+    assert(throttle.shouldDefer(0, 0.01f, 30.f, combined));
+    assert(!throttle.shouldDefer(0, 0.02f, 30.f, combined));
+    assert(combined >= 0.039f);
+    assert(!throttle.shouldDefer(0, 0.01f, 30.f, combined));
+    assert(combined == 0.01f);
+}
+void testPhase3AreaThrottleFailsOpenForInvalidInputs() {
+    rendercore::Phase3AreaThrottle throttle;
+    float combined = 0.f;
+    assert(!throttle.shouldDefer(99, 0.016f, 30.f, combined));
+    assert(combined == 0.016f);
+    assert(!throttle.shouldDefer(0, std::numeric_limits<float>::quiet_NaN(), 30.f, combined));
+    assert(std::isnan(combined));
+    assert(!throttle.shouldDefer(0, 0.01f, 0.f, combined));
+    assert(combined == 0.01f);
+}
+void testPhase3SpawnDelayAndCooldownPolicy() {
+    assert(std::fabs(rendercore::phase3AdjustedSpawnDelay(0.02f) - 0.08f) < 1e-6f);
+    assert(std::fabs(rendercore::phase3AdjustedSpawnDelay(0.05f) - 0.15f) < 1e-6f);
+    assert(rendercore::phase3AdjustedSpawnDelay(0.06f) == 0.06f);
+    assert(rendercore::phase3ShouldSuppressSpawnRepeat(0.10));
+    assert(!rendercore::phase3ShouldSuppressSpawnRepeat(0.25));
+    assert(!rendercore::phase3ShouldSuppressSpawnRepeat(-0.01));
+    assert(!rendercore::phase3ShouldSuppressSpawnRepeat(std::numeric_limits<double>::quiet_NaN()));
+}
+
 int main() {
 
     testCompatibleAdjacentBatchesMerge();
@@ -2498,6 +2556,11 @@ int main() {
     testSceneResolutionAdaptiveOffUsesRequestedScaleImmediately();
     testSceneResolutionNeverDropsBelowFloorOrAboveRequest();
     testSceneResolutionAdaptiveCanReachTwentyPercentFloor();
-    std::cout << "Render platform-neutral tests passed (196 cases).\n";
+    testPhase3DenseGlowKeepsLargestOnly();
+    testPhase3DenseGlowFailsOpenForSparseAndInvalidSamples();
+    testPhase3AreaThrottleCombinesDeltaAndResets();
+    testPhase3AreaThrottleFailsOpenForInvalidInputs();
+    testPhase3SpawnDelayAndCooldownPolicy();
+    std::cout << "Render platform-neutral tests passed (201 cases).\n";
     return 0;
 }
