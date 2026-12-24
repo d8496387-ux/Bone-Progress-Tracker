@@ -6080,9 +6080,15 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
 
 
 class $modify(RenderPhase3SpawnTrigger, SpawnTriggerGameObject) {
+#if GEODE_COMP_GD_VERSION >= 22090
     void triggerObject(
         GJBaseGameLayer* layer, int uniqueID, std::vector<int> const* remapKeys
     ) {
+#else
+    void triggerObject(
+        GJBaseGameLayer* layer, int uniqueID, gd::vector<int> const* remapKeys
+    ) {
+#endif
         bool const eligible = g_cachedPhase3SpawnThrottle
             && PlayLayer::get()
             && layer == static_cast<GJBaseGameLayer*>(PlayLayer::get())
