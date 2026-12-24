@@ -2335,7 +2335,7 @@ void testPhase3AreaThrottleCombinesDeltaAndResets() {
     assert(throttle.shouldDefer(0, 0.01f, 30.f, combined));
     assert(!throttle.shouldDefer(0, 0.02f, 30.f, combined));
     assert(combined >= 0.039f);
-    assert(!throttle.shouldDefer(0, 0.01f, 30.f, combined));
+    assert(throttle.shouldDefer(0, 0.01f, 30.f, combined));
     assert(combined == 0.01f);
 }
 void testPhase3AreaThrottleFailsOpenForInvalidInputs() {
