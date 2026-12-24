@@ -2331,21 +2331,36 @@ void testPhase3DenseGlowFailsOpenForSparseAndInvalidSamples() {
 void testPhase3AreaThrottleCombinesDeltaAndResets() {
     rendercore::Phase3AreaThrottle throttle;
     float combined = 0.f;
-    assert(throttle.shouldDefer(0, 0.01f, 30.f, combined));
-    assert(throttle.shouldDefer(0, 0.01f, 30.f, combined));
-    assert(!throttle.shouldDefer(0, 0.02f, 30.f, combined));
+    assert(throttle.shouldDefer(0, 0.01f, 30.f, combined, 0xA1u));
+    assert(throttle.shouldDefer(0, 0.01f, 30.f, combined, 0xA1u));
+    assert(!throttle.shouldDefer(0, 0.02f, 30.f, combined, 0xA1u));
     assert(combined >= 0.039f);
-    assert(throttle.shouldDefer(0, 0.01f, 30.f, combined));
+    assert(throttle.shouldDefer(0, 0.01f, 30.f, combined, 0xA1u));
     assert(combined == 0.01f);
 }
+void testPhase3AreaThrottleSeparatesEffectContexts() {
+    rendercore::Phase3AreaThrottle throttle;
+    float combined = 0.f;
+    assert(throttle.shouldDefer(0, 0.01f, 30.f, combined, 0xA1u));
+    assert(throttle.shouldDefer(0, 0.01f, 30.f, combined, 0xA1u));
+
+    // A changed set must not inherit the previous set's accumulated delta.
+    assert(throttle.shouldDefer(0, 0.01f, 30.f, combined, 0xB2u));
+    assert(!throttle.shouldDefer(0, 0.03f, 30.f, combined, 0xB2u));
+    assert(combined >= 0.039f && combined <= 0.041f);
+
+    throttle.reset(0);
+    assert(throttle.shouldDefer(0, 0.01f, 30.f, combined, 0xB2u));
+}
+
 void testPhase3AreaThrottleFailsOpenForInvalidInputs() {
     rendercore::Phase3AreaThrottle throttle;
     float combined = 0.f;
-    assert(!throttle.shouldDefer(99, 0.016f, 30.f, combined));
+    assert(!throttle.shouldDefer(99, 0.016f, 30.f, combined, 0xA1u));
     assert(combined == 0.016f);
-    assert(!throttle.shouldDefer(0, std::numeric_limits<float>::quiet_NaN(), 30.f, combined));
+    assert(!throttle.shouldDefer(0, std::numeric_limits<float>::quiet_NaN(), 30.f, combined, 0xA1u));
     assert(std::isnan(combined));
-    assert(!throttle.shouldDefer(0, 0.01f, 0.f, combined));
+    assert(!throttle.shouldDefer(0, 0.01f, 0.f, combined, 0xA1u));
     assert(combined == 0.01f);
 }
 void testPhase3SpawnDelayAndCooldownPolicy() {
@@ -2560,7 +2575,8 @@ int main() {
     testPhase3DenseGlowFailsOpenForSparseAndInvalidSamples();
     testPhase3AreaThrottleCombinesDeltaAndResets();
     testPhase3AreaThrottleFailsOpenForInvalidInputs();
+    testPhase3AreaThrottleSeparatesEffectContexts();
     testPhase3SpawnDelayAndCooldownPolicy();
-    std::cout << "Render platform-neutral tests passed (201 cases).\n";
+    std::cout << "Render platform-neutral tests passed (202 cases).\n";
     return 0;
 }
