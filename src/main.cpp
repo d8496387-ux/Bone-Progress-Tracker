@@ -4777,27 +4777,29 @@ class $modify(RenderDirector, CCDirector) {
             }
         }
         g_replayDrawDivideSnapshot = false;
-        if (!pauseVisualActive && drawDivideActive) {
-            rendercore::DrawDivideFrameContext gateContext{};
-            gateContext.enabled = g_cachedDrawDivideEnabled;
-            gateContext.inGameplay = inGameplay;
-            gateContext.paused = g_pauseMenuActive || g_gameplayPaused || this->isPaused();
-            gateContext.sceneTransitionPending = hasPendingScene;
-            gateContext.interactionCooldown = interactionCooldown;
-            gateContext.forceFullDraw = g_forceFullDrawNext;
-            gateContext.cachedSceneReady = snapshotReady;
-            gateContext.sceneSupportsReplay =
-                runningScene
-                && runningScene->getGrid() == nullptr
-                && !typeinfo_cast<CCTransitionScene*>(runningScene);
-            gateContext.sceneVisible = runningScene && runningScene->isVisible();
-            gateContext.directorFrame = this->getTotalFrames();
-            gateContext.elapsedSeconds = loopFrameMs / 1000.0;
-            gateContext.refreshHz = g_displayRefreshHz;
-            gateContext.targetHz = g_drawDivideTargetHz;
-
-            g_replayDrawDivideSnapshot =
-                g_drawDivideFrameGate.shouldReplayCachedScene(gateContext);
+        if (drawDivideActive) {
+            if (!pauseVisualActive) {
+                rendercore::DrawDivideFrameContext gateContext{};
+                gateContext.enabled = g_cachedDrawDivideEnabled;
+                gateContext.inGameplay = inGameplay;
+                gateContext.paused = g_pauseMenuActive || g_gameplayPaused || this->isPaused();
+                gateContext.sceneTransitionPending = hasPendingScene;
+                gateContext.interactionCooldown = interactionCooldown;
+                gateContext.forceFullDraw = g_forceFullDrawNext;
+                gateContext.cachedSceneReady = snapshotReady;
+                gateContext.sceneSupportsReplay =
+                    runningScene
+                    && runningScene->getGrid() == nullptr
+                    && !typeinfo_cast<CCTransitionScene*>(runningScene);
+                gateContext.sceneVisible = runningScene && runningScene->isVisible();
+                gateContext.directorFrame = this->getTotalFrames();
+                gateContext.elapsedSeconds = loopFrameMs / 1000.0;
+                gateContext.refreshHz = g_displayRefreshHz;
+                gateContext.targetHz = g_drawDivideTargetHz;
+    
+                g_replayDrawDivideSnapshot =
+                    g_drawDivideFrameGate.shouldReplayCachedScene(gateContext);
+            }
         }
         g_captureDrawDivideSnapshot =
             !pauseVisualActive
