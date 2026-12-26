@@ -308,7 +308,7 @@ for schedule_test in (
     if f"{schedule_test}();" not in tests_source or f"void {schedule_test}(" not in tests_source:
         raise SystemExit(f"Particle update schedule regression test missing: {schedule_test}")
 
-if "Render platform-neutral tests passed (211 cases)." not in tests_source:
+if "Render platform-neutral tests passed (213 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
 
 
