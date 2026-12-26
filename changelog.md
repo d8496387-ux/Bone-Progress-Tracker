@@ -1,3 +1,12 @@
+## v0.10.70-beta.1 — caché contextual de partículas fuera de pantalla
+
+- Los sistemas demostrados completamente fuera de pantalla conservan el veredicto mientras la transformada mundial, el viewport, el modo de posición y la cantidad de partículas sigan idénticos.
+- La caché se invalida al cambiar el contexto y realiza una auditoría completa cada 120 fotogramas.
+- Los sistemas visibles o con resultados desconocidos mantienen la reevaluación conservadora cada 4 fotogramas.
+- Jerarquías, cámaras, grids, almacenamiento o datos desconocidos vuelven a la ruta nativa.
+- No modifica física, colisiones, triggers ni temporización del nivel.
+- Añade tres pruebas host para identidad de contexto, movimiento/resize y caducidad de auditoría.
+
 ## v0.10.69-beta.1 — correcciones de estabilidad en Fase 3
 
 - El acumulador de Area Effects ahora separa cada conjunto de efectos por identidad y reinicia el tiempo pendiente al cambiar el conjunto o dejar de ser seguro; evita transferir delta de un grupo decorativo a otro.
