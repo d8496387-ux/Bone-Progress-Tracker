@@ -28,6 +28,16 @@ constexpr bool shouldUseCleanSubtreeBatchDrawPath(
         && inGameplay && !inEditor;
 }
 
+// A stateless leaf path uses only live Cocos dirty flags and batch membership.
+// It does not depend on the custom subtree tracker or cached dirty propagation.
+constexpr bool shouldSkipStatelessCleanBatchLeafTransform(
+    bool batched, bool forcedTraversal, bool spriteDirty,
+    bool recursivelyDirty, bool hasChildren
+) noexcept {
+    return batched && !forcedTraversal && !spriteDirty
+        && !recursivelyDirty && !hasChildren;
+}
+
 // Enable the recursive fast path manually or in maximum-performance mode.
 // Unknown tracker state always fails open to the native traversal.
 constexpr bool shouldEnableCleanSpriteSubtreeOptimization(
