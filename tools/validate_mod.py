@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / "mod.json").read_text(encoding="utf-8"))
 version = manifest.get("version", "")
-CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1", "v0.10.58-beta.1", "v0.10.59-beta.1", "v0.10.60-beta.1", "v0.10.61-beta.1", "v0.10.62-beta.1", "v0.10.63-beta.1", "v0.10.64-beta.1", "v0.10.65-beta.1", "v0.10.66-beta.1", "v0.10.67-beta.1", "v0.10.68-beta.1", "v0.10.69-beta.1", "v0.10.70-beta.1", "v0.10.71-beta.1", "v0.10.72-beta.1", "v0.10.73-beta.1"}
+CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1", "v0.10.58-beta.1", "v0.10.59-beta.1", "v0.10.60-beta.1", "v0.10.61-beta.1", "v0.10.62-beta.1", "v0.10.63-beta.1", "v0.10.64-beta.1", "v0.10.65-beta.1", "v0.10.66-beta.1", "v0.10.67-beta.1", "v0.10.68-beta.1", "v0.10.69-beta.1", "v0.10.70-beta.1", "v0.10.71-beta.1", "v0.10.72-beta.1", "v0.10.73-beta.1", "v0.10.74-beta.1"}
 if not re.fullmatch(r"v\d+\.\d+\.\d+(-(alpha|beta|prerelease)(\.\d+)?)?", version):
     raise SystemExit(f"Invalid Geode version: {version!r}")
 if manifest.get("id") != "damian.render" or manifest.get("name") != "Render":
@@ -243,6 +243,25 @@ tests_source = (ROOT / "tests/rendercore_tests.cpp").read_text(encoding="utf-8")
 action_gate_source = (ROOT / "src/renderer/ActionListGate.hpp").read_text(encoding="utf-8")
 if not all(name in action_gate_source for name in ("shouldProcessMoveActions", "shouldProcessRotationActions")):
     raise SystemExit("Empty action-list fast paths are missing")
+
+if '#include "renderer/ActionListGate.hpp"' not in main_source:
+    raise SystemExit("Runtime action-list gate header is not included")
+for action_gate_token in (
+    "rendercore::shouldProcessMoveActions(",
+    "rendercore::shouldProcessRotationActions(",
+    "effectManager->m_dynamicMoveCalculations.size()",
+    "effectManager->m_moveActionVector.size()",
+    "effectManager->m_rotationActionVector.size()",
+    "effectManager->m_rotationActionMap.size()",
+    "effectManager->m_rotationActionCenterMap.size()",
+    "effectManager->m_unkVector708.size()",
+    "effectManager->m_unkVector6c0.size()",
+    "effectManager->m_unkVector5b0.size()",
+    "effectManager->m_unkMap5c8.size()",
+    "effectManager->m_unkMap770.size()",
+):
+    if action_gate_token not in main_source:
+        raise SystemExit(f"Move/Rotate empty-pass fast path is missing a compatibility guard: {action_gate_token}")
 if "aggressive-frustum-culling" not in settings:
     raise SystemExit("Aggressive frustum-culling setting is missing")
 if "experimental-custom-move-rotate" not in settings:

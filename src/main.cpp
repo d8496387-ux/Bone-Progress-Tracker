@@ -95,6 +95,7 @@
 #include "renderer/ParticleCullDiagnostics.hpp"
 #include "renderer/ParticleUpdateCull.hpp"
 #include "renderer/LargeLevelWorkloadPolicy.hpp"
+#include "renderer/ActionListGate.hpp"
 #include "renderer/ParticleUpdateSchedule.hpp"
 #include "renderer/DirtySubtreeGate.hpp"
 #include "renderer/CleanBatchSpriteFastPath.hpp"
@@ -6815,6 +6816,26 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processMoveActions() {
+        // The native move pass iterates its dynamic-calculation and active
+        // move-node collections. Keep the original path if either has work.
+        // A missing manager fails open and calls the native implementation.
+        if (auto* effectManager = this->m_effectManager) {
+#if GEODE_COMP_GD_VERSION >= 22090
+            if (!rendercore::shouldProcessMoveActions(
+                    effectManager->m_dynamicMoveCalculations.size(),
+                    effectManager->m_moveActionVector.size()
+                )) {
+                return;
+            }
+#else
+            if (!rendercore::shouldProcessMoveActions(
+                    effectManager->m_unkVector708.size(),
+                    effectManager->m_unkVector6c0.size()
+                )) {
+                return;
+            }
+#endif
+        }
         if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
             GJBaseGameLayer::processMoveActions();
             return;
@@ -6828,6 +6849,27 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
     }
 
     void processRotationActions() {
+        // Skip only when every native rotation action collection is empty.
+        // Any registered vector/map entry keeps the original routine active.
+        if (auto* effectManager = this->m_effectManager) {
+#if GEODE_COMP_GD_VERSION >= 22090
+            if (!rendercore::shouldProcessRotationActions(
+                    effectManager->m_rotationActionVector.size(),
+                    effectManager->m_rotationActionMap.size(),
+                    effectManager->m_rotationActionCenterMap.size()
+                )) {
+                return;
+            }
+#else
+            if (!rendercore::shouldProcessRotationActions(
+                    effectManager->m_unkVector5b0.size(),
+                    effectManager->m_unkMap5c8.size(),
+                    effectManager->m_unkMap770.size()
+                )) {
+                return;
+            }
+#endif
+        }
         if (!g_performanceCaptureEnabled || g_performanceGraphVisible) {
             GJBaseGameLayer::processRotationActions();
             return;

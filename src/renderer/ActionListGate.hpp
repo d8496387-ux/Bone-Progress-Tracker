@@ -4,11 +4,13 @@
 
 namespace rendercore {
 
+// The native Move pass iterates two independent vectors. Either one
+// containing work requires the unmodified original processing path.
 constexpr bool shouldProcessMoveActions(
-    std::size_t actionVectorCount,
-    std::size_t actionMapCount
+    std::size_t dynamicMoveCalculationCount,
+    std::size_t moveActionVectorCount
 ) noexcept {
-    return actionVectorCount != 0 || actionMapCount != 0;
+    return dynamicMoveCalculationCount != 0 || moveActionVectorCount != 0;
 }
 
 constexpr bool shouldProcessRotationActions(
