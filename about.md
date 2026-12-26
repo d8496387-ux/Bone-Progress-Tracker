@@ -1,4 +1,12 @@
-## v0.10.74-beta.1 — omitir pasadas Move/Rotate vacías
+## v0.10.75-beta.1 — omitir pasada Follow vacía
+
+- Añade una comprobación O(1) de la lista de acciones Follow antes de entrar en la rutina nativa.
+- Si la lista está vacía, omite la pasada; si contiene al menos una acción, conserva el procesamiento nativo completo.
+- Usa los nombres de campo correspondientes a Geode 5 / GD 2.2081 y Geode 6 / GD 2.2091.
+- Si el gestor de efectos no está disponible, no aplica el atajo y mantiene la llamada nativa.
+- No altera grupos, posiciones, velocidades, físicas, colisiones, triggers ni orden Z.
+- Añade pruebas host para lista vacía y lista activa.
+
 
 - Añade una comprobación O(1) de las colecciones activas antes de entrar en las rutinas nativas processMoveActions y processRotationActions.
 - Si todas las colecciones relevantes están vacías, omite esa pasada; cuando hay al menos una acción registrada, se ejecuta el código nativo original sin modificaciones.
