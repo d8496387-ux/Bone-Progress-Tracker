@@ -5227,6 +5227,19 @@ public:
 
     void updateTransform() {
 #if !defined(CC_SPRITE_DEBUG_DRAW) || CC_SPRITE_DEBUG_DRAW == 0
+        // Conservative leaf-only fast path: use live Cocos dirty flags, not
+        // the custom subtree tracker that remains disabled after the Android
+        // stability incident. Never skip branches with children.
+        auto* const batchNode = this->getBatchNode();
+        if (batchNode && g_spriteForceTraversalDepth == 0) {
+            auto* const children = this->getChildren();
+            bool const hasChildren = children && children->count() != 0;
+            if (rendercore::shouldSkipStatelessCleanBatchLeafTransform(
+                    true, false, this->isDirty(), this->m_bRecursiveDirty,
+                    hasChildren)) {
+                return;
+            }
+        }
         // A tracked-clean subtree has no pending quad or transform updates.
         // Keep debug-draw builds on the native path.
         bool const subtreeTrackedClean =
