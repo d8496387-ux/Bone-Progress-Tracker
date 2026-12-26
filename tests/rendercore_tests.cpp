@@ -21,6 +21,7 @@
 #include "ParticleCullDiagnostics.hpp"
 #include "ParticleUpdateCull.hpp"
 #include "LargeLevelWorkloadPolicy.hpp"
+#include "ParticleUpdateSchedule.hpp"
 #include "DirtySubtreeGate.hpp"
 #include "CleanBatchSpriteFastPath.hpp"
 #include "BatchQuadRunFilter.hpp"
@@ -2411,6 +2412,55 @@ void testPhase3SpawnDelayAndCooldownPolicy() {
     assert(!rendercore::phase3ShouldSuppressSpawnRepeat(std::numeric_limits<double>::quiet_NaN()));
 }
 
+
+void testParticleUpdateSchedulePreservesNativeCadence() {
+    rendercore::ParticleUpdateSchedule schedule;
+    for (std::uint32_t frame = 0; frame < 32; ++frame) assert(schedule.shouldUpdate(1, 17));
+}
+
+void testParticleUpdateScheduleStaggersInitialUpdates() {
+    std::array<std::uint32_t, 4> firstUpdate{};
+    for (std::uint32_t ordinal = 0; ordinal < 4; ++ordinal) {
+        rendercore::ParticleUpdateSchedule schedule;
+        for (std::uint32_t frame = 1; frame <= 4; ++frame) {
+            if (schedule.shouldUpdate(4, ordinal)) { firstUpdate[ordinal] = frame; break; }
+        }
+    }
+    assert((firstUpdate == std::array<std::uint32_t, 4>{4, 3, 2, 1}));
+}
+
+void testParticleUpdateScheduleKeepsStaggerAcrossCycles() {
+    rendercore::ParticleUpdateSchedule schedule;
+    std::array<std::uint32_t, 3> dueFrames{};
+    std::uint32_t dueCount = 0;
+    for (std::uint32_t frame = 1; frame <= 10; ++frame) {
+        if (schedule.shouldUpdate(4, 2)) { assert(dueCount < dueFrames.size()); dueFrames[dueCount++] = frame; }
+    }
+    assert(dueCount == 3);
+    assert((dueFrames == std::array<std::uint32_t, 3>{2, 6, 10}));
+}
+
+void testParticleUpdateScheduleBalancesSystemsAcrossFrames() {
+    std::array<rendercore::ParticleUpdateSchedule, 16> schedules{};
+    for (std::uint32_t frame = 0; frame < 16; ++frame) {
+        std::uint32_t updatesThisFrame = 0;
+        for (std::uint32_t ordinal = 0; ordinal < schedules.size(); ++ordinal)
+            if (schedules[ordinal].shouldUpdate(4, ordinal)) ++updatesThisFrame;
+        assert(updatesThisFrame == 4);
+    }
+}
+
+void testParticleUpdateScheduleRephasesWhenIntervalChanges() {
+    rendercore::ParticleUpdateSchedule schedule;
+    assert(!schedule.shouldUpdate(4, 1));
+    assert(!schedule.shouldUpdate(4, 1));
+    assert(schedule.shouldUpdate(2, 1));
+    assert(!schedule.shouldUpdate(2, 1));
+    assert(schedule.shouldUpdate(2, 1));
+    schedule.reset();
+    assert(schedule.shouldUpdate(4, 3));
+}
+
 void testLargeLevelParticleWorkloadPolicy() {
     using rendercore::largeLevelParticleInterval;
     using rendercore::kLargeLevelObjectThreshold;
@@ -2634,7 +2684,12 @@ int main() {
     testPhase3AreaThrottleFailsOpenForInvalidInputs();
     testPhase3AreaThrottleSeparatesEffectContexts();
     testPhase3SpawnDelayAndCooldownPolicy();
+    testParticleUpdateSchedulePreservesNativeCadence();
+    testParticleUpdateScheduleStaggersInitialUpdates();
+    testParticleUpdateScheduleKeepsStaggerAcrossCycles();
+    testParticleUpdateScheduleBalancesSystemsAcrossFrames();
+    testParticleUpdateScheduleRephasesWhenIntervalChanges();
     testLargeLevelParticleWorkloadPolicy();
-    std::cout << "Render platform-neutral tests passed (206 cases).\n";
+    std::cout << "Render platform-neutral tests passed (211 cases).\n";
     return 0;
 }

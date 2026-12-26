@@ -1,3 +1,11 @@
+## v0.10.73-beta.1 — partículas con actualización escalonada
+
+- Distribuye las actualizaciones iniciales de los sistemas de partículas entre distintos fotogramas, en lugar de ejecutar todos los emisores en el mismo ciclo.
+- Conserva el intervalo configurado (2–4 fotogramas) y acumula el delta completo para cada simulación; la cadencia nativa se mantiene cuando el intervalo es 1.
+- Recalcula la fase si cambia el intervalo y la reinicia al desactivar partículas o al omitir sistemas demostrados fuera de pantalla.
+- Es una optimización de picos de CPU: no reduce por sí sola el trabajo medio total de simulación ni garantiza un aumento concreto de FPS.
+- Solo afecta a partículas visuales; no toca objetos, hitboxes, colisiones, triggers, físicas ni orden Z.
+
 ## v0.10.72-beta.1 — pausa segura y política de niveles grandes
 
 - Durante la pausa, desactiva las rutas experimentales de captura/replay, libera snapshots de Draw Divide y desactiva la resolución reducida de escena para preservar la presentación nativa del menú.
