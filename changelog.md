@@ -1,3 +1,11 @@
+## v0.10.78-beta.1 — menú flotante Liquid Glass
+
+- Añade una burbuja circular de acceso a Render en el menú principal y en el menú de pausa.
+- La burbuja no se instala en PlayLayer, por lo que desaparece durante el gameplay y reaparece al pausar.
+- Añade un panel Liquid Glass translúcido con controles rápidos para el perfil de rendimiento y ULDM del siguiente nivel.
+- Conserva la pantalla nativa de Geode para todos los ajustes avanzados; Draw Divide mantiene su confirmación explícita.
+- Reutiliza el botón existente de pausa y busca espacio libre para evitar solaparse con los controles nativos.
+
 ## v0.10.77-beta.1 — recuperar fast path seguro para sprites hoja
 
 - Recupera una optimización temprana limitada a sprites hoja dentro de CCSpriteBatchNode.
