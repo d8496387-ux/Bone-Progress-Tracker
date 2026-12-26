@@ -17,6 +17,12 @@ Estado de validación: CI de Android ARM64 y Windows x64 pendiente.
 
 # Render
 
+## v0.10.72-beta.1 — pausa segura y niveles grandes
+El menú de pausa se dibuja por la ruta nativa: Render descarta el fotograma almacenado de Draw Divide y desactiva el renderizado de resolución reducida mientras la pausa está activa. Al reanudar, fuerza un fotograma completo antes de volver a optimizar.
+
+La política de niveles grandes permanece activa: intervalos de partículas de 2, 3 y 4 frames desde 50.000, 100.000 y 150.000 objetos, respectivamente.
+
+
 ## v0.10.68-beta.1 — optimizaciones runtime de Fase 3
 
 - Reduce capas de glow decorativo redundantes cuando hay cuatro o más objetos No Touch próximos; conserva el objeto principal y los grupos con triggers.
