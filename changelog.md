@@ -1,3 +1,11 @@
+## v0.10.72-beta.1 — pausa segura y política de niveles grandes
+
+- Durante la pausa, desactiva las rutas experimentales de captura/replay, libera snapshots de Draw Divide y desactiva la resolución reducida de escena para preservar la presentación nativa del menú.
+- Al reanudar, rearma un dibujo completo y restablece el gate de Draw Divide y la resolución de escena.
+- Conserva la política configurable de carga grande: partículas cada 2 frames desde 50.000 objetos, cada 3 desde 100.000 y cada 4 desde 150.000.
+- No elimina objetos ni altera hitboxes, físicas, colisiones, triggers ni orden Z.
+- Validación y compilación Android/Windows pendientes; corrección visual de pausa pendiente de prueba en juego real.
+
 ## v0.10.71-beta.1 — política adaptativa para niveles enormes
 
 - Detecta la cantidad real de objetos cargados en PlayLayer.
