@@ -1102,6 +1102,43 @@ void testParticleUpdateCullCacheNeverSkipsVisibleOrExpiredVerdicts() {
     assert(!cache.shouldSkip(25, 4));
 }
 
+void testParticleUpdateCullCacheRequiresMatchingContext() {
+    rendercore::ParticleUpdateCullCache cache;
+    rendercore::ParticleCullContextKey context{};
+    context.values[0]=10.0; context.particleCount=48;
+    context.positionMode=2; context.valid=true;
+    cache.store(100,true,context);
+    assert(cache.shouldSkip(101,120,context));
+    assert(!cache.needsRefresh(101,120,context));
+    auto moved=context; moved.values[0]=11.0;
+    assert(cache.needsRefresh(101,120,moved));
+    assert(!cache.shouldSkip(101,120,moved));
+}
+
+void testParticleUpdateCullCacheAuditsStableOffscreenContext() {
+    rendercore::ParticleUpdateCullCache cache;
+    rendercore::ParticleCullContextKey context{};
+    context.values[6]=0.0; context.values[8]=800.0;
+    context.particleCount=96; context.valid=true;
+    cache.store(200,true,context);
+    assert(cache.shouldSkip(319,120,context));
+    assert(cache.needsRefresh(320,120,context));
+    assert(!cache.shouldSkip(320,120,context));
+    cache.store(320,true,context);
+    auto resized=context; resized.values[8]=900.0;
+    assert(cache.needsRefresh(321,120,resized));
+    assert(!cache.shouldSkip(321,120,resized));
+}
+
+void testParticleUpdateCullCacheKeepsShortRefreshForVisibleVerdicts() {
+    rendercore::ParticleUpdateCullCache cache;
+    rendercore::ParticleCullContextKey context{};
+    context.valid=true;
+    cache.store(40,false,context);
+    assert(!cache.shouldSkip(41,4,context));
+    assert(cache.needsRefresh(44,4,context));
+}
+
 void testParticleUpdateCullCacheHandlesFrameCounterWrap() {
     rendercore::ParticleUpdateCullCache cache;
     auto const last = std::numeric_limits<std::uint32_t>::max() - 1u;
@@ -2442,6 +2479,9 @@ int main() {
     testParticleUpdateCullCacheReusesRecentOffscreenVerdict();
     testParticleUpdateCullCacheNeverSkipsVisibleOrExpiredVerdicts();
     testParticleUpdateCullCacheHandlesFrameCounterWrap();
+    testParticleUpdateCullCacheRequiresMatchingContext();
+    testParticleUpdateCullCacheAuditsStableOffscreenContext();
+    testParticleUpdateCullCacheKeepsShortRefreshForVisibleVerdicts();
     testParticleCullViewportProbeSchedule();
     testParticleCullAffineBoundsHandlesLargeCancellationConservatively();
     testParticleCullStrideNeverMissesIntersectingParticles();
@@ -2577,6 +2617,6 @@ int main() {
     testPhase3AreaThrottleFailsOpenForInvalidInputs();
     testPhase3AreaThrottleSeparatesEffectContexts();
     testPhase3SpawnDelayAndCooldownPolicy();
-    std::cout << "Render platform-neutral tests passed (202 cases).\n";
+    std::cout << "Render platform-neutral tests passed (205 cases).\n";
     return 0;
 }

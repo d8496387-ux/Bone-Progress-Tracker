@@ -1,3 +1,10 @@
+## v0.10.70-beta.1 — caché contextual de partículas
+
+- Evita volver a recorrer todos los datos de un emisor demostrado fuera de pantalla cada cuatro fotogramas.
+- Invalida la caché si cambia la transformada mundial, viewport, modo de posición o cantidad de partículas; realiza auditoría cada 120 fotogramas.
+- Los resultados visibles o inciertos conservan la reevaluación cada cuatro fotogramas y la ruta nativa para estados no verificables.
+- Tres pruebas host nuevas. La mejora real debe medirse con A/B en Android y Windows.
+
 ## v0.10.69-beta.1 — correcciones de estabilidad
 
 # Render
