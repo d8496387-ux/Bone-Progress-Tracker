@@ -1835,6 +1835,12 @@ void testActionListGateKeepsRegisteredRotationActions() {
     assert(rendercore::shouldProcessRotationActions(0, 1, 0));
     assert(rendercore::shouldProcessRotationActions(0, 0, 1));
 }
+void testActionListGateSkipsEmptyFollowActions() {
+    assert(!rendercore::shouldProcessFollowActions(0));
+}
+void testActionListGateKeepsRegisteredFollowActions() {
+    assert(rendercore::shouldProcessFollowActions(1));
+}
 
 void testDynamicMoveDeltaIdentityDoesNotMove() {
     rendercore::DynamicMoveDelta delta;
@@ -2615,6 +2621,8 @@ int main() {
     testActionListGateKeepsRegisteredMoveActions();
     testActionListGateSkipsEmptyRotationActions();
     testActionListGateKeepsRegisteredRotationActions();
+    testActionListGateSkipsEmptyFollowActions();
+    testActionListGateKeepsRegisteredFollowActions();
     testDynamicMoveDeltaIdentityDoesNotMove();
     testDynamicMoveDeltaUsesNegativeRotationOffset();
     testDynamicMoveDeltaAppliesPerAxisScaleAfterRotation();
@@ -2690,6 +2698,6 @@ int main() {
     testParticleUpdateScheduleBalancesSystemsAcrossFrames();
     testParticleUpdateScheduleRephasesWhenIntervalChanges();
     testLargeLevelParticleWorkloadPolicy();
-    std::cout << "Render platform-neutral tests passed (211 cases).\n";
+    std::cout << "Render platform-neutral tests passed (213 cases).\n";
     return 0;
 }
