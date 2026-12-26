@@ -1,3 +1,9 @@
+## v0.10.77-beta.1 — fast path conservador para sprites hoja
+
+- Evita llamadas nativas updateTransform() de sprites hoja batched solo si los flags nativos indican estado limpio y no hay hijos.
+- No usa el tracker experimental de subárboles ni altera geometría, atlas, orden Z o gameplay.
+- La optimización recursiva continúa desactivada mientras se completa la validación en Android.
+
 ## v0.10.76-beta.1 — reconstrucción del motor Draw Divide
 
 - Se separa el decisor de Draw Divide en un motor puro y comprobable, con motivo explícito para cada dibujo nativo o replay.
