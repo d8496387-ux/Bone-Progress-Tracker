@@ -6881,6 +6881,27 @@ class $modify(RenderBaseGameLayer, GJBaseGameLayer) {
         ).count();
         g_rotationActionsWindow.addMilliseconds(elapsedMs);
     }
+
+    void processFollowActions() {
+        // The native routine returns immediately when its follow-action vector
+        // is empty. Preserve the native path whenever a manager is unavailable.
+        if (auto* effectManager = this->m_effectManager) {
+#if GEODE_COMP_GD_VERSION >= 22090
+            if (!rendercore::shouldProcessFollowActions(
+                    effectManager->m_followActionVector.size()
+                )) {
+                return;
+            }
+#else
+            if (!rendercore::shouldProcessFollowActions(
+                    effectManager->m_unkVector6d8.size()
+                )) {
+                return;
+            }
+#endif
+        }
+        GJBaseGameLayer::processFollowActions();
+    }
 };
 
 
