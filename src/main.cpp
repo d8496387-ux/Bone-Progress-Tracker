@@ -93,6 +93,7 @@
 #include "renderer/ParticleCull.hpp"
 #include "renderer/ParticleCullDiagnostics.hpp"
 #include "renderer/ParticleUpdateCull.hpp"
+#include "renderer/LargeLevelWorkloadPolicy.hpp"
 #include "renderer/DirtySubtreeGate.hpp"
 #include "renderer/CleanBatchSpriteFastPath.hpp"
 #include "renderer/BatchQuadRunFilter.hpp"
@@ -145,6 +146,7 @@ bool g_cachedPhase3TextCascade = false;
 bool g_cachedPhase3SpawnThrottle = false;
 unsigned int g_cachedParticleCap = 64;
 std::uint8_t g_cachedParticleInterval = 1;
+std::uint32_t g_loadedLevelObjectCount = 0;
 bool g_cachedShaderRtEnabled = false;
 #if !defined(__APPLE__)
 bool g_cachedSceneResolutionEnabled = false;
@@ -1556,7 +1558,15 @@ void refreshRuntimeSettings() {
     g_cachedLimitParticles =
         g_ultraLowDetailActive || mod->getSettingValue<bool>("limit-particles");
     g_cachedParticleCap = g_ultraLowDetailActive ? 8u : effectiveParticleCap();
-    g_cachedParticleInterval = g_ultraLowDetailActive ? 4u : baseParticleUpdateInterval();
+    auto const configuredParticleInterval = g_ultraLowDetailActive
+        ? 4u : baseParticleUpdateInterval();
+    auto const largeLevelParticleInterval = rendercore::largeLevelParticleInterval(
+        g_loadedLevelObjectCount,
+        mod->getSettingValue<bool>("large-level-auto-optimization")
+    );
+    g_cachedParticleInterval = static_cast<std::uint8_t>(
+        std::max<unsigned int>(configuredParticleInterval, largeLevelParticleInterval)
+    );
     auto const automaticDeviceProfile =
         mod->getSettingValue<std::string>("device-profile") != "Manual";
 #if !defined(__APPLE__)
@@ -6383,6 +6393,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
 #else
     bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
 #endif
+        g_loadedLevelObjectCount = 0;
         restoreObjectGlowReduction();
         restorePhase3TextVisibility();
         g_phase3AreaThrottle.reset();
@@ -6462,6 +6473,16 @@ class $modify(RenderPlayLayer, PlayLayer) {
             g_ultraLowDetailActive = false;
             refreshRuntimeSettings();
             return false;
+        }
+
+        g_loadedLevelObjectCount = this->m_objects
+            ? static_cast<std::uint32_t>(this->m_objects->count()) : 0u;
+        refreshRuntimeSettings();
+        if (g_loadedLevelObjectCount >= rendercore::kLargeLevelObjectThreshold) {
+            log::info(
+                "Render large-level policy: {} objects, particle update interval {} frames",
+                g_loadedLevelObjectCount, g_cachedParticleInterval
+            );
         }
 
         if (g_ultraLowDetailActive) {
@@ -6655,6 +6676,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_lastGameplayPostUpdate = {};
         g_autoPauseCooldownUntil = {};
         g_autoParticleInterval = 1;
+        g_loadedLevelObjectCount = 0;
         g_lowFpsSamples = 0;
         g_stableFpsSamples = 0;
         g_particleUpdateCalls = 0;
