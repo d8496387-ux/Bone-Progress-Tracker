@@ -507,7 +507,7 @@ if ("testMaximumPowerPresetsReduceParticleAndShaderWork();" not in tests_source
     raise SystemExit("Maximum-power tiered particle/shader policy regression test is missing")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (205 cases)." not in tests_source:
+if "Render platform-neutral tests passed (206 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")
