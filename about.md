@@ -1,3 +1,10 @@
+## v0.10.78-beta.1 — menú Liquid Glass
+
+- Burbuja circular Render en el menú principal y en pausa.
+- No se añade ningún overlay al PlayLayer; la burbuja se oculta al jugar y reaparece al pausar.
+- Panel translúcido con cambio rápido de perfil y ULDM para el siguiente nivel.
+- Ajustes avanzados conservan el panel nativo de Geode y la confirmación de Draw Divide.
+
 ## v0.10.77-beta.1 — fast path conservador para sprites hoja
 
 - Evita llamadas nativas updateTransform() de sprites hoja batched solo si los flags nativos indican estado limpio y no hay hijos.
