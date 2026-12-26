@@ -1,4 +1,10 @@
-## v0.10.76-beta.1 — reconstrucción del motor Draw Divide
+## v0.10.77-beta.1 — recuperar fast path seguro para sprites hoja
+
+- Recupera una optimización temprana limitada a sprites hoja dentro de CCSpriteBatchNode.
+- Omite updateTransform() solo cuando los flags nativos isDirty() y m_bRecursiveDirty están apagados y no existen hijos.
+- No depende del tracker de subárboles, no modifica atlas/GL ni orden Z y conserva la ruta nativa para cualquier estado ambiguo.
+- El fast path recursivo y el draw personalizado de subárboles siguen desactivados hasta completar pruebas de estabilidad Android.
+- Añade una prueba host para todas las condiciones de entrada y salida.
 
 - Se separa el decisor de Draw Divide en un motor puro y comprobable, con motivo explícito para cada dibujo nativo o replay.
 - El replay exige gameplay activo, snapshot válido, escena visible/compatible, ausencia de pausa, input, transición y warmup completado.
