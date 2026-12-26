@@ -1,3 +1,11 @@
+## v0.10.74-beta.1 — omitir pasadas Move/Rotate vacías
+
+- Añade una comprobación O(1) de las colecciones activas antes de entrar en las rutinas nativas processMoveActions y processRotationActions.
+- Si todas las colecciones relevantes están vacías, omite esa pasada; cuando hay al menos una acción registrada, se ejecuta el código nativo original sin modificaciones.
+- Contempla los nombres de campos de Geode 5 / GD 2.2081 y Geode 6 / GD 2.2091.
+- No cambia valores, tiempos, posiciones, rotaciones, grupos, triggers, físicas, colisiones ni orden Z.
+- Mantiene las pruebas de regresión para cada colección y añade validación estática de ambas rutas de compatibilidad.
+
 ## v0.10.73-beta.1 — partículas con actualización escalonada
 
 - Distribuye las actualizaciones iniciales de los sistemas de partículas entre distintos fotogramas, en lugar de ejecutar todos los emisores en el mismo ciclo.
