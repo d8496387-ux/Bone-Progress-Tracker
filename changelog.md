@@ -351,6 +351,13 @@
 
 # Changelog
 
+## v0.10.72-beta.1 — corrección de renderizado al pausar
+- Fuerza el renderizado nativo de la escena al abrir pausa; invalida snapshots de Draw Divide y desactiva la resolución reducida durante el menú.
+- Al reanudar, solicita un fotograma completo y reinicia el planificador de Draw Divide.
+- Conserva la política adaptativa de partículas de v0.10.71: 2/3/4 frames desde 50k/100k/150k objetos.
+- No modifica gameplay, hitboxes, triggers ni orden Z.
+
+
 ## v0.10.29-beta.1 — diagnóstico GPU asíncrono
 
 - Añade medición opcional mediante GL_EXT_disjoint_timer_query en Android cuando la extensión, el contador y todas las funciones del controlador están disponibles.
