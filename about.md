@@ -1,3 +1,12 @@
+## v0.10.76-beta.1 — reconstrucción del motor Draw Divide
+
+- Se separa el decisor de Draw Divide en un motor puro y comprobable, con motivo explícito para cada dibujo nativo o replay.
+- El replay exige gameplay activo, snapshot válido, escena visible/compatible, ausencia de pausa, input, transición y warmup completado.
+- Cambios de objetivo, hitches y datos de pacing inválidos fuerzan dibujo completo y reanclan el reloj.
+- El Director y el scheduler nativos siguen ejecutándose en cada ciclo; no se altera delta, input, físicas, colisiones, triggers ni orden Z.
+- Se conserva el fast path de atlas/subárboles suspendido hasta una prueba de estabilidad en el Android afectado.
+- Se añaden seis pruebas de equivalencia/seguridad del motor. La prueba en dispositivo y la comparación A/B siguen pendientes.
+
 ## v0.10.75-beta.1 — omitir pasada Follow vacía
 
 - Añade una comprobación O(1) de la lista de acciones Follow antes de entrar en la rutina nativa.

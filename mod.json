@@ -6,7 +6,7 @@
     },
     "id": "damian.render",
     "name": "Render",
-    "version": "v0.10.75-beta.1",
+    "version": "v0.10.76-beta.1",
     "developer": "Damian",
     "description": "Optimizador de Geometry Dash con resolución global dinámica de escena, perfiles Draw Divide y control de carga gráfica.",
     "links": {
@@ -193,7 +193,7 @@
         },
         "draw-divide": {
             "name": "Draw Divide (replay de escena)",
-            "description": "Reduce la frecuencia de dibujos completos de la escena reutilizando una captura. El Director y scheduler nativos siguen ejecutandose en cada ciclo. El FPS de Render cuenta dibujos completos de escena; TPS cuenta ciclos de actualizacion. No aumenta por si mismo el FPS ni cambia los Hz fisicos. Experimental, requiere confirmacion y no esta disponible en iOS.",
+            "description": "Motor de decisión reconstruido para reutilizar una captura solo cuando gameplay, escena, caché y temporización son válidos. En pausa, input, transición, hitch, contexto inválido o snapshot ausente obliga a un dibujo completo. El Director y scheduler nativos se ejecutan en cada ciclo. Reduce la frecuencia de dibujos completos; no aumenta por sí mismo los FPS ni cambia los Hz físicos. Experimental, requiere confirmación y no está disponible en iOS.",
             "type": "bool",
             "default": false
         },
@@ -226,7 +226,7 @@
         },
         "draw-divide-profile": {
             "name": "Perfil de dibujo de Draw Divide",
-            "description": "Objetivo maximo de dibujos completos de escena: Auto, Hz nativo o perfiles fijos de 30/45/60/90/120/144/240/360/480 FPS. Se limita automaticamente a los Hz reales de la pantalla; si la proporcion no es un divisor entero, la cadencia puede ser irregular. Los perfiles manuales requieren confirmacion. No cambia los Hz fisicos ni la frecuencia de la simulacion; Draw Divide no esta disponible en iOS.",
+            "description": "Objetivo máximo de dibujos completos de escena: Auto, Hz nativo o perfiles fijos de 30/45/60/90/120/144/240/360/480 FPS. Se limita a los Hz reales de la pantalla. El motor obliga a dibujar la escena completa al cambiar el objetivo, tras hitches y en estados inseguros. No cambia la simulación ni los Hz físicos; requiere confirmación y no está disponible en iOS.",
             "type": "string",
             "default": "Auto agresivo (60/45/30)",
             "one-of": [

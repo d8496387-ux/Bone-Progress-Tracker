@@ -83,7 +83,7 @@
 #include "renderer/MobileRenderOptimizations.hpp"
 #include "renderer/DisplaySyncPlanner.hpp"
 #include "renderer/SceneResolutionController.hpp"
-#include "renderer/DrawDivideFrameGate.hpp"
+#include "renderer/DrawDivideEngine.hpp"
 #include "renderer/DrawDivideSnapshotGeometry.hpp"
 #include "renderer/RenderCapabilities.hpp"
 #include "renderer/GpuTimeWindow.hpp"
@@ -265,7 +265,7 @@ bool batchQuadIsDiscardable(
 #if !defined(__APPLE__)
 std::string g_drawDivideConfirmedVersion;
 #endif
-rendercore::DrawDivideFrameGate g_drawDivideFrameGate{};
+rendercore::DrawDivideEngine g_drawDivideEngine{};
 rendercore::DisplaySyncPlanner g_displaySyncPlanner{};
 bool g_replayDrawDivideSnapshot = false;
 bool g_captureDrawDivideSnapshot = false;
@@ -1224,7 +1224,7 @@ void noteDrawDivideInteraction(
     }
     // The next Director call must render a complete scene, then refresh the cache.
     g_forceFullDrawNext = true;
-    g_drawDivideFrameGate.reset();
+    g_drawDivideEngine.reset();
     if (g_replayDrawDivideSnapshot) {
         g_replayDrawDivideSnapshot = false;
         g_captureDrawDivideSnapshot =
@@ -1991,7 +1991,7 @@ void updateDrawDivideTarget(double measuredFps) {
     if (!plan.valid) {
         g_drawDivideTargetHz = 0.0;
         g_drawDivideTargetAligned = false;
-        g_drawDivideFrameGate.reset();
+        g_drawDivideEngine.reset();
         return;
     }
 
@@ -1999,7 +1999,7 @@ void updateDrawDivideTarget(double measuredFps) {
         std::abs(plan.targetHz - g_drawDivideTargetHz) >= 0.5
         || plan.refreshAligned != g_drawDivideTargetAligned;
     if (targetChanged) {
-        g_drawDivideFrameGate.reset();
+        g_drawDivideEngine.reset();
         log::info(
             "Render Draw Divide target: {:.2f} scene FPS on {:.2f} Hz display, {} cadence (divisor {})",
             plan.targetHz,
@@ -2024,7 +2024,7 @@ void updateDisplayRefreshRate(std::chrono::steady_clock::time_point now) {
     if (!std::isfinite(detected) || detected < 30.0 || detected > 1000.0) {
         g_displayRefreshHz = 0.0;
         g_displaySyncPlanner.reset();
-        g_drawDivideFrameGate.reset();
+        g_drawDivideEngine.reset();
         g_drawDivideTargetHz = 0.0;
         g_drawDivideTargetAligned = false;
         return;
@@ -2032,7 +2032,7 @@ void updateDisplayRefreshRate(std::chrono::steady_clock::time_point now) {
 
     if (std::abs(detected - g_displayRefreshHz) >= 0.1) {
         log::info("Render detected display refresh rate: {:.1f} Hz", detected);
-        g_drawDivideFrameGate.reset();
+        g_drawDivideEngine.reset();
     }
     g_displayRefreshHz = detected;
 }
@@ -4536,7 +4536,7 @@ void registerDrawDivideSettingListeners() {
         if (!enabled) {
             g_confirmedDrawDivideEnabled = false;
             g_cachedDrawDivideEnabled = false;
-            g_drawDivideFrameGate.reset();
+            g_drawDivideEngine.reset();
             g_forceFullDrawNext = true;
             g_replayDrawDivideSnapshot = false;
             g_captureDrawDivideSnapshot = false;
@@ -4561,7 +4561,7 @@ void registerDrawDivideSettingListeners() {
                 );
                 acceptedMod->setSettingValue<bool>("draw-divide", true);
                 g_cachedDrawDivideEnabled = true;
-                g_drawDivideFrameGate.reset();
+                g_drawDivideEngine.reset();
                 g_forceFullDrawNext = true;
                 g_replayDrawDivideSnapshot = false;
                 g_captureDrawDivideSnapshot = false;
@@ -4650,13 +4650,13 @@ class $modify(RenderDirector, CCDirector) {
                 g_drawDivideSnapshotContext != 0
                 && g_drawDivideSnapshotContext == currentDrawDivideContextIdentity();
             releaseDrawDivideSnapshot(!contextStillOwnsSnapshot);
-            g_drawDivideFrameGate.reset();
+            g_drawDivideEngine.reset();
             g_forceFullDrawNext = true;
         }
         if (g_drawDivideSnapshotTexture
             && g_drawDivideSnapshotContext != currentDrawDivideContextIdentity()) {
             releaseDrawDivideSnapshot(true);
-            g_drawDivideFrameGate.reset();
+            g_drawDivideEngine.reset();
             g_forceFullDrawNext = true;
         }
 
@@ -4664,7 +4664,7 @@ class $modify(RenderDirector, CCDirector) {
         if (g_drawDivideSnapshotOwner
             && g_drawDivideSnapshotOwner != runningScene) {
             releaseDrawDivideSnapshot();
-            g_drawDivideFrameGate.reset();
+            g_drawDivideEngine.reset();
         }
 
         // Pause UI must always be rendered by the native scene path. Discard
@@ -4679,7 +4679,7 @@ class $modify(RenderDirector, CCDirector) {
                 || g_replayDrawDivideSnapshot || g_captureDrawDivideSnapshot) {
                 releaseDrawDivideSnapshot();
             }
-            g_drawDivideFrameGate.reset();
+            g_drawDivideEngine.reset();
             g_replayDrawDivideSnapshot = false;
             g_captureDrawDivideSnapshot = false;
 #if !defined(__APPLE__)
@@ -4753,11 +4753,11 @@ class $modify(RenderDirector, CCDirector) {
             drawDivideActive && now < g_drawDivideInteractionCooldownUntil;
         if (hasPendingScene) {
             releaseDrawDivideSnapshot();
-            g_drawDivideFrameGate.reset();
+            g_drawDivideEngine.reset();
         }
         if (!g_cachedDrawDivideEnabled && g_drawDivideSnapshotTexture) {
             releaseDrawDivideSnapshot();
-            g_drawDivideFrameGate.reset();
+            g_drawDivideEngine.reset();
         }
 
         bool snapshotReady = drawDivideActive
@@ -4775,7 +4775,7 @@ class $modify(RenderDirector, CCDirector) {
             };
             if (!rendercore::sameDrawDivideSnapshotGeometry(g_drawDivideSnapshotGeometry, currentGeometry)) {
                 releaseDrawDivideSnapshot();
-                g_drawDivideFrameGate.reset();
+                g_drawDivideEngine.reset();
                 g_forceFullDrawNext = true;
                 snapshotReady = false;
             }
@@ -4801,8 +4801,8 @@ class $modify(RenderDirector, CCDirector) {
                 gateContext.refreshHz = g_displayRefreshHz;
                 gateContext.targetHz = g_drawDivideTargetHz;
     
-                g_replayDrawDivideSnapshot =
-                    g_drawDivideFrameGate.shouldReplayCachedScene(gateContext);
+                auto const drawDecision = g_drawDivideEngine.decide(gateContext);
+                g_replayDrawDivideSnapshot = drawDecision.shouldReplay();
             }
         }
         g_captureDrawDivideSnapshot =
@@ -4951,7 +4951,7 @@ class $modify(RenderDrawDivideSceneNode, CCNode) {
 
         if (isRunningRoot && !this->isVisible()) {
             releaseDrawDivideSnapshot();
-            g_drawDivideFrameGate.reset();
+            g_drawDivideEngine.reset();
             g_replayDrawDivideSnapshot = false;
             g_captureDrawDivideSnapshot = false;
         }
@@ -4974,7 +4974,7 @@ class $modify(RenderDrawDivideSceneNode, CCNode) {
 
             // Fail open: never swap an empty frame if the cache is unavailable.
             releaseDrawDivideSnapshot();
-            g_drawDivideFrameGate.reset();
+            g_drawDivideEngine.reset();
             g_replayDrawDivideSnapshot = false;
             g_captureDrawDivideSnapshot = g_cachedDrawDivideEnabled;
         }
@@ -5059,7 +5059,7 @@ class $modify(RenderPauseLayer, PauseLayer) {
         g_pauseMenuActive = false;
         g_gameplayPaused = false;
         g_forceFullDrawNext = true;
-        g_drawDivideFrameGate.reset();
+        g_drawDivideEngine.reset();
 #if !defined(__APPLE__)
         g_sceneResolutionVisitEnabled = false;
 #endif
@@ -5072,7 +5072,7 @@ class $modify(RenderPauseLayer, PauseLayer) {
         g_pauseMenuActive = false;
         g_gameplayPaused = false;
         g_forceFullDrawNext = true;
-        g_drawDivideFrameGate.reset();
+        g_drawDivideEngine.reset();
 #if !defined(__APPLE__)
         g_sceneResolutionVisitEnabled = false;
 #endif
@@ -6545,7 +6545,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_gameplayLoopCalls = 0;
         g_lastGameplayLoopCalls = 0;
         g_measuredTps = 0.0;
-        g_drawDivideFrameGate.reset();
+        g_drawDivideEngine.reset();
         g_displaySyncPlanner.reset();
         g_drawDivideTargetHz = 0.0;
         g_drawDivideTargetAligned = false;
@@ -6703,7 +6703,7 @@ class $modify(RenderPlayLayer, PlayLayer) {
         g_pauseMenuActive = false;
         g_forceFullDrawNext = false;
         g_drawDivideInteractionCooldownUntil = {};
-        g_drawDivideFrameGate.reset();
+        g_drawDivideEngine.reset();
         g_displaySyncPlanner.reset();
         g_drawDivideTargetHz = 0.0;
         g_drawDivideTargetAligned = false;
