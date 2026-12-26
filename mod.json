@@ -6,7 +6,7 @@
     },
     "id": "damian.render",
     "name": "Render",
-    "version": "v0.10.72-beta.1",
+    "version": "v0.10.73-beta.1",
     "developer": "Damian",
     "description": "Optimizador de Geometry Dash con resolución global dinámica de escena, perfiles Draw Divide y control de carga gráfica.",
     "links": {
@@ -45,7 +45,7 @@
         },
         "particle-update-interval": {
             "name": "Frecuencia de simulación de partículas",
-            "description": "1 = normal. De 2 a 4, actualiza las partículas cada N fotogramas y acumula el tiempo transcurrido. Los valores altos pueden hacer que los efectos se vean menos fluidos.",
+            "description": "1 = normal. De 2 a 4, actualiza las partículas cada N fotogramas, distribuye los sistemas en fases para suavizar picos de CPU y acumula el tiempo transcurrido. Los valores altos pueden hacer que los efectos se vean menos fluidos.",
             "type": "int",
             "default": 1,
             "min": 1,
@@ -90,7 +90,7 @@
         },
         "large-level-auto-optimization": {
             "name": "Optimización automática para niveles enormes",
-            "description": "En niveles con 50.000 objetos o más reduce la frecuencia de simulación de partículas: cada 2 fotogramas desde 50.000, cada 3 desde 100.000 y cada 4 desde 150.000. Solo afecta a partículas visuales; no modifica objetos, colisiones, triggers ni físicas.",
+            "description": "En niveles con 50.000 objetos o más reduce la frecuencia de simulación de partículas: cada 2 fotogramas desde 50.000, cada 3 desde 100.000 y cada 4 desde 150.000. Distribuye los sistemas en fases para evitar concentrar sus actualizaciones en el mismo fotograma. Solo afecta a partículas visuales; no modifica objetos, colisiones, triggers ni físicas.",
             "type": "bool",
             "default": true
         },

@@ -60,6 +60,7 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -94,6 +95,7 @@
 #include "renderer/ParticleCullDiagnostics.hpp"
 #include "renderer/ParticleUpdateCull.hpp"
 #include "renderer/LargeLevelWorkloadPolicy.hpp"
+#include "renderer/ParticleUpdateSchedule.hpp"
 #include "renderer/DirtySubtreeGate.hpp"
 #include "renderer/CleanBatchSpriteFastPath.hpp"
 #include "renderer/BatchQuadRunFilter.hpp"
@@ -302,6 +304,7 @@ double g_averageFrameMs = 0.0;
 double g_lastFrameMs = 0.0;
 double g_worstFrameMs = 0.0;
 std::uint32_t g_particleUpdateCalls = 0;
+std::atomic<std::uint32_t> g_particleUpdateScheduleSequence{0};
 std::uint32_t g_particleDrawCalls = 0;
 std::uint32_t g_particleUpdatesPerSecond = 0;
 std::uint32_t g_particleDrawsPerSecond = 0;
@@ -6077,7 +6080,9 @@ class $modify(RenderShaderLayer, ShaderLayer) {
 class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
     struct Fields {
         float accumulatedDelta = 0.f;
-        std::uint8_t accumulatedFrames = 0;
+        rendercore::ParticleUpdateSchedule updateSchedule{};
+        std::uint32_t updateStaggerOrdinal = 0;
+        bool updateStaggerOrdinalAssigned = false;
         rendercore::ParticleUpdateCullCache offscreenCull{};
     };
 
@@ -6150,7 +6155,7 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
     void update(float dt) {
         if (particlesDisabled()) {
             m_fields->accumulatedDelta = 0.f;
-            m_fields->accumulatedFrames = 0;
+            m_fields->updateSchedule.reset();
             m_fields->offscreenCull.reset();
             return;
         }
@@ -6159,7 +6164,7 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
         // for particle systems proven completely outside the viewport.
         if (shouldCullOffscreen()) {
             m_fields->accumulatedDelta = 0.f;
-            m_fields->accumulatedFrames = 0;
+            m_fields->updateSchedule.reset();
             return;
         }
 
@@ -6175,22 +6180,24 @@ class $modify(RenderParticleSystemQuad, CCParticleSystemQuad) {
 
         if (interval <= 1) {
             m_fields->accumulatedDelta = 0.f;
-            m_fields->accumulatedFrames = 0;
+            m_fields->updateSchedule.reset();
             ++g_particleUpdateCalls;
             CCParticleSystemQuad::update(dt);
             return;
         }
 
-        m_fields->accumulatedDelta += dt;
-        ++m_fields->accumulatedFrames;
-
-        if (m_fields->accumulatedFrames >= interval) {
-            auto const combinedDelta = m_fields->accumulatedDelta;
-            m_fields->accumulatedDelta = 0.f;
-            m_fields->accumulatedFrames = 0;
-            ++g_particleUpdateCalls;
-            CCParticleSystemQuad::update(combinedDelta);
+        if (!m_fields->updateStaggerOrdinalAssigned) {
+            m_fields->updateStaggerOrdinal = g_particleUpdateScheduleSequence.fetch_add(1u, std::memory_order_relaxed);
+            m_fields->updateStaggerOrdinalAssigned = true;
         }
+
+        m_fields->accumulatedDelta += dt;
+        if (!m_fields->updateSchedule.shouldUpdate(interval, m_fields->updateStaggerOrdinal)) return;
+
+        auto const combinedDelta = m_fields->accumulatedDelta;
+        m_fields->accumulatedDelta = 0.f;
+        ++g_particleUpdateCalls;
+        CCParticleSystemQuad::update(combinedDelta);
     }
 
     void draw() {
