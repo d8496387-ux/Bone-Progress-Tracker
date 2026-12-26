@@ -24,6 +24,7 @@
 #include <Geode/cocos/layers_scenes_transitions_nodes/CCTransition.h>
 #include <Geode/cocos/CCCamera.h>
 #include <Geode/modify/PauseLayer.hpp>
+#include <Geode/modify/MenuLayer.hpp>
 #include <Geode/modify/SpawnTriggerGameObject.hpp>
 #include <Geode/binding/TextGameObject.hpp>
 #include <Geode/modify/CCDirector.hpp>
@@ -4230,6 +4231,62 @@ void installPauseGraphButton(
         root->getContentSize().width, root->getContentSize().height
     );
 }
+void installRenderBubble(
+    CCNode* root,
+    CCObject* target,
+    SEL_MenuHandler selector,
+    char const* menuId
+) {
+    if (!root || !target || !selector || !menuId) return;
+    if (root->getChildByID(menuId)) return;
+
+    auto* bubble = CCLayer::create();
+    if (!bubble) return;
+    bubble->setContentSize({64.f, 64.f});
+
+    auto* glass = CCDrawNode::create();
+    if (!glass) return;
+    glass->setContentSize({64.f, 64.f});
+    glass->drawDot({32.f, 32.f}, 31.f, ccColor4F{0.22f, 0.66f, 0.98f, 0.28f});
+    glass->drawDot({32.f, 32.f}, 27.f, ccColor4F{0.08f, 0.19f, 0.32f, 0.94f});
+    glass->drawDot({32.f, 32.f}, 23.f, ccColor4F{0.12f, 0.32f, 0.49f, 0.92f});
+    glass->drawSegment(
+        {17.f, 44.f}, {43.f, 44.f}, 1.35f,
+        ccColor4F{0.78f, 0.93f, 1.f, 0.82f}
+    );
+    bubble->addChild(glass, 0);
+
+    auto* glyph = CCLabelBMFont::create("R", "bigFont.fnt");
+    if (!glyph) return;
+    glyph->setPosition({32.f, 29.f});
+    glyph->setScale(0.88f);
+    glyph->setColor({235, 248, 255});
+    bubble->addChild(glyph, 1);
+
+    auto* item = createRenderLabelMenuItem(bubble, target, selector);
+    if (!item) return;
+    item->setID("render-glass-bubble-button");
+
+    auto* menu = CCMenu::create(item, nullptr);
+    if (!menu) return;
+
+    CCPoint position{};
+    constexpr float hitboxWidth = 78.f;
+    constexpr float hitboxHeight = 78.f;
+    if (!findFreePauseButtonPosition(
+            root, hitboxWidth, hitboxHeight, position
+        )) {
+        auto* director = CCDirector::sharedDirector();
+        if (!director) return;
+        auto const screen = director->getWinSize();
+        position = {screen.width - 48.f, screen.height * 0.52f};
+    }
+
+    menu->setPosition(position);
+    menu->setID(menuId);
+    root->addChild(menu, 100002);
+}
+
 void installPauseRenderSettingsButton(
     PauseLayer* layer, CCObject* target, SEL_MenuHandler selector
 ) {
@@ -4240,45 +4297,9 @@ void installPauseRenderSettingsButton(
 #else
     auto* root = static_cast<CCNode*>(layer);
 #endif
-    if (root->getChildByID("render-pause-settings-menu")) return;
-
-    auto* label = CCLabelBMFont::create("RENDER", "chatFont.fnt");
-    if (!label) return;
-    label->setScale(0.72f);
-    label->setColor({255, 190, 75});
-
-    auto* item = createRenderLabelMenuItem(label, target, selector);
-    if (!item) return;
-
-    auto const rawSize = label->getContentSize();
-    auto const buttonWidth = rawSize.width * label->getScaleX() + 18.f;
-    auto const buttonHeight = rawSize.height * label->getScaleY() + 14.f;
-    CCPoint buttonPosition{};
-    bool const hasClearSpace = findFreePauseButtonPosition(
-        root, buttonWidth, buttonHeight, buttonPosition
+    installRenderBubble(
+        root, target, selector, "render-pause-settings-menu"
     );
-
-    if (!hasClearSpace) {
-        label->setScale(0.54f);
-        auto const compactSize = label->getContentSize();
-        auto const compactWidth = compactSize.width * label->getScaleX() + 14.f;
-        auto const compactHeight = compactSize.height * label->getScaleY() + 10.f;
-        if (!findFreePauseButtonPosition(
-            root, compactWidth, compactHeight, buttonPosition
-        )) {
-            log::warn("Render settings: no collision-free space in pause menu");
-            return;
-        }
-    }
-
-    auto* menu = CCMenu::create(item, nullptr);
-    if (!menu) return;
-    menu->setPosition(buttonPosition);
-    menu->setID("render-pause-settings-menu");
-    item->setID("render-pause-settings-button");
-    root->addChild(menu, 100002);
-    log::info("Render settings button installed at ({:.1f}, {:.1f})",
-        buttonPosition.x, buttonPosition.y);
 }
 
 void openPerformanceGraph(
@@ -4999,9 +5020,258 @@ class $modify(RenderDrawDivideSceneNode, CCNode) {
 };
 #endif
 
+
+class RenderGlassPopup : public geode::Popup {
+protected:
+    CCLabelBMFont* m_modeStatus = nullptr;
+    CCLabelBMFont* m_uldmStatus = nullptr;
+
+    CCMenuItem* createGlassButton(
+        char const* title,
+        CCObject* target,
+        SEL_MenuHandler selector,
+        CCPoint position
+    ) {
+        auto* capsule = CCLayer::create();
+        if (!capsule) return nullptr;
+        capsule->setContentSize({214.f, 34.f});
+
+        auto* surface = CCDrawNode::create();
+        if (!surface) return nullptr;
+        surface->setContentSize({214.f, 34.f});
+        auto const fill = ccColor4F{0.15f, 0.36f, 0.53f, 0.92f};
+        auto const edge = ccColor4F{0.56f, 0.82f, 1.f, 0.72f};
+        surface->drawRect(
+            {9.f, 0.f}, {205.f, 34.f}, fill, 0.f,
+            ccColor4F{0.f, 0.f, 0.f, 0.f}
+        );
+        surface->drawRect(
+            {0.f, 9.f}, {214.f, 25.f}, fill, 0.f,
+            ccColor4F{0.f, 0.f, 0.f, 0.f}
+        );
+        surface->drawDot({9.f, 9.f}, 9.f, fill);
+        surface->drawDot({205.f, 9.f}, 9.f, fill);
+        surface->drawDot({9.f, 25.f}, 9.f, fill);
+        surface->drawDot({205.f, 25.f}, 9.f, fill);
+        surface->drawSegment({15.f, 31.f}, {199.f, 31.f}, 0.8f, edge);
+        capsule->addChild(surface, 0);
+
+        auto* label = CCLabelBMFont::create(title, "chatFont.fnt");
+        if (!label) return nullptr;
+        label->setPosition({107.f, 17.f});
+        label->setScale(0.48f);
+        label->setColor({239, 248, 255});
+        capsule->addChild(label, 1);
+
+        auto* item = createRenderLabelMenuItem(capsule, target, selector);
+        if (!item) return nullptr;
+        item->setPosition(position);
+        return item;
+    }
+
+    void addStatusLabel(
+        char const* text,
+        CCPoint position,
+        ccColor3B color,
+        CCLabelBMFont*& output
+    ) {
+        output = CCLabelBMFont::create(text, "chatFont.fnt");
+        if (!output) return;
+        output->setPosition(position);
+        output->setScale(0.43f);
+        output->setColor(color);
+        m_mainLayer->addChild(output, 5);
+    }
+
+    void updateStatus() {
+        auto* mod = Mod::get();
+        if (!mod) return;
+
+        if (m_modeStatus) {
+            auto const mode = mod->getSettingValue<std::string>("performance-mode");
+            auto const isMaximum = mode == "Máxima potencia";
+            m_modeStatus->setString(
+                isMaximum ? "PERFIL ACTUAL: MAXIMA POTENCIA"
+                          : "PERFIL ACTUAL: ESTABILIDAD"
+            );
+            m_modeStatus->setColor(
+                isMaximum ? ccColor3B{132, 236, 190}
+                          : ccColor3B{166, 214, 250}
+            );
+        }
+
+        if (m_uldmStatus) {
+            bool const enabled = mod->getSettingValue<bool>("ultra-low-detail");
+            m_uldmStatus->setString(
+                enabled ? "ULDM PARA EL PROXIMO NIVEL: ACTIVADO"
+                        : "ULDM PARA EL PROXIMO NIVEL: DESACTIVADO"
+            );
+            m_uldmStatus->setColor(
+                enabled ? ccColor3B{132, 236, 190}
+                        : ccColor3B{188, 205, 224}
+            );
+        }
+    }
+
+    void onChangePerformanceMode(CCObject*) {
+        auto* mod = Mod::get();
+        if (!mod) return;
+        auto const current = mod->getSettingValue<std::string>("performance-mode");
+        mod->setSettingValue<std::string>(
+            "performance-mode",
+            current == "Máxima potencia"
+                ? "Estabilidad sin caídas"
+                : "Máxima potencia"
+        );
+        refreshRuntimeSettings();
+        updateStatus();
+    }
+
+    void onToggleUldm(CCObject*) {
+        auto* mod = Mod::get();
+        if (!mod) return;
+        bool const current = mod->getSettingValue<bool>("ultra-low-detail");
+        mod->setSettingValue<bool>("ultra-low-detail", !current);
+        updateStatus();
+    }
+
+    void onOpenAllSettings(CCObject*) {
+        geode::openSettingsPopup(Mod::get());
+    }
+
+    bool init() {
+        if (!geode::Popup::init(330.f, 270.f))
+            return false;
+
+        this->setTitle("RENDER // GLASS CONTROL");
+
+        auto* glass = CCDrawNode::create();
+        if (!glass) return false;
+        glass->setContentSize({306.f, 236.f});
+        glass->setAnchorPoint({0.f, 0.f});
+        auto const fill = ccColor4F{0.025f, 0.075f, 0.13f, 0.82f};
+        auto const edge = ccColor4F{0.43f, 0.75f, 0.94f, 0.54f};
+        glass->drawRect(
+            {12.f, 0.f}, {294.f, 236.f}, fill, 0.f,
+            ccColor4F{0.f, 0.f, 0.f, 0.f}
+        );
+        glass->drawRect(
+            {0.f, 12.f}, {306.f, 224.f}, fill, 0.f,
+            ccColor4F{0.f, 0.f, 0.f, 0.f}
+        );
+        glass->drawDot({12.f, 12.f}, 12.f, fill);
+        glass->drawDot({294.f, 12.f}, 12.f, fill);
+        glass->drawDot({12.f, 224.f}, 12.f, fill);
+        glass->drawDot({294.f, 224.f}, 12.f, fill);
+        glass->drawSegment({20.f, 222.f}, {286.f, 222.f}, 1.1f, edge);
+        glass->drawSegment({20.f, 14.f}, {286.f, 14.f}, 0.7f,
+            ccColor4F{0.43f, 0.75f, 0.94f, 0.25f});
+        m_mainLayer->addChild(glass, 1);
+
+        auto* subtitle = CCLabelBMFont::create(
+            "AJUSTES RAPIDOS  /  RENDER CORE", "chatFont.fnt"
+        );
+        if (subtitle) {
+            subtitle->setPosition({165.f, 218.f});
+            subtitle->setScale(0.47f);
+            subtitle->setColor({204, 229, 248});
+            m_mainLayer->addChild(subtitle, 5);
+        }
+
+        addStatusLabel(
+            "PERFIL ACTUAL: ESTABILIDAD",
+            {165.f, 185.f},
+            ccColor3B{166, 214, 250},
+            m_modeStatus
+        );
+        addStatusLabel(
+            "ULDM PARA EL PROXIMO NIVEL: DESACTIVADO",
+            {165.f, 112.f},
+            ccColor3B{188, 205, 224},
+            m_uldmStatus
+        );
+
+        auto* menu = CCMenu::create();
+        if (!menu) return false;
+        menu->setPosition({0.f, 0.f});
+        menu->setID("render-glass-control-menu");
+
+        auto* modeButton = createGlassButton(
+            "CAMBIAR PERFIL DE RENDIMIENTO",
+            this, menu_selector(RenderGlassPopup::onChangePerformanceMode),
+            {165.f, 153.f}
+        );
+        auto* uldmButton = createGlassButton(
+            "ULDM: ACTIVAR / DESACTIVAR",
+            this, menu_selector(RenderGlassPopup::onToggleUldm),
+            {165.f, 81.f}
+        );
+        auto* settingsButton = createGlassButton(
+            "ABRIR TODOS LOS AJUSTES",
+            this, menu_selector(RenderGlassPopup::onOpenAllSettings),
+            {165.f, 42.f}
+        );
+        if (!modeButton || !uldmButton || !settingsButton) return false;
+        menu->addChild(modeButton);
+        menu->addChild(uldmButton);
+        menu->addChild(settingsButton);
+        m_mainLayer->addChild(menu, 10);
+
+        auto* drawDivideNote = CCLabelBMFont::create(
+            "DRAW DIVIDE SE CONFIRMA EN AJUSTES COMPLETOS",
+            "chatFont.fnt"
+        );
+        if (drawDivideNote) {
+            drawDivideNote->setPosition({165.f, 20.f});
+            drawDivideNote->setScale(0.31f);
+            drawDivideNote->setColor({166, 193, 218});
+            m_mainLayer->addChild(drawDivideNote, 5);
+        }
+
+        updateStatus();
+        return true;
+    }
+
+public:
+    static RenderGlassPopup* create() {
+        auto* popup = new RenderGlassPopup();
+        if (popup->init()) {
+            popup->autorelease();
+            return popup;
+        }
+        delete popup;
+        return nullptr;
+    }
+};
+
+void showRenderGlassMenu() {
+    auto* popup = RenderGlassPopup::create();
+    if (popup) {
+        popup->show();
+        return;
+    }
+    geode::openSettingsPopup(Mod::get());
+}
+
+class $modify(RenderMenuLayer, MenuLayer) {
+    void openRenderMenu(CCObject*) {
+        showRenderGlassMenu();
+    }
+
+    bool init() {
+        if (!MenuLayer::init())
+            return false;
+        installRenderBubble(
+            this, this, menu_selector(RenderMenuLayer::openRenderMenu),
+            "render-main-menu-bubble"
+        );
+        return true;
+    }
+};
+
 class $modify(RenderPauseLayer, PauseLayer) {
     void openRenderSettings(CCObject*) {
-        geode::openSettingsPopup(Mod::get());
+        showRenderGlassMenu();
     }
 
     void togglePerformanceGraph(CCObject*) {
