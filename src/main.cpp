@@ -4663,6 +4663,26 @@ class $modify(RenderDirector, CCDirector) {
             g_drawDivideFrameGate.reset();
         }
 
+        // Pause UI must always be rendered by the native scene path. Discard
+        // gameplay snapshots and disable reduced-resolution rendering before
+        // the Director visits the scene; otherwise a stale cached frame or an
+        // active render target can scale/rotate the pause composition on devices
+        // whose viewport changes while the game is suspended.
+        bool const pauseVisualActive =
+            g_pauseMenuActive || g_gameplayPaused || this->isPaused();
+        if (pauseVisualActive) {
+            if (g_drawDivideSnapshotTexture || g_drawDivideSnapshotReady
+                || g_replayDrawDivideSnapshot || g_captureDrawDivideSnapshot) {
+                releaseDrawDivideSnapshot();
+            }
+            g_drawDivideFrameGate.reset();
+            g_replayDrawDivideSnapshot = false;
+            g_captureDrawDivideSnapshot = false;
+#if !defined(__APPLE__)
+            g_sceneResolutionVisitEnabled = false;
+#endif
+        }
+
         bool const inGameplay =
             PlayLayer::get() && !LevelEditorLayer::get()
             && !g_gameplayPaused && !g_pauseMenuActive && !this->isPaused();
@@ -4757,7 +4777,7 @@ class $modify(RenderDirector, CCDirector) {
             }
         }
         g_replayDrawDivideSnapshot = false;
-        if (drawDivideActive) {
+        if (!pauseVisualActive && drawDivideActive) {
             rendercore::DrawDivideFrameContext gateContext{};
             gateContext.enabled = g_cachedDrawDivideEnabled;
             gateContext.inGameplay = inGameplay;
@@ -4780,7 +4800,8 @@ class $modify(RenderDirector, CCDirector) {
                 g_drawDivideFrameGate.shouldReplayCachedScene(gateContext);
         }
         g_captureDrawDivideSnapshot =
-            drawDivideActive
+            !pauseVisualActive
+            && drawDivideActive
             && inGameplay
             && !hasPendingScene
             && runningScene
@@ -5031,6 +5052,11 @@ class $modify(RenderPauseLayer, PauseLayer) {
     void onExit() {
         g_pauseMenuActive = false;
         g_gameplayPaused = false;
+        g_forceFullDrawNext = true;
+        g_drawDivideFrameGate.reset();
+#if !defined(__APPLE__)
+        g_sceneResolutionVisitEnabled = false;
+#endif
         noteDrawDivideInteraction(std::chrono::milliseconds(500));
         if (g_performanceGraphOwner == this) closePerformanceGraph();
         PauseLayer::onExit();
@@ -5039,6 +5065,11 @@ class $modify(RenderPauseLayer, PauseLayer) {
     void onResume(CCObject* sender) {
         g_pauseMenuActive = false;
         g_gameplayPaused = false;
+        g_forceFullDrawNext = true;
+        g_drawDivideFrameGate.reset();
+#if !defined(__APPLE__)
+        g_sceneResolutionVisitEnabled = false;
+#endif
         noteDrawDivideInteraction(std::chrono::milliseconds(500));
         if (g_performanceGraphOwner == this) closePerformanceGraph();
         g_autoPauseCooldownUntil =
