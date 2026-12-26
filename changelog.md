@@ -1,3 +1,10 @@
+## v0.10.71-beta.1 — política adaptativa para niveles enormes
+
+- Detecta la cantidad real de objetos cargados en PlayLayer.
+- Desde 50.000 objetos, agrupa la simulación de partículas cada 2 fotogramas; desde 100.000, cada 3; desde 150.000, cada 4.
+- La opción es configurable y está activada por defecto. No cambia gameplay, colisiones, físicas, triggers ni orden Z.
+- Añade pruebas host para los umbrales y la desactivación manual. Pendiente de benchmarks A/B en dispositivos reales.
+
 ## v0.10.70-beta.1 — caché contextual de partículas fuera de pantalla
 
 - Los sistemas demostrados completamente fuera de pantalla conservan el veredicto mientras la transformada mundial, el viewport, el modo de posición y la cantidad de partículas sigan idénticos.

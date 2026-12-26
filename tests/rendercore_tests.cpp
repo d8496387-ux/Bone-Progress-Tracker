@@ -20,6 +20,7 @@
 #include "ParticleCull.hpp"
 #include "ParticleCullDiagnostics.hpp"
 #include "ParticleUpdateCull.hpp"
+#include "LargeLevelWorkloadPolicy.hpp"
 #include "DirtySubtreeGate.hpp"
 #include "CleanBatchSpriteFastPath.hpp"
 #include "BatchQuadRunFilter.hpp"
@@ -2410,6 +2411,22 @@ void testPhase3SpawnDelayAndCooldownPolicy() {
     assert(!rendercore::phase3ShouldSuppressSpawnRepeat(std::numeric_limits<double>::quiet_NaN()));
 }
 
+void testLargeLevelParticleWorkloadPolicy() {
+    using rendercore::largeLevelParticleInterval;
+    using rendercore::kLargeLevelObjectThreshold;
+    using rendercore::kVeryLargeLevelObjectThreshold;
+    using rendercore::kExtremeLevelObjectThreshold;
+
+    assert(largeLevelParticleInterval(0, true) == 1);
+    assert(largeLevelParticleInterval(kLargeLevelObjectThreshold - 1, true) == 1);
+    assert(largeLevelParticleInterval(kLargeLevelObjectThreshold, true) == 2);
+    assert(largeLevelParticleInterval(kVeryLargeLevelObjectThreshold - 1, true) == 2);
+    assert(largeLevelParticleInterval(kVeryLargeLevelObjectThreshold, true) == 3);
+    assert(largeLevelParticleInterval(kExtremeLevelObjectThreshold, true) == 4);
+    assert(largeLevelParticleInterval(100000, false) == 1);
+    assert(largeLevelParticleInterval(1000000, true) == 4);
+}
+
 int main() {
 
     testCompatibleAdjacentBatchesMerge();
@@ -2617,6 +2634,7 @@ int main() {
     testPhase3AreaThrottleFailsOpenForInvalidInputs();
     testPhase3AreaThrottleSeparatesEffectContexts();
     testPhase3SpawnDelayAndCooldownPolicy();
-    std::cout << "Render platform-neutral tests passed (205 cases).\n";
+    testLargeLevelParticleWorkloadPolicy();
+    std::cout << "Render platform-neutral tests passed (206 cases).\n";
     return 0;
 }

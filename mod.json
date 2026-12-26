@@ -6,7 +6,7 @@
     },
     "id": "damian.render",
     "name": "Render",
-    "version": "v0.10.70-beta.1",
+    "version": "v0.10.71-beta.1",
     "developer": "Damian",
     "description": "Optimizador de Geometry Dash con resolución global dinámica de escena, perfiles Draw Divide y control de carga gráfica.",
     "links": {
@@ -85,6 +85,12 @@
         "shader-rt-debug": {
             "name": "Depurador de render interno",
             "description": "Registra una vez por textura las dimensiones del ShaderLayer, el viewport y el tamaño físico de pantalla. Funciona también con el recorte desactivado para obtener la referencia original.",
+            "type": "bool",
+            "default": true
+        },
+        "large-level-auto-optimization": {
+            "name": "Optimización automática para niveles enormes",
+            "description": "En niveles con 50.000 objetos o más reduce la frecuencia de simulación de partículas: cada 2 fotogramas desde 50.000, cada 3 desde 100.000 y cada 4 desde 150.000. Solo afecta a partículas visuales; no modifica objetos, colisiones, triggers ni físicas.",
             "type": "bool",
             "default": true
         },

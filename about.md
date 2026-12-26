@@ -1,3 +1,11 @@
+## v0.10.71-beta.1 — niveles de 50k–150k objetos
+
+Estado de validación: CI de Android ARM64 y Windows x64 pendiente.
+
+- Política adaptativa para reducir actualizaciones de partículas en niveles enormes.
+- Umbrales 50k/100k/150k con opción para desactivarla.
+- Sin cambios en gameplay, colisiones, triggers ni físicas.
+
 ## v0.10.70-beta.1 — caché contextual de partículas
 
 - Evita volver a recorrer todos los datos de un emisor demostrado fuera de pantalla cada cuatro fotogramas.
