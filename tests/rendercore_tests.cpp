@@ -1890,6 +1890,16 @@ void testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen() {
     assert(!shouldSkipCleanBatchSubtreeTransform(true, true, true, false, false, false, true));
 }
 
+void testStatelessCleanBatchLeafFastPathUsesLiveDirtyFlags() {
+    using rendercore::shouldSkipStatelessCleanBatchLeafTransform;
+    assert(shouldSkipStatelessCleanBatchLeafTransform(true, false, false, false, false));
+    assert(!shouldSkipStatelessCleanBatchLeafTransform(false, false, false, false, false));
+    assert(!shouldSkipStatelessCleanBatchLeafTransform(true, true, false, false, false));
+    assert(!shouldSkipStatelessCleanBatchLeafTransform(true, false, true, false, false));
+    assert(!shouldSkipStatelessCleanBatchLeafTransform(true, false, false, true, false));
+    assert(!shouldSkipStatelessCleanBatchLeafTransform(true, false, false, false, true));
+}
+
 void testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf() {
     assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, false, false, false, false, false) == true);
 }
@@ -2737,6 +2747,7 @@ int main() {
     testGpuComputeGateRejectsVaoAndTriangleStripBuilds();
     testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen();
     testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen();
+    testStatelessCleanBatchLeafFastPathUsesLiveDirtyFlags();
     testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf();
     testCleanBatchLeafFastPathStaysNativeWhenDisabled();
     testCleanBatchLeafFastPathRequiresCleanSubtreeTracker();
@@ -2827,6 +2838,6 @@ int main() {
     testParticleUpdateScheduleBalancesSystemsAcrossFrames();
     testParticleUpdateScheduleRephasesWhenIntervalChanges();
     testLargeLevelParticleWorkloadPolicy();
-    std::cout << "Render platform-neutral tests passed (219 cases).\n";
+    std::cout << "Render platform-neutral tests passed (220 cases).\n";
     return 0;
 }
