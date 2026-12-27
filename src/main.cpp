@@ -4279,7 +4279,7 @@ void installRenderBubble(
         auto* director = CCDirector::sharedDirector();
         if (!director) return;
         auto const screen = director->getWinSize();
-        position = {screen.width - 48.f, screen.height * 0.52f};
+        position = CCPoint{screen.width - 48.f, screen.height * 0.52f};
     }
 
     menu->setPosition(position);
