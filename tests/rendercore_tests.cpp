@@ -9,6 +9,7 @@
 #include "PerformanceExtremes.hpp"
 #include "MobileRenderOptimizations.hpp"
 #include "DrawDivideFrameGate.hpp"
+#include "DrawDivideEngine.hpp"
 #include "DrawDivideSnapshotGeometry.hpp"
 #include "SceneResolutionController.hpp"
 #include "DisplaySyncPlanner.hpp"
@@ -773,6 +774,128 @@ void testDrawDividePacerAcceptsOneThousandFpsCustomTarget() {
     rendercore::DrawDividePacer pacer;
     assert(pacer.shouldRender(1.0 / 1000.0, 1000.0, 1000.0));
     assert(pacer.shouldRender(1.0 / 1000.0, 1000.0, 1000.0));
+}
+
+void testDrawDivideEngineReportsEveryUnsafeSceneState() {
+    using rendercore::DrawDivideEngine;
+    using rendercore::DrawDivideFrameReason;
+    DrawDivideEngine engine;
+    auto context = makeEligibleDrawDivideContext();
+    context.enabled = false;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::Disabled);
+    context = makeEligibleDrawDivideContext(); context.inGameplay = false;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::OutsideGameplay);
+    context = makeEligibleDrawDivideContext(); context.paused = true;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::Paused);
+    context = makeEligibleDrawDivideContext(); context.sceneTransitionPending = true;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::SceneTransition);
+    context = makeEligibleDrawDivideContext(); context.interactionCooldown = true;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::InputCooldown);
+    context = makeEligibleDrawDivideContext(); context.forceFullDraw = true;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::ForcedFullFrame);
+    context = makeEligibleDrawDivideContext(); context.cachedSceneReady = false;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::SnapshotUnavailable);
+    context = makeEligibleDrawDivideContext(); context.sceneSupportsReplay = false;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::UnsupportedScene);
+    context = makeEligibleDrawDivideContext(); context.sceneVisible = false;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::SceneHidden);
+    context = makeEligibleDrawDivideContext();
+    context.directorFrame = DrawDivideEngine::kWarmupFrames - 1;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::Warmup);
+}
+
+void testDrawDivideEngineRejectsInvalidPacingInputs() {
+    using rendercore::DrawDivideEngine;
+    using rendercore::DrawDivideFrameReason;
+    DrawDivideEngine engine;
+    auto context = makeEligibleDrawDivideContext(); context.elapsedSeconds = 0.0;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::InvalidPacing);
+    context = makeEligibleDrawDivideContext(); context.refreshHz = 29.9;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::InvalidPacing);
+    context = makeEligibleDrawDivideContext(); context.refreshHz = 1001.0;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::InvalidPacing);
+    context = makeEligibleDrawDivideContext(); context.targetHz = 19.9;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::InvalidPacing);
+    context = makeEligibleDrawDivideContext(); context.targetHz = 1001.0;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::InvalidPacing);
+}
+
+void testDrawDivideEngineReplaysOnlyBetweenValidFullFrames() {
+    using rendercore::DrawDivideEngine;
+    using rendercore::DrawDivideFrameReason;
+    DrawDivideEngine engine;
+    auto context = makeEligibleDrawDivideContext();
+    context.targetHz = 45.0;
+    context.elapsedSeconds = 1.0 / 240.0;
+    auto decision = engine.decide(context);
+    assert(!decision.shouldReplay());
+    assert(decision.reason == DrawDivideFrameReason::TargetChanged);
+    std::size_t nativeDraws = 1;
+    std::size_t replays = 0;
+    for (int frame = 1; frame < 240; ++frame) {
+        context.directorFrame = static_cast<unsigned int>(200 + frame);
+        decision = engine.decide(context);
+        if (decision.shouldReplay()) {
+            ++replays;
+            assert(decision.reason == DrawDivideFrameReason::ReplayInterval);
+        }
+        else {
+            ++nativeDraws;
+            assert(decision.reason == DrawDivideFrameReason::NativeFrameDue);
+        }
+    }
+    assert(nativeDraws >= 44 && nativeDraws <= 46);
+    assert(replays >= 194 && replays <= 196);
+    assert(nativeDraws + replays == 240);
+}
+
+void testDrawDivideEngineReanchorsWhenTargetChanges() {
+    using rendercore::DrawDivideEngine;
+    using rendercore::DrawDivideFrameReason;
+    DrawDivideEngine engine;
+    auto context = makeEligibleDrawDivideContext();
+    context.targetHz = 45.0;
+    context.elapsedSeconds = 1.0 / 240.0;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::TargetChanged);
+    assert(engine.decide(context).reason == DrawDivideFrameReason::ReplayInterval);
+    context.targetHz = 90.0;
+    auto const changed = engine.decide(context);
+    assert(!changed.shouldReplay());
+    assert(changed.reason == DrawDivideFrameReason::TargetChanged);
+}
+
+void testDrawDivideEngineReanchorsAfterPauseOrInput() {
+    using rendercore::DrawDivideEngine;
+    using rendercore::DrawDivideFrameReason;
+    DrawDivideEngine engine;
+    auto context = makeEligibleDrawDivideContext();
+    context.targetHz = 45.0;
+    context.elapsedSeconds = 1.0 / 240.0;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::TargetChanged);
+    context.paused = true;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::Paused);
+    context.paused = false;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::TargetChanged);
+    context.interactionCooldown = true;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::InputCooldown);
+    context.interactionCooldown = false;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::TargetChanged);
+}
+
+void testDrawDivideEngineFailsOpenAfterLongFrameHitch() {
+    using rendercore::DrawDivideEngine;
+    using rendercore::DrawDivideFrameReason;
+    DrawDivideEngine engine;
+    auto context = makeEligibleDrawDivideContext();
+    context.targetHz = 45.0;
+    context.elapsedSeconds = 1.0 / 240.0;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::TargetChanged);
+    context.elapsedSeconds = 0.2;
+    auto const hitch = engine.decide(context);
+    assert(!hitch.shouldReplay());
+    assert(hitch.reason == DrawDivideFrameReason::LongFrameHitch);
+    context.elapsedSeconds = 1.0 / 240.0;
+    assert(engine.decide(context).reason == DrawDivideFrameReason::ReplayInterval);
 }
 
 void testAstralDivinityProfileMatchesOnlyItsOfficialLevelId() {
@@ -1767,6 +1890,16 @@ void testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen() {
     assert(!shouldSkipCleanBatchSubtreeTransform(true, true, true, false, false, false, true));
 }
 
+void testStatelessCleanBatchLeafFastPathUsesLiveDirtyFlags() {
+    using rendercore::shouldSkipStatelessCleanBatchLeafTransform;
+    assert(shouldSkipStatelessCleanBatchLeafTransform(true, false, false, false, false));
+    assert(!shouldSkipStatelessCleanBatchLeafTransform(false, false, false, false, false));
+    assert(!shouldSkipStatelessCleanBatchLeafTransform(true, true, false, false, false));
+    assert(!shouldSkipStatelessCleanBatchLeafTransform(true, false, true, false, false));
+    assert(!shouldSkipStatelessCleanBatchLeafTransform(true, false, false, true, false));
+    assert(!shouldSkipStatelessCleanBatchLeafTransform(true, false, false, false, true));
+}
+
 void testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf() {
     assert(rendercore::shouldSkipCleanBatchLeafTransform(true, true, true, false, false, false, false, false) == true);
 }
@@ -1834,6 +1967,12 @@ void testActionListGateKeepsRegisteredRotationActions() {
     assert(rendercore::shouldProcessRotationActions(1, 0, 0));
     assert(rendercore::shouldProcessRotationActions(0, 1, 0));
     assert(rendercore::shouldProcessRotationActions(0, 0, 1));
+}
+void testActionListGateSkipsEmptyFollowActions() {
+    assert(!rendercore::shouldProcessFollowActions(0));
+}
+void testActionListGateKeepsRegisteredFollowActions() {
+    assert(rendercore::shouldProcessFollowActions(1));
 }
 
 void testDynamicMoveDeltaIdentityDoesNotMove() {
@@ -2528,6 +2667,12 @@ int main() {
     testDrawDivideSnapshotGeometryTracksViewportAndLogicalWindow();
     testDrawDivideSnapshotGeometryRejectsInvalidValuesAndAllowsFloatNoise();
     testDrawDividePacerAcceptsOneThousandFpsCustomTarget();
+    testDrawDivideEngineReportsEveryUnsafeSceneState();
+    testDrawDivideEngineRejectsInvalidPacingInputs();
+    testDrawDivideEngineReplaysOnlyBetweenValidFullFrames();
+    testDrawDivideEngineReanchorsWhenTargetChanges();
+    testDrawDivideEngineReanchorsAfterPauseOrInput();
+    testDrawDivideEngineFailsOpenAfterLongFrameHitch();
     testCpuPhaseWindowAveragesAndTracksPeak();
     testCpuPhaseWindowRejectsInvalidSamples();
     testCpuPhaseWindowConsumeStartsANewInterval();
@@ -2602,6 +2747,7 @@ int main() {
     testGpuComputeGateRejectsVaoAndTriangleStripBuilds();
     testCleanSubtreeBatchDrawPathIsGameplayOnlyAndFailsOpen();
     testCleanBatchSubtreeFastPathSkipsVerifiedBranchesAndFailsOpen();
+    testStatelessCleanBatchLeafFastPathUsesLiveDirtyFlags();
     testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf();
     testCleanBatchLeafFastPathStaysNativeWhenDisabled();
     testCleanBatchLeafFastPathRequiresCleanSubtreeTracker();
@@ -2615,6 +2761,8 @@ int main() {
     testActionListGateKeepsRegisteredMoveActions();
     testActionListGateSkipsEmptyRotationActions();
     testActionListGateKeepsRegisteredRotationActions();
+    testActionListGateSkipsEmptyFollowActions();
+    testActionListGateKeepsRegisteredFollowActions();
     testDynamicMoveDeltaIdentityDoesNotMove();
     testDynamicMoveDeltaUsesNegativeRotationOffset();
     testDynamicMoveDeltaAppliesPerAxisScaleAfterRotation();
@@ -2690,6 +2838,6 @@ int main() {
     testParticleUpdateScheduleBalancesSystemsAcrossFrames();
     testParticleUpdateScheduleRephasesWhenIntervalChanges();
     testLargeLevelParticleWorkloadPolicy();
-    std::cout << "Render platform-neutral tests passed (211 cases).\n";
+    std::cout << "Render platform-neutral tests passed (220 cases).\n";
     return 0;
 }

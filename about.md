@@ -1,4 +1,34 @@
-## v0.10.74-beta.1 — omitir pasadas Move/Rotate vacías
+## v0.10.78-beta.1 — menú Liquid Glass
+
+- Burbuja circular Render en el menú principal y en pausa.
+- No se añade ningún overlay al PlayLayer; la burbuja se oculta al jugar y reaparece al pausar.
+- Panel translúcido con cambio rápido de perfil y ULDM para el siguiente nivel.
+- Ajustes avanzados conservan el panel nativo de Geode y la confirmación de Draw Divide.
+
+## v0.10.77-beta.1 — fast path conservador para sprites hoja
+
+- Evita llamadas nativas updateTransform() de sprites hoja batched solo si los flags nativos indican estado limpio y no hay hijos.
+- No usa el tracker experimental de subárboles ni altera geometría, atlas, orden Z o gameplay.
+- La optimización recursiva continúa desactivada mientras se completa la validación en Android.
+
+## v0.10.76-beta.1 — reconstrucción del motor Draw Divide
+
+- Se separa el decisor de Draw Divide en un motor puro y comprobable, con motivo explícito para cada dibujo nativo o replay.
+- El replay exige gameplay activo, snapshot válido, escena visible/compatible, ausencia de pausa, input, transición y warmup completado.
+- Cambios de objetivo, hitches y datos de pacing inválidos fuerzan dibujo completo y reanclan el reloj.
+- El Director y el scheduler nativos siguen ejecutándose en cada ciclo; no se altera delta, input, físicas, colisiones, triggers ni orden Z.
+- Se conserva el fast path de atlas/subárboles suspendido hasta una prueba de estabilidad en el Android afectado.
+- Se añaden seis pruebas de equivalencia/seguridad del motor. La prueba en dispositivo y la comparación A/B siguen pendientes.
+
+## v0.10.75-beta.1 — omitir pasada Follow vacía
+
+- Añade una comprobación O(1) de la lista de acciones Follow antes de entrar en la rutina nativa.
+- Si la lista está vacía, omite la pasada; si contiene al menos una acción, conserva el procesamiento nativo completo.
+- Usa los nombres de campo correspondientes a Geode 5 / GD 2.2081 y Geode 6 / GD 2.2091.
+- Si el gestor de efectos no está disponible, no aplica el atajo y mantiene la llamada nativa.
+- No altera grupos, posiciones, velocidades, físicas, colisiones, triggers ni orden Z.
+- Añade pruebas host para lista vacía y lista activa.
+
 
 - Añade una comprobación O(1) de las colecciones activas antes de entrar en las rutinas nativas processMoveActions y processRotationActions.
 - Si todas las colecciones relevantes están vacías, omite esa pasada; cuando hay al menos una acción registrada, se ejecuta el código nativo original sin modificaciones.

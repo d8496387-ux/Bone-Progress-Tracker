@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / "mod.json").read_text(encoding="utf-8"))
 version = manifest.get("version", "")
-CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1", "v0.10.58-beta.1", "v0.10.59-beta.1", "v0.10.60-beta.1", "v0.10.61-beta.1", "v0.10.62-beta.1", "v0.10.63-beta.1", "v0.10.64-beta.1", "v0.10.65-beta.1", "v0.10.66-beta.1", "v0.10.67-beta.1", "v0.10.68-beta.1", "v0.10.69-beta.1", "v0.10.70-beta.1", "v0.10.71-beta.1", "v0.10.72-beta.1", "v0.10.73-beta.1", "v0.10.74-beta.1"}
+CRASH_CONTAINMENT_BUILD = version in {"v0.10.56-beta.2", "v0.10.57-beta.1", "v0.10.58-beta.1", "v0.10.59-beta.1", "v0.10.60-beta.1", "v0.10.61-beta.1", "v0.10.62-beta.1", "v0.10.63-beta.1", "v0.10.64-beta.1", "v0.10.65-beta.1", "v0.10.66-beta.1", "v0.10.67-beta.1", "v0.10.68-beta.1", "v0.10.69-beta.1", "v0.10.70-beta.1", "v0.10.71-beta.1", "v0.10.72-beta.1", "v0.10.73-beta.1", "v0.10.74-beta.1", "v0.10.75-beta.1", "v0.10.76-beta.1", "v0.10.77-beta.1", "v0.10.78-beta.1"}
 if not re.fullmatch(r"v\d+\.\d+\.\d+(-(alpha|beta|prerelease)(\.\d+)?)?", version):
     raise SystemExit(f"Invalid Geode version: {version!r}")
 if manifest.get("id") != "damian.render" or manifest.get("name") != "Render":
@@ -190,8 +190,8 @@ if "this->toggleAntiAlias(" in main_source and "#else\n        this->toggleAntiA
     raise SystemExit("ShaderLayer::toggleAntiAlias must remain isolated to non-Apple builds")
 if "#if defined(__APPLE__)" not in main_source or "texture->setAliasTexParameters()" not in main_source:
     raise SystemExit("iOS ShaderLayer filtering must avoid the unavailable toggleAntiAlias symbol")
-if "g_drawDivideFrameGate.shouldReplayCachedScene(gateContext)" not in director_source:
-    raise SystemExit("Draw Divide must use the tested cached-scene frame gate")
+if "g_drawDivideEngine.decide(gateContext)" not in director_source:
+    raise SystemExit("Draw Divide must use the tested decision engine")
 if "scheduler->CCScheduler::update" in director_source or "this->calculateDeltaTime();" in director_source:
     raise SystemExit("Draw Divide must not manually advance the scheduler or Director clock")
 if "if (!shouldRender)" in director_source or "shouldRender =" in director_source:
@@ -241,7 +241,7 @@ if "class DisplaySyncPlanner" not in (ROOT / "src/renderer/DisplaySyncPlanner.hp
 
 tests_source = (ROOT / "tests/rendercore_tests.cpp").read_text(encoding="utf-8")
 action_gate_source = (ROOT / "src/renderer/ActionListGate.hpp").read_text(encoding="utf-8")
-if not all(name in action_gate_source for name in ("shouldProcessMoveActions", "shouldProcessRotationActions")):
+if not all(name in action_gate_source for name in ("shouldProcessMoveActions", "shouldProcessRotationActions", "shouldProcessFollowActions")):
     raise SystemExit("Empty action-list fast paths are missing")
 
 if '#include "renderer/ActionListGate.hpp"' not in main_source:
@@ -259,9 +259,12 @@ for action_gate_token in (
     "effectManager->m_unkVector5b0.size()",
     "effectManager->m_unkMap5c8.size()",
     "effectManager->m_unkMap770.size()",
+    "rendercore::shouldProcessFollowActions(",
+    "effectManager->m_followActionVector.size()",
+    "effectManager->m_unkVector6d8.size()",
 ):
     if action_gate_token not in main_source:
-        raise SystemExit(f"Move/Rotate empty-pass fast path is missing a compatibility guard: {action_gate_token}")
+        raise SystemExit(f"Move/Rotate/Follow empty-pass fast path is missing a compatibility guard: {action_gate_token}")
 if "aggressive-frustum-culling" not in settings:
     raise SystemExit("Aggressive frustum-culling setting is missing")
 if "experimental-custom-move-rotate" not in settings:
@@ -278,6 +281,12 @@ required_draw_divide_tests = (
     "testDrawDivideFrameGateHandlesThirtySevenPointFiveHzOnSixtyHzLoop",
     "testDrawDivideFrameGateReanchorsAfterInputAndHitch",
     "testDrawDivideFrameGateFailsOpenForInvalidPacingValues",
+    "testDrawDivideEngineReportsEveryUnsafeSceneState",
+    "testDrawDivideEngineRejectsInvalidPacingInputs",
+    "testDrawDivideEngineReplaysOnlyBetweenValidFullFrames",
+    "testDrawDivideEngineReanchorsWhenTargetChanges",
+    "testDrawDivideEngineReanchorsAfterPauseOrInput",
+    "testDrawDivideEngineFailsOpenAfterLongFrameHitch",
     "testDrawDividePacerAcceptsOneThousandFpsCustomTarget",
     "testDrawDivideSnapshotGeometryTracksViewportAndLogicalWindow",
     "testDrawDivideSnapshotGeometryRejectsInvalidValuesAndAllowsFloatNoise",
@@ -305,8 +314,18 @@ for schedule_test in (
     if f"{schedule_test}();" not in tests_source or f"void {schedule_test}(" not in tests_source:
         raise SystemExit(f"Particle update schedule regression test missing: {schedule_test}")
 
-if "Render platform-neutral tests passed (211 cases)." not in tests_source:
+if "Render platform-neutral tests passed (220 cases)." not in tests_source:
     raise SystemExit("Host test count has not been updated for the Render optimization overhaul")
+
+for ui_marker in (
+    "class RenderGlassPopup : public geode::Popup",
+    "void showRenderGlassMenu()",
+    '"render-pause-settings-menu"',
+    '"render-main-menu-bubble"',
+    "void openRenderMenu(CCObject*)",
+):
+    if ui_marker not in main_source:
+        raise SystemExit(f"Render glass menu integration missing: {ui_marker}")
 
 
 for draw_test in (
@@ -524,6 +543,7 @@ if ("#include <Geode/cocos/include/ccMacros.h>" not in main_source
 
 
 for leaf_test in (
+    "testStatelessCleanBatchLeafFastPathUsesLiveDirtyFlags",
     "testCleanBatchLeafFastPathSkipsVerifiedCleanLeaf",
     "testCleanBatchLeafFastPathStaysNativeWhenDisabled",
     "testCleanBatchLeafFastPathRequiresCleanSubtreeTracker",
@@ -542,7 +562,7 @@ if ("testMaximumPowerPresetsReduceParticleAndShaderWork();" not in tests_source
     raise SystemExit("Maximum-power tiered particle/shader policy regression test is missing")
 if "testTopScoreSelectorMatchesStableReferenceForLargeInput();" not in tests_source:
     raise SystemExit("The bounded glow selector must be stress-tested against a stable reference")
-if "Render platform-neutral tests passed (211 cases)." not in tests_source:
+if "Render platform-neutral tests passed (220 cases)." not in tests_source:
     raise SystemExit("Host test count must include GPU time-window tests")
 if '#include "GpuTimeWindow.hpp"' not in tests_source or '#include "renderer/GpuTimeWindow.hpp"' not in main_source:
     raise SystemExit("GPU time accumulator include/test wiring is incomplete")

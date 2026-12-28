@@ -23,4 +23,9 @@ constexpr bool shouldProcessRotationActions(
         || centerActionMapCount != 0;
 }
 
+// The native Follow pass has no work outside this action vector's loop.
+constexpr bool shouldProcessFollowActions(std::size_t followActionCount) noexcept {
+    return followActionCount != 0;
+}
+
 } // namespace rendercore

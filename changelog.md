@@ -1,4 +1,35 @@
-## v0.10.74-beta.1 — omitir pasadas Move/Rotate vacías
+## v0.10.78-beta.1 — menú flotante Liquid Glass
+
+- Añade una burbuja circular de acceso a Render en el menú principal y en el menú de pausa.
+- La burbuja no se instala en PlayLayer, por lo que desaparece durante el gameplay y reaparece al pausar.
+- Añade un panel Liquid Glass translúcido con controles rápidos para el perfil de rendimiento y ULDM del siguiente nivel.
+- Conserva la pantalla nativa de Geode para todos los ajustes avanzados; Draw Divide mantiene su confirmación explícita.
+- Reutiliza el botón existente de pausa y busca espacio libre para evitar solaparse con los controles nativos.
+
+## v0.10.77-beta.1 — recuperar fast path seguro para sprites hoja
+
+- Recupera una optimización temprana limitada a sprites hoja dentro de CCSpriteBatchNode.
+- Omite updateTransform() solo cuando los flags nativos isDirty() y m_bRecursiveDirty están apagados y no existen hijos.
+- No depende del tracker de subárboles, no modifica atlas/GL ni orden Z y conserva la ruta nativa para cualquier estado ambiguo.
+- El fast path recursivo y el draw personalizado de subárboles siguen desactivados hasta completar pruebas de estabilidad Android.
+- Añade una prueba host para todas las condiciones de entrada y salida.
+
+- Se separa el decisor de Draw Divide en un motor puro y comprobable, con motivo explícito para cada dibujo nativo o replay.
+- El replay exige gameplay activo, snapshot válido, escena visible/compatible, ausencia de pausa, input, transición y warmup completado.
+- Cambios de objetivo, hitches y datos de pacing inválidos fuerzan dibujo completo y reanclan el reloj.
+- El Director y el scheduler nativos siguen ejecutándose en cada ciclo; no se altera delta, input, físicas, colisiones, triggers ni orden Z.
+- Se conserva el fast path de atlas/subárboles suspendido hasta una prueba de estabilidad en el Android afectado.
+- Se añaden seis pruebas de equivalencia/seguridad del motor. La prueba en dispositivo y la comparación A/B siguen pendientes.
+
+## v0.10.75-beta.1 — omitir pasada Follow vacía
+
+- Añade una comprobación O(1) de la lista de acciones Follow antes de entrar en la rutina nativa.
+- Si la lista está vacía, omite la pasada; si contiene al menos una acción, conserva el procesamiento nativo completo.
+- Usa los nombres de campo correspondientes a Geode 5 / GD 2.2081 y Geode 6 / GD 2.2091.
+- Si el gestor de efectos no está disponible, no aplica el atajo y mantiene la llamada nativa.
+- No altera grupos, posiciones, velocidades, físicas, colisiones, triggers ni orden Z.
+- Añade pruebas host para lista vacía y lista activa.
+
 
 - Añade una comprobación O(1) de las colecciones activas antes de entrar en las rutinas nativas processMoveActions y processRotationActions.
 - Si todas las colecciones relevantes están vacías, omite esa pasada; cuando hay al menos una acción registrada, se ejecuta el código nativo original sin modificaciones.
